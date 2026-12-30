@@ -1,0 +1,85 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: linux, os: ubuntu-22.04 }
+          - { name: windows, os: windows-latest }
+          - { name: macos, os: macos-latest }
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Test
+        run: cargo test --release --locked
+
+      - name: Build for Linux
+        if: runner.os == 'Linux'
+        run: |
+          cargo build --release --locked
+          mkdir -p dist/gravel
+          cp target/release/gravel README.md LICENSE NOTICE dist/gravel
+          tar -C dist -czf dist/gravel-linux-x86_64.tar.gz gravel
+          rm -r dist/gravel
+
+      - name: Build for Windows
+        if: runner.os == 'Windows'
+        run: |
+          cargo build --release --locked --target x86_64-pc-windows-msvc
+          mkdir -p dist/gravel
+          cp target/x86_64-pc-windows-msvc/release/gravel.exe README.md LICENSE NOTICE dist/gravel
+          (cd dist && 7z a gravel-windows-x86_64.zip gravel)
+          rm -r dist/gravel
+
+      - name: Build for macOS
+        if: runner.os == 'macOS'
+        env:
+          MACOSX_DEPLOYMENT_TARGET: '11.0'
+        run: |
+          rustup target add aarch64-apple-darwin x86_64-apple-darwin
+          cargo build --release --locked --target aarch64-apple-darwin --target x86_64-apple-darwin
+          mkdir -p dist/gravel
+          lipo -create target/*-apple-darwin/release/gravel -output dist/gravel/gravel
+          codesign --force --sign - dist/gravel/gravel
+          cp README.md LICENSE NOTICE dist/gravel
+          tar -C dist -czf dist/gravel-macos.tar.gz gravel
+          rm -r dist/gravel
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gravel-${{ matrix.name }}
+          path: dist/*
+
+  release:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency: release
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Publish
+        run: |
+          gh release delete latest --cleanup-tag --yes || true
+          gh release create latest dist/* --prerelease --target "$GITHUB_SHA" --title "Latest build" --notes "Experimental build from $GITHUB_SHA. Expect bugs, and do not use it for a real server yet."
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}

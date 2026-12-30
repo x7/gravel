@@ -1,0 +1,9 @@
+{
+  "name": "gravel-tests",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "mineflayer": "4.39.1",
+    "minecraft-protocol": "1.68.0"
+  }
+}

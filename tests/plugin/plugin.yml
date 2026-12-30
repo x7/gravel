@@ -1,0 +1,17 @@
+name: Probe
+main: Probe
+version: 1.0
+author: Gravel
+commands:
+  probe:
+    description: Checks what a plugin can do
+    usage: /<command> check
+    aliases: [pb]
+  secret:
+    permission: probe.secret
+    permission-message: Not for you
+permissions:
+  probe.secret:
+    default: op
+  probe.free:
+    default: true

@@ -1,0 +1,370 @@
+use super::Game;
+use super::block_entity::BlockEntity;
+use super::combat::enchant;
+use super::drops::{self, Tool};
+use super::player::{Digging, GameMode};
+use super::plugins::hooks::Action;
+use super::plugins::wire::Spot;
+use crate::data::blocks::{self, BlockState};
+use crate::data::effects;
+use crate::data::items;
+use crate::fire;
+use crate::item::{ItemStack, take_from};
+use crate::nbt::Tag;
+use crate::net::packets;
+use crate::world::Dimension;
+use crate::world::position::BlockPos;
+
+const REACH_SQUARED: f64 = 36.0;
+
+impl Game {
+    pub fn dig(&mut self, id: i32, status: i8, pos: BlockPos, face: i8) {
+        match status {
+            0 => self.start_digging(id, pos, face),
+            1 => self.stop_digging(id),
+            2 => self.finish_digging(id, pos),
+            3 | 4 => self.drop_held(id, status == 3),
+            5 => self.release_item(id),
+            _ => {}
+        }
+    }
+
+    fn drop_held(&mut self, id: i32, all: bool) {
+        let player = self.players.get_mut(&id).unwrap();
+        if player.is_spectator() {
+            return;
+        }
+
+        if let Some(stack) = player.inventory.take_held([1, 64][all as usize]) {
+            self.count_stat(id, "stat.drop", 1);
+            self.toss(id, stack, false);
+        }
+    }
+
+    fn can_reach(&self, id: i32, pos: BlockPos) -> bool {
+        let player = &self.players[&id];
+
+        player.body.pos.raised(1.5).distance_squared(pos.center()) <= REACH_SQUARED
+    }
+
+    pub fn may_build(&self, id: i32, pos: BlockPos) -> bool {
+        let player = &self.players[&id];
+        let radius = self.config.spawn_protection;
+        let spawn = self.level.spawn.unwrap_or_default();
+        let near = (pos.x - spawn.x).abs().max((pos.z - spawn.z).abs()) <= radius;
+        let shielded = radius > 0 && near && player.body.dimension == Dimension::Overworld;
+
+        matches!(player.mode, GameMode::Survival | GameMode::Creative) && (!shielded || self.is_operator(id))
+    }
+
+    fn start_digging(&mut self, id: i32, pos: BlockPos, face: i8) {
+        let dimension = self.players[&id].body.dimension;
+        if !self.can_reach(id, pos) || self.players[&id].is_spectator() {
+            return self.world_mut(dimension).resend(pos);
+        }
+
+        let answer = self.interact(id, Action::HitBlock, Some(pos), Game::face(face));
+        if answer.block || answer.item || !self.may_build(id, pos) {
+            return self.show_again(dimension, pos);
+        }
+
+        if self.put_out_fire(id, pos, face) {
+            return;
+        }
+
+        let state = self.world(dimension).block(pos);
+        let player = &self.players[&id];
+        if player.is_creative() {
+            let sword = items::is_sword(player.inventory.held_id());
+            if !sword {
+                self.break_by_player(id, pos);
+            }
+
+            return self.world_mut(dimension).resend(pos);
+        }
+
+        if state.is_air() {
+            return;
+        }
+
+        self.touch_block(id, pos);
+        let instant = self.dig_progress(id, state) >= 1.0;
+        let held = self.players[&id].inventory.held_item().clone();
+        let reply = fire!(self, "damage", id, Spot(dimension, pos), &held, instant);
+        if reply.as_ref().is_some_and(Tag::is_refusal) {
+            return self.show_again(dimension, pos);
+        }
+
+        if instant || reply.is_some() {
+            return self.break_by_player(id, pos);
+        }
+
+        let started = self.tick;
+        self.players.get_mut(&id).unwrap().digging = Some(Digging {
+            pos,
+            started,
+            stage: -1,
+        });
+    }
+
+    fn put_out_fire(&mut self, id: i32, pos: BlockPos, face: i8) -> bool {
+        let dimension = self.players[&id].body.dimension;
+        let Some(beside) = Game::face(face).map(|face| pos.side(face)) else {
+            return false;
+        };
+
+        if self.world(dimension).block(beside).id() != blocks::FIRE {
+            return false;
+        }
+
+        self.world_event(dimension, beside, 1004, 0, Some(id));
+        self.change_block(dimension, beside, BlockState::AIR);
+
+        true
+    }
+
+    fn touch_block(&mut self, id: i32, pos: BlockPos) {
+        let dimension = self.players[&id].body.dimension;
+        match self.world(dimension).block(pos).id() {
+            blocks::REDSTONE_ORE => {
+                self.change_block(dimension, pos, BlockState::new(blocks::LIT_REDSTONE_ORE, 0));
+            }
+            blocks::NOTEBLOCK => self.play_note(dimension, pos),
+            blocks::DRAGON_EGG => self.move_dragon_egg(dimension, pos),
+            _ => {}
+        }
+    }
+
+    fn dig_progress(&self, id: i32, state: BlockState) -> f32 {
+        let Some(hardness) = state.info().hardness else {
+            return 0.0;
+        };
+
+        if hardness == 0.0 {
+            return 1.0;
+        }
+
+        let player = &self.players[&id];
+        let held = player.inventory.held_item().as_ref();
+        let mut speed = held.and_then(|stack| state.info().speeds.get(&stack.id)).copied().unwrap_or(1.0);
+        let efficiency = held.map_or(0, |stack| stack.enchantment(enchant::EFFICIENCY)) as f32;
+        if speed > 1.0 && efficiency > 0.0 {
+            speed += efficiency * efficiency + 1.0;
+        }
+
+        speed *= 1.0 + 0.2 * player.living.level(effects::HASTE) as f32;
+        speed *= [1.0, 0.3, 0.09, 0.0027, 0.00081][player.living.level(effects::MINING_FATIGUE).clamp(0, 4) as usize];
+        let helmet = player.inventory.armor()[0].as_ref();
+        let swims = helmet.is_some_and(|stack| stack.enchantment(enchant::AQUA_AFFINITY) > 0);
+        let under_water = self.world(player.body.dimension).block_at(player.eyes()).is_water();
+        if under_water && !swims {
+            speed /= 5.0;
+        }
+
+        if !player.body.on_ground {
+            speed /= 5.0;
+        }
+
+        let divisor = match (Tool { stack: held }).can_harvest(state) {
+            true => 30.0,
+            false => 100.0,
+        };
+
+        speed / hardness / divisor
+    }
+
+    pub fn stop_digging(&mut self, id: i32) {
+        let player = self.players.get_mut(&id).unwrap();
+        if let Some(digging) = player.digging.take() {
+            self.send_viewers(id, false, packets::break_animation(id, digging.pos, -1));
+        }
+    }
+
+    fn finish_digging(&mut self, id: i32, pos: BlockPos) {
+        let player = &self.players[&id];
+        let dimension = player.body.dimension;
+        let started = player.digging.as_ref().filter(|digging| digging.pos == pos).map(|digging| digging.started);
+        self.stop_digging(id);
+        let state = self.world(dimension).block(pos);
+        let elapsed = started.map_or(0, |started| self.tick - started + 1);
+        let done = self.dig_progress(id, state) * elapsed as f32 >= 0.7;
+        if !done || !self.can_reach(id, pos) || !self.may_build(id, pos) {
+            return self.world_mut(dimension).resend(pos);
+        }
+
+        self.break_by_player(id, pos);
+    }
+
+    pub fn tick_digging(&mut self, id: i32) {
+        let player = &self.players[&id];
+        let Some(digging) = &player.digging else {
+            return;
+        };
+
+        let (pos, started, stage) = (digging.pos, digging.started, digging.stage);
+        let state = self.world(player.body.dimension).block(pos);
+        if state.is_air() {
+            return self.stop_digging(id);
+        }
+
+        let progress = self.dig_progress(id, state) * (self.tick - started + 1) as f32;
+        let now = ((progress * 10.0) as i8).min(9);
+        if now == stage {
+            return;
+        }
+
+        self.players.get_mut(&id).unwrap().digging.as_mut().unwrap().stage = now;
+        self.send_viewers(id, false, packets::break_animation(id, pos, now));
+    }
+
+    fn break_by_player(&mut self, id: i32, pos: BlockPos) {
+        let player = &self.players[&id];
+        let (dimension, creative) = (player.body.dimension, player.is_creative());
+        let held = player.inventory.held_item().clone();
+        let state = self.world(dimension).block(pos);
+        if state.is_air() || state.info().hardness.is_none() && !creative {
+            return;
+        }
+
+        let Some(experience) = self.may_break(id, pos, state) else {
+            return self.show_again(dimension, pos);
+        };
+
+        let state = self.world(dimension).block(pos);
+        if state.is_air() {
+            return;
+        }
+
+        let pos = self.main_half(dimension, pos, state, creative);
+        let state = self.world(dimension).block(pos);
+        self.world_event(dimension, pos, 2001, state.id() as i32 | (state.meta() as i32) << 12, Some(id));
+        let tool = Tool { stack: held.as_ref() };
+        let harvested = !creative && tool.can_harvest(state);
+        let silk = held.as_ref().is_some_and(|stack| stack.enchantment(enchant::SILK_TOUCH) > 0);
+        let mut loot = Vec::new();
+        if harvested && self.level.rule("doTileDrops") {
+            loot = drops::drops(state, &tool, &mut self.random);
+            loot.extend(self.special_drops(dimension, pos, state));
+        }
+
+        let water = state.id() == blocks::ICE && !creative && !silk;
+        let floor = self.world(dimension).block(pos.down());
+        let left = match water && (floor.blocks_movement() || floor.is_liquid()) {
+            true => BlockState::new(blocks::FLOWING_WATER, 0),
+            false => BlockState::AIR,
+        };
+        self.change_block(dimension, pos, left);
+        if state.id() == blocks::MONSTER_EGG && !creative && !silk {
+            self.release_silverfish(dimension, pos);
+        }
+
+        let shears = held.as_ref().is_some_and(|stack| stack.id == items::SHEARS);
+        if state.id() == blocks::TRIPWIRE && !shears {
+            self.cut_wire(dimension, pos);
+        }
+
+        loot.into_iter().for_each(|stack| self.scatter_item(dimension, pos, stack));
+        if creative {
+            return;
+        }
+
+        self.count_item(id, "mineBlock", state.id() as i16, 1);
+
+        self.drop_experience(dimension, pos.center(), experience);
+        self.players.get_mut(&id).unwrap().exhaust(0.025);
+        let sword = items::is_sword(held.as_ref().map_or(0, |stack| stack.id));
+        let is_tool = held.as_ref().is_some_and(|stack| items::tool(stack.id).is_some() || stack.id == items::SHEARS);
+        if is_tool && state.info().hardness != Some(0.0) {
+            self.wear_held(id, 1 + sword as i16);
+        }
+    }
+
+    fn may_break(&mut self, id: i32, pos: BlockPos, state: BlockState) -> Option<i32> {
+        let player = &self.players[&id];
+        let dimension = player.body.dimension;
+        let held = player.inventory.held_item().as_ref();
+        let silk = held.is_some_and(|stack| stack.enchantment(enchant::SILK_TOUCH) > 0);
+        let yields = !player.is_creative() && !silk && (Tool { stack: held }).can_harvest(state);
+        let experience = match yields {
+            true => drops::experience(state, &mut self.random),
+            false => 0,
+        };
+        let reply = fire!(self, "break", id, Spot(dimension, pos), experience, false);
+
+        reply.map_or(Some(experience), |reply| Some(reply.number()).filter(|experience| *experience >= 0))
+    }
+
+    pub fn break_block(&mut self, dimension: Dimension, pos: BlockPos) {
+        let state = self.world(dimension).block(pos);
+        if state.is_air() {
+            return;
+        }
+
+        self.world_event(dimension, pos, 2001, state.id() as i32 | (state.meta() as i32) << 12, None);
+        let mut loot = drops::drops(state, &Tool { stack: None }, &mut self.random);
+        loot.extend(self.special_drops(dimension, pos, state));
+        self.change_block(dimension, pos, BlockState::AIR);
+        loot.into_iter().for_each(|stack| self.scatter_item(dimension, pos, stack));
+    }
+
+    fn main_half(&mut self, dimension: Dimension, pos: BlockPos, state: BlockState, creative: bool) -> BlockPos {
+        let upper = (state.is_door() || state.id() == blocks::DOUBLE_PLANT) && state.meta() & 8 != 0;
+        if upper && self.world(dimension).block(pos.down()).id() == state.id() {
+            return pos.down();
+        }
+
+        if state.id() != blocks::BED || state.meta() & 8 == 0 {
+            return pos;
+        }
+
+        let foot = pos.side(super::placing::horizontal(state.meta() & 3).opposite());
+        match self.world(dimension).block(foot).id() == blocks::BED && !creative {
+            true => foot,
+            false => pos,
+        }
+    }
+
+    fn special_drops(&self, dimension: Dimension, pos: BlockPos, state: BlockState) -> Vec<ItemStack> {
+        let Some(BlockEntity::Other { data, .. }) = self.world(dimension).block_entity(pos) else {
+            return Vec::new();
+        };
+
+        match state.id() {
+            blocks::SKULL => {
+                let mut stack = ItemStack::new(items::SKULL, 1, data.int_or("SkullType", 0) as i16);
+                if let Some(owner) = data.compound("Owner") {
+                    let tag = crate::nbt::Compound::new().with("SkullOwner", owner.clone());
+                    stack.tag = Some(tag.into());
+                }
+
+                vec![stack]
+            }
+            blocks::STANDING_BANNER | blocks::WALL_BANNER => {
+                let mut stack = ItemStack::new(items::BANNER, 1, data.int_or("Base", 0) as i16);
+                if let Some(patterns) = data.get("Patterns") {
+                    let inner = crate::nbt::Compound::new().with("Patterns", patterns.clone());
+                    stack.tag = Some(crate::nbt::Compound::new().with("BlockEntityTag", inner).into());
+                }
+
+                vec![stack]
+            }
+            blocks::FLOWER_POT => {
+                let id = data.string("Item").and_then(items::find);
+                id.map(|id| ItemStack::new(id, 1, data.int_or("Data", 0) as i16)).into_iter().collect()
+            }
+            blocks::JUKEBOX => data.compound("RecordItem").and_then(ItemStack::from_nbt).into_iter().collect(),
+            _ => Vec::new(),
+        }
+    }
+
+    pub fn spill(&mut self, dimension: Dimension, pos: BlockPos, entity: BlockEntity) {
+        let mut slots = entity.slots().cloned().unwrap_or_default();
+        for slot in &mut slots {
+            while slot.is_some() {
+                let count = self.random.between(10, 30) as u8;
+                let stack = take_from(slot, count).unwrap();
+                self.scatter_item(dimension, pos, stack);
+            }
+        }
+    }
+}

@@ -1,0 +1,12 @@
+#!/bin/sh
+cd "$(dirname "$0")/.." || exit 1
+
+cargo build --release || exit 1
+rm -f run/*.txt
+for test in "basics 0" "basics 1" "basics 2" "combat 0" "combat 1" "worlds" "brewing" "rides 0" "rides 1" "creatures 0" "creatures 1" "commands" "crafts" "places" "pistons" "nights" "plugins"; do
+    node tests/${test% *}.mjs ${test#* } > "run/$test.txt" 2>&1 &
+done
+wait
+
+grep -hE '^(ok|FAIL)' run/*.txt | sort | uniq -c
+! grep -q '^FAIL' run/*.txt

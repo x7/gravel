@@ -1,0 +1,73 @@
+# Which Minecraft version players need. Only 1.8.9 works for now (1.8 and 1.8.8 clients can join too).
+version = "1.8.9"
+
+address = "0.0.0.0"
+port = 25565
+
+# The text in the server list. Colours work: &a, &l, &r ...
+motd = "A Gravel server"
+max-players = 20
+
+# Checks with Mojang that players own the account they use. Turn off only for testing or behind a proxy.
+online-mode = true
+
+# Set to true when this server is behind BungeeCord or Velocity (legacy forwarding).
+# Then block this port for everyone except the proxy, or people can join under any name.
+bungeecord = false
+
+# Only players on the list can join: /whitelist add <name>
+whitelist = false
+
+# How many chunks players see in each direction, 2 to 16.
+view-distance = 8
+
+# Packets with at least this many bytes are compressed. -1 turns it off.
+compression = 256
+
+# survival, creative, adventure or spectator
+gamemode = "survival"
+
+# peaceful, easy, normal or hard
+difficulty = "normal"
+
+pvp = true
+hardcore = false
+
+# Kick players who float in the air for too long.
+allow-flight = false
+
+# Blocks around the spawn only operators can change. 0 turns it off.
+spawn-protection = 0
+
+# Kick players who do nothing for this many minutes. 0 turns it off.
+idle-minutes = 0
+
+# Tell everyone when a player earns an achievement.
+announce-achievements = true
+
+# Command blocks run their commands.
+command-blocks = true
+
+[world]
+# Worlds from normal 1.8 servers can be put here.
+folder = "world"
+
+# normal, flat or void
+generator = "normal"
+
+# Empty picks a random one.
+seed = ""
+
+# Villages, temples, strongholds, mineshafts, dungeons and fortresses.
+structures = true
+
+nether = true
+end = true
+animals = true
+monsters = true
+autosave-minutes = 5
+
+[plugins]
+# Spigot plugins for 1.8 go in the plugins folder. They need Java 8.
+# Empty looks for an installed one, or give the folder of a Java 8 here.
+java = ""
