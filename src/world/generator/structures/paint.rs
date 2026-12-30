@@ -4,6 +4,7 @@ use crate::data::blocks::{self, BlockState};
 use crate::game::block_entity::ContainerKind;
 use crate::nbt::Compound;
 use crate::random::JavaRandom;
+use crate::version::rules;
 use crate::world::generator::canvas::Canvas;
 use crate::world::generator::trees::Ground;
 use crate::world::level::double_list;
@@ -64,6 +65,13 @@ fn sandy(state: BlockState) -> BlockState {
 
 pub fn is_full(state: BlockState) -> bool {
     state.is_cube()
+}
+
+pub fn away_from_walls(canvas: &Canvas, pos: BlockPos) -> Face {
+    let full = |face: Face| is_full(canvas.block(pos.side(face)));
+    let backed = |face: &Face| full(face.opposite()) && !full(*face);
+
+    [Face::West, Face::East, Face::North].into_iter().find(backed).unwrap_or(Face::South)
 }
 
 pub fn chest_facing(canvas: &Canvas, pos: BlockPos) -> Face {
@@ -187,10 +195,23 @@ impl Painter<'_> {
         }
     }
 
-    pub fn skip_torches(&mut self, count: i32) {
-        (0..count).for_each(|_| {
-            self.random.float();
-        });
+    pub fn maybe_torches(&mut self, chance: f32, spots: &[Spot]) {
+        for spot in spots {
+            if self.random.float() < chance {
+                self.loose_torches(&[*spot]);
+            }
+        }
+    }
+
+    pub fn loose_torches(&mut self, spots: &[Spot]) {
+        for spot in spots.iter().filter(|_| rules().rooms.torches_find_walls) {
+            let pos = self.at(*spot);
+            let walls = [Face::West, Face::East, Face::North, Face::South, Face::Down];
+            let wall = walls.iter().position(|face| is_full(self.canvas.block(pos.side(*face))));
+            if let Some(idx) = wall {
+                self.lay(*spot, BlockState::new(blocks::TORCH, idx as u8 + 1));
+            }
+        }
     }
 
     pub fn torch(&mut self, spot: Spot, facing: Face) {
@@ -285,7 +306,7 @@ impl Painter<'_> {
             return;
         }
 
-        let facing = chest_facing(self.canvas, pos);
+        let facing = (rules().rooms.chest_facing)(self.canvas, pos);
         self.canvas.set(pos, BlockState::new(blocks::CHEST, facing as u8));
         self.store(pos, ContainerKind::Chest, order);
     }

@@ -12,6 +12,7 @@ use tokio::sync::mpsc;
 
 use super::codec::push_varint;
 use super::crypto::{Decryptor, Encryptor};
+use crate::version::wire;
 
 const MAX_FRAME: usize = 1 << 21;
 const MAX_QUEUED: usize = 64 << 20;
@@ -162,7 +163,7 @@ impl FrameWriter {
     pub async fn send(&mut self, packets: &[Bytes]) -> io::Result<()> {
         let mut out = Vec::with_capacity(packets.iter().map(|packet| packet.len() + 8).sum());
         for packet in packets {
-            self.frame(&mut out, packet)?;
+            self.frame(&mut out, &wire().seal(packet.clone()))?;
         }
 
         if let Some(encryptor) = &mut self.encryptor {
@@ -233,6 +234,10 @@ pub fn packet_queue() -> (PacketSender, PacketQueue) {
 
 impl PacketSender {
     pub fn send(&self, packet: Bytes) {
+        if packet.is_empty() {
+            return;
+        }
+
         self.queued.fetch_add(packet.len(), Ordering::Relaxed);
         let _ = self.channel.send(packet);
     }

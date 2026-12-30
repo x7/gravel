@@ -4,6 +4,7 @@ use super::paint::{Painter, Part, cells, is_edge};
 use super::plan::Spot;
 use crate::data::blocks::{self, BlockState};
 use crate::random::JavaRandom;
+use crate::version::rules;
 use crate::world::position::Face;
 
 const AIR: BlockState = BlockState::AIR;
@@ -65,7 +66,7 @@ fn doorway(painter: &mut Painter, [x, y, z]: Spot, door: Door) {
         Door::Opening => opening(painter, [x, y, z]),
         Door::Wood => {
             painter.sets(&frame, BRICK);
-            painter.door([x + 1, y, z], blocks::WOODEN_DOOR, [3, 8]);
+            painter.door([x + 1, y, z], blocks::WOODEN_DOOR, [rules().rooms.unturned, 8]);
         }
         Door::Grates => {
             painter.clear([x + 1, y, z], [x + 1, y + 1, z]);
@@ -73,7 +74,7 @@ fn doorway(painter: &mut Painter, [x, y, z]: Spot, door: Door) {
         }
         Door::Iron => {
             painter.sets(&frame, BRICK);
-            painter.door([x + 1, y, z], blocks::IRON_DOOR, [3, 8]);
+            painter.door([x + 1, y, z], blocks::IRON_DOOR, [rules().rooms.unturned, 8]);
             painter.set([x + 2, y + 1, z + 1], button(3));
             painter.set([x + 2, y + 1, z - 1], button(4));
         }
@@ -105,7 +106,7 @@ fn straight(painter: &mut Painter, door: Door, left: bool, right: bool) {
     bricks(painter, [0, 0, 0], [4, 4, 6]);
     doorway(painter, [1, 1, 0], door);
     opening(painter, [1, 1, 6]);
-    painter.skip_torches(4);
+    painter.maybe_torches(0.1, &[[1, 2, 1], [3, 2, 1], [1, 2, 5], [3, 2, 5]]);
 
     for (x, _) in [(0, left), (4, right)].into_iter().filter(|(_, open)| *open) {
         painter.clear([x, 1, 2], [x, 3, 4]);
@@ -170,6 +171,7 @@ fn crossroads(painter: &mut Painter, door: Door, exits: [bool; 4]) {
     painter.fill([4, 5, 7], [4, 5, 9], SLAB);
     painter.fill([8, 5, 7], [8, 5, 9], SLAB);
     painter.fill([5, 5, 7], [7, 5, 9], BlockState::new(blocks::DOUBLE_STONE_SLAB, 0));
+    painter.loose_torches(&[[6, 5, 6]]);
 }
 
 fn prison(painter: &mut Painter, door: Door) {
@@ -218,6 +220,7 @@ fn junction(painter: &mut Painter, door: Door, style: i32) {
                 [5, 1, 6],
             ];
             painter.sets(&ring, SLAB);
+            painter.loose_torches(&[[4, 3, 5], [6, 3, 5], [5, 3, 4], [5, 3, 6]]);
         }
         1 => {
             for step in 3..=7 {
@@ -243,6 +246,7 @@ fn loft(painter: &mut Painter) {
         painter.fill([x, 1, z], [x, 3, z], COBBLE);
     }
 
+    painter.loose_torches(&[[5, 3, 5]]);
     painter.fill([2, 3, 2], [3, 3, 8], PLANKS);
     painter.fill([7, 3, 2], [8, 3, 8], PLANKS);
     painter.fill([4, 3, 2], [6, 3, 3], PLANKS);
@@ -271,6 +275,10 @@ fn library(painter: &mut Painter, door: Door, tall: bool) {
         for (left, right) in [(3, 4), (6, 7), (9, 10)] {
             painter.fill([left, 1, z], [right, 3, z], SHELF);
         }
+    }
+
+    for z in [1, 5, 9, 13] {
+        painter.loose_torches(&[[2, 3, z], [11, 3, z]]);
     }
 
     if tall {

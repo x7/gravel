@@ -8,7 +8,7 @@ use crate::data::blocks::{self, BlockState};
 use crate::data::effects::{self, Effect};
 use crate::nbt::Compound;
 use crate::net::codec::PacketReader;
-use crate::net::packets;
+use crate::version::wire;
 use crate::world::Dimension;
 use crate::world::aabb::Aabb;
 use crate::world::position::{BlockPos, Vec3};
@@ -58,7 +58,7 @@ impl Game {
         }
 
         if spawned {
-            let reset = packets::block_action(pos, 1, 0, blocks::MOB_SPAWNER);
+            let reset = wire().block_action(pos, 1, 0, blocks::MOB_SPAWNER);
             self.send_near(dimension, pos.center(), 64.0, None, reset);
         }
     }
@@ -165,7 +165,7 @@ impl Game {
         }
 
         if self.announce(id, "SPAWNER") {
-            self.send_viewers(id, false, packets::status(id, 20));
+            self.send_viewers(id, false, wire().status(id, 20));
         }
 
         true

@@ -5,8 +5,9 @@ use super::physics::slide;
 use crate::data::items;
 use crate::item::{ItemStack, Slot};
 use crate::nbt::{Compound, Tag};
-use crate::net::packets::{self, Meta, Metadata};
+use crate::net::packets::{Field, Meta, Metadata};
 use crate::refused;
+use crate::version::wire;
 use crate::world::Dimension;
 use crate::world::aabb::Aabb;
 use crate::world::position::{BlockPos, Vec3};
@@ -63,9 +64,9 @@ impl Stand {
     pub fn metadata(&self) -> Metadata {
         let flags = [self.small, self.floats, self.arms, self.bare, self.marker];
         let flags = flags.iter().enumerate().map(|(bit, on)| (*on as i8) << bit).sum();
-        let turns = self.pose.iter().enumerate().map(|(part, turn)| (11 + part as u8, Meta::Turn(*turn)));
+        let turns = self.pose.iter().enumerate().map(|(part, turn)| (Field::StandTurn(part as u8), Meta::Turn(*turn)));
 
-        [(10, Meta::Byte(flags))].into_iter().chain(turns).collect()
+        [(Field::StandFlags, Meta::Byte(flags))].into_iter().chain(turns).collect()
     }
 
     pub fn read(compound: &Compound) -> Self {
@@ -251,13 +252,13 @@ impl Game {
         }
 
         if !twice && !shot && !creative {
-            self.send_viewers(id, false, packets::status(id, 32));
+            self.send_viewers(id, false, wire().status(id, 32));
             return self.sound(dimension, pos, "dig.wood", 1.0, 1.0);
         }
 
         let gear: Vec<ItemStack> = stand.gear.iter_mut().filter_map(Option::take).collect();
         entity.body.removed = true;
-        let dust = packets::particles(37, pos.raised(1.3), Vec3::new(0.125, 0.5, 0.125), 0.05, 10, &[5]);
+        let dust = wire().particles(37, pos.raised(1.3), Vec3::new(0.125, 0.5, 0.125), 0.05, 10, &[5]);
         self.send_near(dimension, pos, 32.0, None, dust);
         let shell = (!creative).then(|| ItemStack::new(items::ARMOR_STAND, 1, 0));
         self.drop_all(dimension, block, gear.into_iter().chain(shell));

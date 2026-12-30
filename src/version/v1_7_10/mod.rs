@@ -1,0 +1,120 @@
+mod anvil;
+mod incoming;
+mod loot;
+mod trades;
+pub mod wire;
+
+use super::{Data, Ground, Rooms, Rules, Vein, Version, v1_8_9};
+use crate::data::blocks::{self, BlockState};
+use crate::game::mob::MobKind;
+use crate::game::trading::Market;
+use crate::world::generator::structures::paint;
+use crate::world::position::Face;
+
+fn level_cost(level: i32) -> i32 {
+    match level {
+        30.. => 62 + (level - 30) * 7,
+        15.. => 17 + (level - 15) * 3,
+        _ => 17,
+    }
+}
+
+const VEINS: &[Vein] = &[
+    (BlockState::new(blocks::DIRT, 0), 33, 20, 256),
+    (BlockState::new(blocks::GRAVEL, 0), 33, 10, 256),
+    (BlockState::new(blocks::COAL_ORE, 0), 17, 20, 128),
+    (BlockState::new(blocks::IRON_ORE, 0), 9, 20, 64),
+    (BlockState::new(blocks::GOLD_ORE, 0), 9, 2, 32),
+    (BlockState::new(blocks::REDSTONE_ORE, 0), 8, 8, 16),
+    (BlockState::new(blocks::DIAMOND_ORE, 0), 8, 1, 16),
+];
+
+const RULES: Rules = Rules {
+    spectators: false,
+    picks_entities: false,
+    lifts_whole_heights: true,
+    enchanting_takes_lapis: false,
+    missing_commands: &[
+        "blockdata",
+        "clone",
+        "entitydata",
+        "execute",
+        "fill",
+        "particle",
+        "replaceitem",
+        "stats",
+        "testforblocks",
+        "title",
+        "trigger",
+        "worldborder",
+    ],
+    missing_game_rules: &[
+        "doEntityDrops",
+        "logAdminCommands",
+        "randomTickSpeed",
+        "reducedDebugInfo",
+        "sendCommandFeedback",
+        "showDeathMessages",
+    ],
+    missing_mobs: &[MobKind::Endermite, MobKind::Guardian, MobKind::Rabbit],
+    tnt_blast_height: 0.49,
+    charged_creepers_behead: false,
+    numbered_saves: true,
+    plain_texts: true,
+    hooks_saved_in_wall: true,
+    level_cost,
+    anvil: anvil::work_on,
+    trades: Market::Luck(&trades::JOBS),
+    ground: Ground {
+        veins: VEINS,
+        veins_reach_their_end: true,
+        red_sandstone: false,
+        monuments: false,
+        digs_any_soil: false,
+        big_oaks_share_size: true,
+        compass: [Face::South, Face::West, Face::North, Face::East],
+        trees_push_through: false,
+        boulders_sink_last: true,
+        swamp_puddles: false,
+        tall_plant_top: 8,
+        tulips: [4, 5, 6, 7],
+        pumpkin_faces: [0, 1, 2, 3],
+        forest_flowers: &[
+            BlockState::new(blocks::RED_FLOWER, 0),
+            BlockState::new(blocks::RED_FLOWER, 0),
+            BlockState::new(blocks::RED_FLOWER, 2),
+            BlockState::new(blocks::RED_FLOWER, 3),
+            BlockState::new(blocks::RED_FLOWER, 4),
+            BlockState::new(blocks::RED_FLOWER, 5),
+            BlockState::new(blocks::RED_FLOWER, 6),
+            BlockState::new(blocks::RED_FLOWER, 7),
+            BlockState::new(blocks::RED_FLOWER, 8),
+        ],
+    },
+    rooms: Rooms {
+        loot: loot::loot,
+        chest_facing: paint::away_from_walls,
+        furnaces_face_the_room: true,
+        torches_find_walls: true,
+        temple_trim: blocks::WOOL,
+        unturned: 0,
+        hut_pot: 7,
+    },
+};
+
+pub static VERSION: Version = Version {
+    name: "1.7.10",
+    also: &["1.7.6", "1.7.7", "1.7.8", "1.7.9"],
+    protocol: 5,
+    api: "1.7.10",
+    wire: &wire::Packets,
+    data: Data {
+        blocks: include_str!("../../../data/1.7.10/blocks.json"),
+        items: include_str!("../../../data/1.7.10/items.json"),
+        foods: include_str!("../../../data/1.7.10/foods.json"),
+        recipes: include_str!("../../../data/1.7.10/recipes.json"),
+        enchantments: include_str!("../../../data/1.7.10/enchantments.json"),
+        ..v1_8_9::DATA
+    },
+    rules: RULES,
+};

@@ -3,8 +3,8 @@ use super::block_entity::BlockEntity;
 use super::blocks::is_diode;
 use super::plugins::wire::{Spot, spots_tag};
 use crate::data::blocks::{self, BlockState};
-use crate::net::packets;
 use crate::refused;
+use crate::version::wire;
 use crate::world::aabb::Aabb;
 use crate::world::position::{BlockPos, FACES, Face, Vec3};
 use crate::world::{Dimension, World};
@@ -155,7 +155,7 @@ impl Game {
     }
 
     fn show_piston(&self, dimension: Dimension, pos: BlockPos, state: BlockState, action: u8) {
-        let packet = packets::block_action(pos, action, state.meta() & 7, state.id());
+        let packet = wire().block_action(pos, action, state.meta() & 7, state.id());
         self.send_near(dimension, pos.center(), 64.0, None, packet);
     }
 

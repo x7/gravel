@@ -6,8 +6,8 @@ use super::wire::{Args, Pack, Place, Spot, Value, strings_tag};
 use crate::game::Game;
 use crate::game::player::{GameMode, Player};
 use crate::nbt::Tag;
-use crate::net::packets;
 use crate::text;
+use crate::version::{rules, wire};
 use crate::world::Dimension;
 use crate::world::position::BlockPos;
 
@@ -80,14 +80,14 @@ pub const CALLS: Calls = &[
     ("player.get", get),
     ("player.set", set),
     ("player.message", |game, args| player(game, args)?.answer(args.text(1))),
-    ("player.json", |game, args| send(game, args, packets::raw_chat(args.text(1), 0))),
+    ("player.json", |game, args| send(game, args, wire().raw_chat(args.text(1), 0))),
     ("player.kick", kick),
     ("player.chat", chat),
     ("player.save", |game, args| player(game, args).map(|player| game.save_player(player)).and(None)),
     ("player.note", note),
     ("player.sound", sound),
     ("player.block", |game, args| {
-        send(game, args, packets::block_change(args.spot(1).1, crate::data::blocks::BlockState(args.number(2) as u16)))
+        send(game, args, wire().block_change(args.spot(1).1, crate::data::blocks::BlockState(args.number(2) as u16)))
     }),
     ("player.sign", sign),
     ("player.map", show_map),
@@ -96,11 +96,11 @@ pub const CALLS: Calls = &[
     ("player.set_stat", set_stat),
     ("player.experience", experience),
     ("player.hide", hide),
-    ("player.pack", |game, args| send(game, args, packets::resource_pack(args.text(1), "null"))),
+    ("player.pack", |game, args| send(game, args, wire().resource_pack(args.text(1), "null"))),
     ("player.title", title),
-    ("player.title_reset", |game, args| send(game, args, packets::title_action(4))),
+    ("player.title_reset", |game, args| send(game, args, wire().title_action(4))),
     ("player.plugin", |game, args| {
-        send(game, args, packets::plugin_message(args.text(1), args.get(2).map_or(&[], Tag::as_bytes)))
+        send(game, args, wire().plugin_message(args.text(1), args.get(2).map_or(&[], Tag::as_bytes)))
     }),
     ("player.respawn", respawn),
 ];
@@ -137,7 +137,7 @@ fn get(game: &mut Game, args: &Args) -> Value {
         "weather" => custom.weather.pack(),
         "progress" => player.progress.pack(),
         "level" => player.level.pack(),
-        "next_level" => Player::level_cost(player.level).pack(),
+        "next_level" => (rules().level_cost)(player.level).pack(),
         "experience" => player.total_experience.pack(),
         "exhaustion" => player.exhaustion.pack(),
         "saturation" => player.saturation.pack(),
@@ -186,7 +186,7 @@ fn set(game: &mut Game, args: &Args) -> Value {
         "bed" | "forced_bed" => set_bed(player, args.get(2).and_then(Tag::as_spot), key == "forced_bed"),
         "held" => {
             player.inventory.held = number.clamp(0, 8) as usize;
-            player.send(packets::held_slot(player.inventory.held));
+            player.send(wire().held_slot(player.inventory.held));
         }
         "health_scale" => {
             player.custom.health_scale = args.get(2).map(|_| decimal);
@@ -196,7 +196,7 @@ fn set(game: &mut Game, args: &Args) -> Value {
         "compass" => {
             let Spot(_, spot) = args.get(2)?.as_spot()?;
             player.custom.compass = Some(spot);
-            player.send(packets::spawn_point(spot));
+            player.send(wire().spawn_point(spot));
         }
         "can_fly" | "flying" | "fly_speed" | "walk_speed" => set_flight(player, key, args),
         "mode" => {
@@ -204,9 +204,9 @@ fn set(game: &mut Game, args: &Args) -> Value {
         }
         "board" => game.switch_board(id, number),
         "listed_as" => {
-            let packet = packets::list_name(player.profile.uuid, word.as_deref());
+            let packets = wire().list_name(&player.listed(), word.as_deref());
             player.custom.listed_as = word;
-            game.send_all(packet);
+            packets.into_iter().for_each(|packet| game.send_all(packet));
         }
         "time_offset" | "time_relative" => {
             set_time(player, key, args);
@@ -218,7 +218,7 @@ fn set(game: &mut Game, args: &Args) -> Value {
         }
         "watching" => {
             player.custom.watching = args.id(2);
-            player.send(packets::camera(args.id(2).unwrap_or(id)));
+            player.send(wire().camera(args.id(2).unwrap_or(id)));
         }
         _ => {}
     }
@@ -290,8 +290,8 @@ fn note(game: &mut Game, args: &Args) -> Value {
     let (instrument, note) = (args.number(2) as u8, args.number(3) as u8);
     let player = player(game, args)?;
     let (name, pitch) = crate::game::redstone::note_sound(instrument, note);
-    player.send(packets::sound(name, pos.center(), 3.0, pitch));
-    player.send(packets::block_action(pos, instrument, note, crate::data::blocks::NOTEBLOCK));
+    player.send(wire().sound(name, pos.center(), 3.0, pitch));
+    player.send(wire().block_action(pos, instrument, note, crate::data::blocks::NOTEBLOCK));
 
     None
 }
@@ -299,7 +299,7 @@ fn note(game: &mut Game, args: &Args) -> Value {
 fn sound(game: &mut Game, args: &Args) -> Value {
     let (volume, pitch) = (args.decimal(3) as f32, args.decimal(4) as f32);
 
-    send(game, args, packets::sound(args.text(2), args.place(1).pos, volume, pitch))
+    send(game, args, wire().sound(args.text(2), args.place(1).pos, volume, pitch))
 }
 
 fn sign(game: &mut Game, args: &Args) -> Value {
@@ -307,7 +307,7 @@ fn sign(game: &mut Game, args: &Args) -> Value {
     let line = |idx: usize| lines.get(idx).and_then(Tag::as_str).unwrap_or("");
     let lines: [String; 4] = std::array::from_fn(|idx| text::json(line(idx)));
 
-    send(game, args, packets::sign(args.spot(1).1, &lines))
+    send(game, args, wire().sign(args.spot(1).1, &lines))
 }
 
 fn show_map(game: &mut Game, args: &Args) -> Value {
@@ -343,7 +343,7 @@ fn experience(game: &mut Game, args: &Args) -> Value {
 fn hide(game: &mut Game, args: &Args) -> Value {
     let (id, other, hides) = (args.number(0), args.number(1), args.flag(2));
     let shown = game.players.get(&other).map(|other| other.listing());
-    let uuid = game.players.get(&other).map(|other| other.profile.uuid);
+    let removal = game.players.get(&other).map(|other| wire().list_remove(&other.listed()));
     let player = game.players.get_mut(&id)?;
     let changed = match hides {
         true => player.custom.hidden.insert(other),
@@ -354,8 +354,8 @@ fn hide(game: &mut Game, args: &Args) -> Value {
     }
 
     if hides {
-        player.send(packets::destroy(&[other]));
-        player.send(packets::list_remove(uuid?));
+        player.send(wire().destroy(&[other]));
+        player.send(removal?);
         game.players.get_mut(&other)?.body.tracker.viewers.remove(&id);
         return None;
     }
@@ -369,7 +369,7 @@ fn title(game: &mut Game, args: &Args) -> Value {
     let player = player(game, args)?;
     for (index, action) in [(2, 1), (1, 0)] {
         if let Some(line) = args.get(index).and_then(Tag::as_str) {
-            player.send(packets::title_json(action, &text::json(line)));
+            player.send(wire().title_json(action, &text::json(line)));
         }
     }
 

@@ -87,6 +87,7 @@ fn get(game: &Game, key: &str) -> Value {
     let config = &game.config;
     match key {
         "version" => env!("CARGO_PKG_VERSION").pack(),
+        "minecraft" => crate::version::current().api.pack(),
         "max_players" => (config.max_players as i32).pack(),
         "port" => (config.port as i32).pack(),
         "view_distance" => config.view_distance.pack(),
@@ -230,7 +231,7 @@ fn set_offline(game: &mut Game, args: &Args) -> Value {
 }
 
 fn write_enchantment(kind: &enchantments::Enchantment) -> Tag {
-    let enemies = enchantments::all().iter().filter(|other| kind.id == other.id || kind.conflicts(other));
+    let enemies = enchantments::all().iter().filter(|other| kind.id == other.id || kind.rejects(other));
     let enemies = enemies.map(|other| Tag::Int(other.id as i32)).collect::<Vec<Tag>>();
 
     Tag::Compound(

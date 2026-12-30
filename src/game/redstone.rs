@@ -9,7 +9,7 @@ use crate::data::blocks::{self, BlockState};
 use crate::fire;
 use crate::item::{ItemStack, Slot};
 use crate::nbt::Tag;
-use crate::net::packets;
+use crate::version::wire;
 use crate::world::aabb::Aabb;
 use crate::world::position::{BlockPos, FACES, Face, SIDES};
 use crate::world::{Dimension, World};
@@ -657,7 +657,7 @@ impl Game {
     pub fn sound_note(&mut self, dimension: Dimension, pos: BlockPos, instrument: u8, note: u8) {
         let (name, pitch) = note_sound(instrument, note);
         self.sound(dimension, pos.center(), name, 3.0, pitch);
-        let packet = packets::block_action(pos, instrument, note, blocks::NOTEBLOCK);
+        let packet = wire().block_action(pos, instrument, note, blocks::NOTEBLOCK);
         self.send_near(dimension, pos.center(), 64.0, None, packet);
     }
 }

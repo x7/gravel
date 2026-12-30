@@ -3,8 +3,8 @@ use bytes::Bytes;
 use crate::data::blocks;
 use crate::item::{Slot, slots_from_nbt, slots_to_nbt};
 use crate::nbt::{Compound, Tag};
-use crate::net::packets;
 use crate::text;
+use crate::version::{rules, wire};
 use crate::world::position::BlockPos;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -83,6 +83,24 @@ impl ContainerKind {
             ContainerKind::Dropper => "minecraft:dropper",
             ContainerKind::Hopper => "minecraft:hopper",
         }
+    }
+}
+
+const SIGN_LINES: [&str; 4] = ["Text1", "Text2", "Text3", "Text4"];
+
+fn read_line(saved: Option<&str>) -> String {
+    let saved = saved.unwrap_or("");
+    match (rules().plain_texts, saved) {
+        (true, _) => text::json(saved),
+        (false, "" | "null") => "\"\"".to_string(),
+        _ => saved.to_string(),
+    }
+}
+
+fn write_line(line: &str) -> String {
+    match rules().plain_texts {
+        true => text::legacy_from_json(line),
+        false => line.to_string(),
     }
 }
 
@@ -186,10 +204,7 @@ impl BlockEntity {
                 time_left: number("BrewTime"),
                 ingredient: 0,
             }),
-            "Sign" => BlockEntity::Sign(
-                ["Text1", "Text2", "Text3", "Text4"]
-                    .map(|line| compound.string(line).filter(|line| *line != "null").unwrap_or("\"\"").to_string()),
-            ),
+            "Sign" => BlockEntity::Sign(SIGN_LINES.map(|line| read_line(compound.string(line)))),
             id => BlockEntity::Other {
                 id: id.to_string(),
                 data: compound.clone(),
@@ -216,8 +231,8 @@ impl BlockEntity {
                 .with("Items", items(&brewing.slots))
                 .with("BrewTime", brewing.time_left as i16),
             BlockEntity::Sign(lines) => {
-                let named = lines.iter().zip(["Text1", "Text2", "Text3", "Text4"]);
-                named.fold(Compound::new().with("id", "Sign"), |sign, (line, name)| sign.with(name, line.as_str()))
+                let named = lines.iter().zip(SIGN_LINES);
+                named.fold(Compound::new().with("id", "Sign"), |sign, (line, name)| sign.with(name, write_line(line)))
             }
             BlockEntity::Other { id, data } => data.clone().with("id", id.as_str()),
         };
@@ -263,7 +278,7 @@ impl BlockEntity {
                 true => text::json(""),
                 false => line,
             });
-            return Some(packets::sign(pos, &filled));
+            return Some(wire().sign(pos, &filled));
         };
 
         let action = match id.as_str() {
@@ -276,6 +291,6 @@ impl BlockEntity {
             _ => return None,
         };
 
-        Some(packets::block_entity(pos, action, &self.to_nbt(pos)))
+        Some(wire().block_entity(pos, action, &self.to_nbt(pos)))
     }
 }

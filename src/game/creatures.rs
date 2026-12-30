@@ -7,8 +7,8 @@ use crate::data::blocks::{self, BlockState};
 use crate::data::effects::{self, Effect};
 use crate::data::enchantments;
 use crate::item::ItemStack;
-use crate::net::packets;
 use crate::refused;
+use crate::version::wire;
 use crate::world::Dimension;
 use crate::world::aabb::Aabb;
 use crate::world::position::{BlockPos, FACES, Vec3};
@@ -99,7 +99,7 @@ impl Game {
             return;
         }
 
-        self.send_viewers(id, false, packets::status(id, CHEW));
+        self.send_viewers(id, false, wire().status(id, CHEW));
         let (spot, left) = match tall {
             true => (pos, BlockState::AIR),
             false => (pos.down(), BlockState::new(blocks::DIRT, 0)),
@@ -216,7 +216,7 @@ impl Game {
             return false;
         }
 
-        let trail = packets::particles(24, from.raised(1.0), Vec3::new(0.5, 1.0, 0.5), 0.1, 40, &[]);
+        let trail = wire().particles(24, from.raised(1.0), Vec3::new(0.5, 1.0, 0.5), 0.1, 40, &[]);
         self.send_near(dimension, from, 32.0, None, trail);
         self.sound(dimension, from, "mob.endermen.portal", 1.0, 1.0);
         self.sound(dimension, spot, "mob.endermen.portal", 1.0, 1.0);

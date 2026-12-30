@@ -11,6 +11,7 @@ use crate::fire;
 use crate::item::ItemStack;
 use crate::nbt::Tag;
 use crate::net::packets;
+use crate::version::{rules, wire};
 use crate::world::Dimension;
 use crate::world::level::double_list;
 use crate::world::position::{BlockPos, Vec3};
@@ -227,11 +228,11 @@ impl Game {
 
         self.send_player_knockback(target, before);
         if critical {
-            self.send_viewers(target, true, packets::animation(target, packets::CRITICAL));
+            self.send_viewers(target, true, wire().animation(target, packets::CRITICAL));
         }
 
         if extra > 0.0 {
-            self.send_viewers(target, true, packets::animation(target, packets::MAGIC_CRITICAL));
+            self.send_viewers(target, true, wire().animation(target, packets::MAGIC_CRITICAL));
         }
 
         if fire > 0 {
@@ -298,7 +299,7 @@ impl Game {
         let player = self.players.get_mut(&target).unwrap();
         player.body.motion = before;
         if !reply.as_ref().is_some_and(Tag::is_refusal) {
-            player.send(packets::velocity(target, reply.and_then(|reply| reply.as_vec()).unwrap_or(motion)));
+            player.send(wire().velocity(target, reply.and_then(|reply| reply.as_vec()).unwrap_or(motion)));
         }
     }
 
@@ -477,7 +478,7 @@ impl Game {
     }
 
     fn show_hurt(&mut self, target: i32, damage: &Damage) {
-        self.send_viewers(target, true, packets::status(target, 2));
+        self.send_viewers(target, true, wire().status(target, 2));
         let before = self.body(target).unwrap().motion;
         if let Some(from) = damage.from.filter(|_| damage.cause != Cause::Explosion) {
             self.knock_back(target, from);
@@ -727,7 +728,7 @@ impl Game {
 
     fn mob_dies(&mut self, target: i32, damage: &Damage) {
         self.voice(target, "death");
-        self.send_viewers(target, false, packets::status(target, 3));
+        self.send_viewers(target, false, wire().status(target, 3));
         let killer = damage.attacker.and_then(|attacker| self.players.get(&attacker));
         let looting = killer.and_then(|player| player.inventory.held_item().as_ref());
         let looting = looting.map_or(0, |stack| stack.enchantment(enchant::LOOTING)) as i32;
@@ -770,7 +771,7 @@ impl Game {
             .map(|mob| (mob.kind, mob.variant));
         match (kind, slayer) {
             (MobKind::Villager, Some((MobKind::Zombie, _))) => self.infect(target),
-            (_, Some((MobKind::Creeper, 1))) => self.drop_head(dimension, pos, kind),
+            (_, Some((MobKind::Creeper, 1))) if rules().charged_creepers_behead => self.drop_head(dimension, pos, kind),
             (MobKind::Creeper, Some((MobKind::Skeleton, _))) => {
                 let record = 2256 + self.random.below(12) as i16;
                 self.scatter_item(dimension, BlockPos::containing(pos), ItemStack::new(record, 1, 0));

@@ -3,6 +3,7 @@ use std::f64::consts::PI;
 use super::caves::{cos, sin};
 use crate::data::blocks::{self, BlockState};
 use crate::random::JavaRandom;
+use crate::version::rules;
 use crate::world::position::{BlockPos, Face};
 
 pub const COMPASS: [Face; 4] = [Face::North, Face::East, Face::South, Face::West];
@@ -13,6 +14,7 @@ const DIRT: BlockState = BlockState::new(blocks::DIRT, 0);
 pub enum TreeKind {
     Oak,
     BigOak,
+    SizedOak(i32),
     Birch,
     TallBirch,
     Spruce,
@@ -56,7 +58,12 @@ impl TreeKind {
     }
 
     pub fn name(self) -> &'static str {
-        NAMES.iter().find(|(_, kind)| *kind == self).map_or("TREE", |(name, _)| name)
+        let known = match self {
+            TreeKind::SizedOak(_) => TreeKind::BigOak,
+            _ => self,
+        };
+
+        NAMES.iter().find(|(_, kind)| *kind == known).map_or("TREE", |(name, _)| name)
     }
 }
 
@@ -112,7 +119,12 @@ pub fn grow(ground: &mut impl Ground, pos: BlockPos, kind: TreeKind, random: &mu
     match kind {
         TreeKind::Oak | TreeKind::Jungle | TreeKind::VinedJungle => plain(ground, pos, kind, random),
         TreeKind::Birch | TreeKind::TallBirch => birch(ground, pos, kind, random),
-        TreeKind::BigOak => big_oak(ground, pos, &mut JavaRandom::new(random.long())),
+        TreeKind::BigOak => {
+            let mut random = JavaRandom::new(random.long());
+            let size = big_oak_size(&mut random);
+            big_oak(ground, pos, size, &mut random)
+        }
+        TreeKind::SizedOak(size) => big_oak(ground, pos, size, &mut JavaRandom::new(random.long())),
         TreeKind::Pine => pine(ground, pos, random),
         TreeKind::Spruce => spruce(ground, pos, random),
         TreeKind::Shrub => shrub(ground, pos, random),
@@ -123,6 +135,10 @@ pub fn grow(ground: &mut impl Ground, pos: BlockPos, kind: TreeKind, random: &mu
         TreeKind::GiantSpruce | TreeKind::GiantPine => giant_spruce(ground, pos, kind, random),
         TreeKind::BrownMushroom | TreeKind::RedMushroom => mushroom(ground, pos, kind, random),
     }
+}
+
+fn turn(idx: i32) -> Face {
+    rules().ground.compass[idx as usize]
 }
 
 fn is_open(state: BlockState) -> bool {
@@ -208,7 +224,7 @@ fn plain(ground: &mut impl Ground, pos: BlockPos, kind: TreeKind, random: &mut J
         return false;
     }
 
-    let passes = |state: BlockState| is_open(state) || is_brush(state);
+    let passes = |state: BlockState| is_open(state) || rules().ground.trees_push_through && is_brush(state);
     ground.set(pos.down(), DIRT);
     canopy(ground, pos, height, 1, kind.leaves(), random, passes);
     for up in 0..height {
@@ -285,12 +301,12 @@ fn add_cocoa(ground: &mut impl Ground, pos: BlockPos, height: i32, random: &mut 
         return;
     }
 
-    for (idx, side) in (0..8).map(|idx| (idx, COMPASS[idx as usize % 4])) {
+    for (idx, side) in (0..8).map(|idx| (idx, turn(idx % 4))) {
         let row = idx / 4;
         if random.below(4 - row) == 0 {
             let (dx, _, dz) = side.opposite().offset();
             let age = random.below(3) as u8;
-            let facing = [2, 3, 0, 1][idx as usize % 4];
+            let facing = side.horizontal_index();
             ground.set(pos.offset(dx, height - 5 + row, dz), BlockState::new(blocks::COCOA, age << 2 | facing));
         }
     }
@@ -426,7 +442,7 @@ fn acacia(ground: &mut impl Ground, pos: BlockPos, random: &mut JavaRandom) -> b
     }
 
     ground.set(pos.down(), DIRT);
-    let face = COMPASS[random.below(4) as usize];
+    let face = turn(random.below(4));
     let bend = height - random.below(4) - 1;
     let lean = 3 - random.below(3);
     let top = lean_trunk(ground, pos, face, 0..height, bend, lean);
@@ -435,7 +451,7 @@ fn acacia(ground: &mut impl Ground, pos: BlockPos, random: &mut JavaRandom) -> b
         put_leaf(ground, top.offset(dx, 1, dz), TreeKind::Acacia.leaves());
     }
 
-    let other = COMPASS[random.below(4) as usize];
+    let other = turn(random.below(4));
     if other == face {
         return true;
     }
@@ -496,7 +512,7 @@ fn dark_oak(ground: &mut impl Ground, pos: BlockPos, random: &mut JavaRandom) ->
     }
 
     CORNERS.iter().for_each(|(dx, dz)| ground.set(pos.offset(*dx, -1, *dz), DIRT));
-    let (dx, _, dz) = COMPASS[random.below(4) as usize].offset();
+    let (dx, _, dz) = turn(random.below(4)).offset();
     let bend = height - random.below(4);
     let lean = 2 - random.below(3);
     let mut top = pos;
@@ -603,7 +619,8 @@ fn giant_jungle(ground: &mut impl Ground, pos: BlockPos, random: &mut JavaRandom
                 [VINED_SIDES[0], VINED_SIDES[3]],
             ];
             let spot = pos.offset(dx, up, dz);
-            if put_if(ground, spot, kind.log(), is_growable) && up > 0 {
+            let passes = [is_open, is_growable][rules().ground.trees_push_through as usize];
+            if put_if(ground, spot, kind.log(), passes) && up > 0 {
                 wrap_vines(ground, spot, &sides[idx], random);
             }
         }
@@ -711,8 +728,11 @@ fn limb(ground: &mut impl Ground, from: BlockPos, to: BlockPos) {
     }
 }
 
-fn big_oak(ground: &mut impl Ground, pos: BlockPos, random: &mut JavaRandom) -> bool {
-    let wanted = 5 + random.below(12);
+pub fn big_oak_size(random: &mut JavaRandom) -> i32 {
+    5 + random.below(12)
+}
+
+fn big_oak(ground: &mut impl Ground, pos: BlockPos, wanted: i32, random: &mut JavaRandom) -> bool {
     let blocked = blocked_at(ground, pos, pos.offset(0, wanted - 1, 0));
     if !is_soil(ground, pos.down()) || blocked.is_some_and(|free| free < 6) {
         return false;

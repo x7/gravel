@@ -4,6 +4,7 @@ use super::plugins::wire::Spot;
 use crate::data::items;
 use crate::item::{ItemStack, Slot};
 use crate::refused;
+use crate::version::rules;
 use crate::world::position::{BlockPos, Face, Vec3};
 use crate::world::{Dimension, World};
 
@@ -196,7 +197,7 @@ impl Game {
         };
 
         if item.is_some() {
-            *turn = (*turn + 1) % 8;
+            *turn = (*turn + 1 + rules().hooks_saved_in_wall as u8) % 8;
             return self.frame_changed(target);
         }
 

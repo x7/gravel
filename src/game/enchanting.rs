@@ -8,6 +8,7 @@ use crate::fire;
 use crate::item::{ItemStack, Slot, take_from};
 use crate::nbt::{Compound, Tag};
 use crate::random::{Dice, Random};
+use crate::version::rules;
 use crate::world::World;
 use crate::world::position::BlockPos;
 
@@ -93,7 +94,7 @@ pub fn choose(random: &mut impl Dice, item: i16, cost: i32) -> Vec<(i16, i16)> {
     let mut ret = Vec::new();
     while let Some((chosen, level)) = pick(random, &options) {
         ret.push((chosen.id, level));
-        options.retain(|(other, _)| other.id != chosen.id && !other.conflicts(chosen));
+        options.retain(|(other, _)| other.id != chosen.id && !chosen.rejects(other));
         if random.below(50) > power {
             break;
         }
@@ -206,10 +207,11 @@ impl Game {
             return;
         };
 
-        let price = option as i32 + 1;
         let offer = open.offers[option as usize].clone();
-        let lapis = open.own[1].as_ref().map_or(0, |stack| stack.count) as i32;
-        let affordable = creative || lapis >= price && player.level >= price && player.level >= offer.cost;
+        let price = [offer.cost, option as i32 + 1][rules().enchanting_takes_lapis as usize];
+        let lapis = open.own.get(1).map(|slot| slot.as_ref().map_or(0, |stack| stack.count) as i32);
+        let paid = lapis.is_none_or(|lapis| lapis >= price);
+        let affordable = creative || paid && player.level >= price && player.level >= offer.cost;
         let Some(item) = open.own[0].clone().filter(|_| affordable && !offer.enchantments.is_empty()) else {
             return;
         };
@@ -233,7 +235,7 @@ impl Game {
 
         open.own[0] = Slot::Some(enchanted(&item, &chosen));
         if !creative {
-            take_from(&mut open.own[1], price as u8);
+            open.own.get_mut(1).into_iter().for_each(|slot| drop(take_from(slot, price as u8)));
             player.add_levels(-price);
         }
 

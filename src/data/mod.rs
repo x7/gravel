@@ -8,16 +8,10 @@ pub mod special;
 
 use serde_json::Value;
 
-macro_rules! table {
-    ($name:literal) => {
-        $crate::data::parse(include_str!(concat!("../../data/1.8.9/", $name, ".json")))
-    };
-}
+use crate::version::{self, Data};
 
-pub(crate) use table;
-
-pub fn parse(text: &str) -> Value {
-    serde_json::from_str(text).expect("a built-in data file is broken")
+pub fn table(pick: impl Fn(&Data) -> &'static str) -> Value {
+    serde_json::from_str(pick(&version::current().data)).expect("a built-in data file is broken")
 }
 
 macro_rules! ids {

@@ -103,8 +103,10 @@ impl ItemStack {
     }
 
     pub fn to_nbt(&self) -> Compound {
-        let name = format!("minecraft:{}", items::name(self.id));
-        let mut ret = Compound::new().with("id", name).with("Count", self.count as i8).with("Damage", self.damage);
+        let mut ret = Compound::new()
+            .with("id", items::to_saved(self.id))
+            .with("Count", self.count as i8)
+            .with("Damage", self.damage);
         if let Some(tag) = &self.tag {
             ret.set("tag", tag.as_ref().clone());
         }
@@ -113,10 +115,7 @@ impl ItemStack {
     }
 
     pub fn from_nbt(compound: &Compound) -> Slot {
-        let id = match compound.get("id")? {
-            Tag::String(name) => items::find(name)?,
-            other => other.as_i64()? as i16,
-        };
+        let id = items::from_saved(compound.get("id")?)?;
         let count = compound.int_or("Count", 1);
         if id <= 0 || count <= 0 || !items::exists(id) {
             return None;

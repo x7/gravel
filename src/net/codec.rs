@@ -4,6 +4,7 @@ use bytes::Bytes;
 
 use crate::item::{ItemStack, Slot};
 use crate::nbt;
+use crate::version::wire;
 use crate::world::position::BlockPos;
 
 #[derive(Debug)]
@@ -140,13 +141,8 @@ impl<'a> PacketReader<'a> {
         let count = self.i8()?;
         let damage = self.i16()?;
         let mut stack = ItemStack::new(id, count.max(0) as u8, damage);
-        if self.data.first() == Some(&0) {
-            self.data = &self.data[1..];
-            return Ok(Some(stack));
-        }
-
-        let tag = nbt::read_root(&mut self.data).map_err(|_| BadPacket("item has broken nbt"))?;
-        stack.tag = Some(Arc::new(tag));
+        let tag = wire().read_tag(&mut self.data).map_err(|_| BadPacket("item has broken nbt"))?;
+        stack.tag = tag.map(Arc::new);
 
         Ok(Some(stack))
     }
@@ -232,16 +228,13 @@ impl PacketWriter {
         };
 
         let mut writer = self.i16(stack.id).u8(stack.count).i16(stack.damage);
-        match &stack.tag {
-            Some(tag) => nbt::write_root(&mut writer.data, tag),
-            None => writer.data.push(0),
-        }
+        wire().write_tag(&mut writer.data, stack.tag.as_deref());
 
         writer
     }
 
     pub fn nbt(mut self, root: &nbt::Compound) -> Self {
-        nbt::write_root(&mut self.data, root);
+        wire().write_tag(&mut self.data, Some(root));
 
         self
     }

@@ -13,8 +13,9 @@ use crate::data::effects;
 use crate::data::items;
 use crate::item::Slot;
 use crate::net::connection::PacketSender;
-use crate::net::packets::{self, Attribute, Meta, Metadata};
+use crate::net::packets::{Attribute, Field, Listed, Meta, Metadata};
 use crate::net::{Joined, Profile};
+use crate::version::{rules, wire};
 use crate::world::position::{BlockPos, ChunkPos, Vec3};
 use crate::world::{Dimension, QuickSet};
 
@@ -32,7 +33,7 @@ impl GameMode {
             "0" | "s" | "survival" => Some(GameMode::Survival),
             "1" | "c" | "creative" => Some(GameMode::Creative),
             "2" | "a" | "adventure" => Some(GameMode::Adventure),
-            "3" | "sp" | "spectator" => Some(GameMode::Spectator),
+            "3" | "sp" | "spectator" if rules().spectators => Some(GameMode::Spectator),
             _ => None,
         }
     }
@@ -208,7 +209,7 @@ impl Player {
     }
 
     pub fn tell(&self, message: &str) {
-        self.send(packets::chat(message));
+        self.send(wire().chat(message));
     }
 
     pub fn is_alive(&self) -> bool {
@@ -264,7 +265,7 @@ impl Player {
             | (self.can_fly() as u8) << 2
             | (self.is_creative() as u8) << 3;
 
-        self.send(packets::abilities(flags, self.custom.fly_speed, self.custom.walk_speed));
+        self.send(wire().abilities(flags, self.custom.fly_speed, self.custom.walk_speed));
     }
 
     pub fn metadata(&self) -> Metadata {
@@ -273,11 +274,11 @@ impl Player {
             | (self.using.is_some() as i8) << 4
             | (self.is_spectator() as i8) << 5;
         let mut ret = vec![shared_flags(&self.body, Some(&self.living), flags)];
-        ret.push((1, Meta::Short(self.living.air as i16)));
+        ret.push((Field::Air, Meta::Short(self.living.air as i16)));
         ret.extend(self.living.metadata());
-        ret.push((10, Meta::Byte(self.skin as i8)));
-        ret.push((17, Meta::Float(self.living.absorption)));
-        ret.push((18, Meta::Int(self.total_experience)));
+        ret.push((Field::Skin, Meta::Byte(self.skin as i8)));
+        ret.push((Field::Absorption, Meta::Float(self.living.absorption)));
+        ret.push((Field::Score, Meta::Int(self.total_experience)));
 
         ret
     }
@@ -320,11 +321,20 @@ impl Player {
             modifiers: Vec::new(),
         };
 
-        packets::attributes(self.id(), &[speed, health])
+        wire().attributes(self.id(), &[speed, health])
+    }
+
+    pub fn listed(&self) -> Listed<'_> {
+        Listed {
+            profile: &self.profile,
+            mode: self.mode.id(),
+            ping: self.ping,
+            name: self.custom.listed_as.as_deref(),
+        }
     }
 
     pub fn listing(&self) -> Bytes {
-        packets::list_add(&self.profile, self.mode.id(), self.ping, self.custom.listed_as.as_deref())
+        wire().list_add(&self.listed())
     }
 
     pub fn shown_health(&self) -> f32 {
@@ -333,22 +343,14 @@ impl Player {
         self.custom.health_scale.map_or(health, |scale| health / self.living.max_health * scale)
     }
 
-    pub fn level_cost(level: i32) -> i32 {
-        match level {
-            30.. => 112 + (level - 30) * 9,
-            15.. => 37 + (level - 15) * 5,
-            _ => 7 + level * 2,
-        }
-    }
-
     pub fn add_experience(&mut self, amount: i32) -> bool {
         let before = self.level;
         self.total_experience += amount;
-        self.progress += amount as f32 / Player::level_cost(self.level) as f32;
+        self.progress += amount as f32 / (rules().level_cost)(self.level) as f32;
         while self.progress >= 1.0 {
-            let left = (self.progress - 1.0) * Player::level_cost(self.level) as f32;
+            let left = (self.progress - 1.0) * (rules().level_cost)(self.level) as f32;
             self.level += 1;
-            self.progress = left / Player::level_cost(self.level) as f32;
+            self.progress = left / (rules().level_cost)(self.level) as f32;
         }
 
         self.level / 5 > before / 5

@@ -93,11 +93,7 @@ pub enum Serverbound {
     PackStatus(i32),
 }
 
-fn read_move(packet: &mut PacketReader, has_pos: bool, has_look: bool) -> Decoded<Serverbound> {
-    let pos = match has_pos {
-        true => Some(Vec3::new(packet.f64()?, packet.f64()?, packet.f64()?)),
-        false => None,
-    };
+pub fn finish_move(packet: &mut PacketReader, pos: Option<Vec3>, has_look: bool) -> Decoded<Serverbound> {
     let look = match has_look {
         true => Some((packet.f32()?, packet.f32()?)),
         false => None,
@@ -110,23 +106,7 @@ fn read_move(packet: &mut PacketReader, has_pos: bool, has_look: bool) -> Decode
     })
 }
 
-fn read_use(packet: &mut PacketReader) -> Decoded<Serverbound> {
-    let target = packet.varint()?;
-    let action = match packet.varint()? {
-        0 => EntityUse::Interact,
-        1 => EntityUse::Attack,
-        2 => {
-            let [x, y, z] = [packet.f32()?, packet.f32()?, packet.f32()?];
-            EntityUse::InteractAt(Vec3::new(x as f64, y as f64, z as f64))
-        }
-        _ => return Err(BadPacket("unknown entity action")),
-    };
-
-    Ok(Serverbound::UseEntity { target, action })
-}
-
-fn read_place(packet: &mut PacketReader) -> Decoded<Serverbound> {
-    let pos = packet.position()?;
+pub fn read_place(packet: &mut PacketReader, pos: BlockPos) -> Decoded<Serverbound> {
     let face = packet.i8()?;
     packet.slot()?;
     let mut cursor = [0.0; 3];
@@ -137,50 +117,11 @@ fn read_place(packet: &mut PacketReader) -> Decoded<Serverbound> {
     Ok(Serverbound::Place(Placement { pos, face, cursor }))
 }
 
-fn read_sign(packet: &mut PacketReader) -> Decoded<Serverbound> {
-    let pos = packet.position()?;
-    let mut lines = [const { String::new() }; 4];
-    for line in &mut lines {
-        *line = packet.string(384)?;
-    }
-
-    Ok(Serverbound::Sign { pos, lines })
-}
-
-pub fn read(data: &[u8]) -> Decoded<Serverbound> {
-    let mut packet = PacketReader::new(data);
-    let packet = &mut packet;
-    let ret = match packet.varint()? {
-        0x00 => Serverbound::KeepAlive(packet.varint()?),
+pub fn read_shared(id: i32, packet: &mut PacketReader) -> Decoded<Serverbound> {
+    let ret = match id {
         0x01 => Serverbound::Chat(packet.string(100)?),
-        0x02 => read_use(packet)?,
-        0x03 => read_move(packet, false, false)?,
-        0x04 => read_move(packet, true, false)?,
-        0x05 => read_move(packet, false, true)?,
-        0x06 => read_move(packet, true, true)?,
-        0x07 => Serverbound::Dig {
-            status: packet.i8()?,
-            pos: packet.position()?,
-            face: packet.i8()?,
-        },
-        0x08 => read_place(packet)?,
         0x09 => Serverbound::HeldSlot(packet.i16()?),
         0x0a => Serverbound::Swing,
-        0x0b => {
-            packet.varint()?;
-            Serverbound::EntityAction {
-                action: packet.varint()?,
-                strength: packet.varint()?,
-            }
-        }
-        0x0c => {
-            let (sideways, forward, flags) = (packet.f32()?, packet.f32()?, packet.u8()?);
-            Serverbound::Steer {
-                sideways,
-                forward,
-                leave: flags & 2 != 0,
-            }
-        }
         0x0d => Serverbound::CloseWindow,
         0x0e => Serverbound::Click(Click {
             window: packet.u8()?,
@@ -202,11 +143,85 @@ pub fn read(data: &[u8]) -> Decoded<Serverbound> {
             window: packet.i8()?,
             option: packet.i8()?,
         },
-        0x12 => read_sign(packet)?,
         0x13 => Serverbound::Abilities { flags: packet.i8()? },
         0x14 => Serverbound::TabComplete {
             text: packet.string(32767)?,
         },
+        _ => return Err(BadPacket("unknown packet")),
+    };
+
+    Ok(ret)
+}
+
+fn read_move(packet: &mut PacketReader, has_pos: bool, has_look: bool) -> Decoded<Serverbound> {
+    let pos = match has_pos {
+        true => Some(Vec3::new(packet.f64()?, packet.f64()?, packet.f64()?)),
+        false => None,
+    };
+
+    finish_move(packet, pos, has_look)
+}
+
+fn read_use(packet: &mut PacketReader) -> Decoded<Serverbound> {
+    let target = packet.varint()?;
+    let action = match packet.varint()? {
+        0 => EntityUse::Interact,
+        1 => EntityUse::Attack,
+        2 => {
+            let [x, y, z] = [packet.f32()?, packet.f32()?, packet.f32()?];
+            EntityUse::InteractAt(Vec3::new(x as f64, y as f64, z as f64))
+        }
+        _ => return Err(BadPacket("unknown entity action")),
+    };
+
+    Ok(Serverbound::UseEntity { target, action })
+}
+
+fn read_sign(packet: &mut PacketReader) -> Decoded<Serverbound> {
+    let pos = packet.position()?;
+    let mut lines = [const { String::new() }; 4];
+    for line in &mut lines {
+        *line = packet.string(384)?;
+    }
+
+    Ok(Serverbound::Sign { pos, lines })
+}
+
+pub fn read(data: &[u8]) -> Decoded<Serverbound> {
+    let mut packet = PacketReader::new(data);
+    let packet = &mut packet;
+    let ret = match packet.varint()? {
+        0x00 => Serverbound::KeepAlive(packet.varint()?),
+        0x02 => read_use(packet)?,
+        0x03 => read_move(packet, false, false)?,
+        0x04 => read_move(packet, true, false)?,
+        0x05 => read_move(packet, false, true)?,
+        0x06 => read_move(packet, true, true)?,
+        0x07 => Serverbound::Dig {
+            status: packet.i8()?,
+            pos: packet.position()?,
+            face: packet.i8()?,
+        },
+        0x08 => {
+            let pos = packet.position()?;
+            read_place(packet, pos)?
+        }
+        0x0b => {
+            packet.varint()?;
+            Serverbound::EntityAction {
+                action: packet.varint()?,
+                strength: packet.varint()?,
+            }
+        }
+        0x0c => {
+            let (sideways, forward, flags) = (packet.f32()?, packet.f32()?, packet.u8()?);
+            Serverbound::Steer {
+                sideways,
+                forward,
+                leave: flags & 2 != 0,
+            }
+        }
+        0x12 => read_sign(packet)?,
         0x15 => {
             let locale = packet.string(16)?;
             let view_distance = packet.i8()?;
@@ -231,7 +246,7 @@ pub fn read(data: &[u8]) -> Decoded<Serverbound> {
             packet.string(40)?;
             Serverbound::PackStatus(packet.varint()?)
         }
-        _ => return Err(BadPacket("unknown packet")),
+        id => read_shared(id, packet)?,
     };
 
     Ok(ret)

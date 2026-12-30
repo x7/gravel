@@ -6,7 +6,7 @@ use crate::data::effects;
 use crate::data::items;
 use crate::item::ItemStack;
 use crate::nbt::Tag;
-use crate::net::packets;
+use crate::version::wire;
 use crate::world::Dimension;
 use crate::world::position::{BlockPos, Vec3};
 use crate::{fire, refused};
@@ -203,7 +203,7 @@ impl Game {
         mob.love = 600;
         mob.feeder = Some(id);
         self.players.get_mut(&id).unwrap().use_up_held();
-        self.send_viewers(target, false, packets::status(target, 18));
+        self.send_viewers(target, false, wire().status(target, 18));
 
         true
     }
@@ -231,7 +231,7 @@ impl Game {
 
         self.players.get_mut(&id).unwrap().use_up_held();
         let lucky = lucky && !refused!(self, "tame", target, id);
-        self.send_viewers(target, false, packets::status(target, [SMOKE, HEARTS][lucky as usize]));
+        self.send_viewers(target, false, wire().status(target, [SMOKE, HEARTS][lucky as usize]));
         if !lucky {
             return;
         }
@@ -369,7 +369,7 @@ impl Game {
         horse.tame = tamed;
         horse.temper += 5;
         horse.rearing = 20 * !tamed as i32;
-        self.send_viewers(id, false, packets::status(id, [SMOKE, HEARTS][tamed as usize]));
+        self.send_viewers(id, false, wire().status(id, [SMOKE, HEARTS][tamed as usize]));
         if tamed {
             let uuid = self.players[&rider].profile.uuid;
             let mob = self.mob_of(id);
@@ -475,12 +475,12 @@ impl Game {
     pub fn tie(&mut self, mob: i32, holder: i32) {
         self.mob_of(mob).leash = Some(holder);
         self.mob_of(mob).persistent = true;
-        self.send_viewers(mob, false, packets::attach(mob, Some(holder), true));
+        self.send_viewers(mob, false, wire().attach(mob, Some(holder), true));
     }
 
     pub fn unleash(&mut self, id: i32, drops: bool) {
         self.mob_of(id).leash = None;
-        self.send_viewers(id, false, packets::attach(id, None, true));
+        self.send_viewers(id, false, wire().attach(id, None, true));
         let body = &self.entities[&id].body;
         if drops {
             self.scatter_item(body.dimension, body.block(), ItemStack::new(items::LEAD, 1, 0));

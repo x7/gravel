@@ -12,9 +12,10 @@ use crate::item::{slots_from_nbt, slots_to_nbt};
 use crate::log;
 use crate::nbt::{Compound, Tag};
 use crate::net::codec::PacketWriter;
-use crate::net::packets::{self, JoinGame};
+use crate::net::packets::{JoinGame, Listed};
 use crate::net::{self, Joined, PacketSender, Profile, Question, Status, format_uuid};
 use crate::text;
+use crate::version::wire;
 use crate::world::Dimension;
 use crate::world::level::{double_list, read_player, write_player};
 use crate::world::position::{BlockPos, Vec3};
@@ -182,7 +183,7 @@ impl Game {
 
     fn greet(&self, id: i32) {
         let player = &self.players[&id];
-        player.send(packets::join_game(&JoinGame {
+        player.send(wire().join_game(&JoinGame {
             entity: player.id(),
             mode: player.mode.id() | (self.config.hardcore as u8) << 3,
             dimension: player.body.dimension.id(),
@@ -192,10 +193,10 @@ impl Game {
             reduced_debug: self.level.rule("reducedDebugInfo"),
         }));
         let brand = PacketWriter::new(0).string("Gravel").finish();
-        player.send(packets::plugin_message("MC|Brand", &brand[1..]));
-        player.send(packets::difficulty(self.difficulty));
+        player.send(wire().plugin_message("MC|Brand", &brand[1..]));
+        player.send(wire().difficulty(self.difficulty));
         player.send_abilities();
-        player.send(packets::held_slot(player.inventory.held));
+        player.send(wire().held_slot(player.inventory.held));
     }
 
     pub fn level_type(&self) -> &'static str {
@@ -208,8 +209,8 @@ impl Game {
     pub fn settle(&mut self, id: i32) {
         let spawn = self.level.spawn.unwrap_or_default();
         let player = &self.players[&id];
-        player.send(packets::border(&self.level.border));
-        player.send(packets::spawn_point(player.custom.compass.unwrap_or(spawn)));
+        player.send(wire().border(&self.level.border));
+        player.send(wire().spawn_point(player.custom.compass.unwrap_or(spawn)));
         self.send_time_to(player);
         self.send_weather_to(player);
         let player = self.players.get_mut(&id).unwrap();
@@ -221,7 +222,7 @@ impl Game {
         player.center = None;
         player.send(player.speed_packet());
         for effect in &player.living.effects {
-            player.send(packets::effect(id, effect));
+            player.send(wire().effect(id, effect));
         }
 
         let (pos, yaw, pitch) = (player.body.pos, player.body.yaw, player.body.pitch);
@@ -254,7 +255,7 @@ impl Game {
         let changed = reply.as_ref().and_then(Tag::as_compound).and_then(|reply| reply.string("reason"));
         let reason = changed.unwrap_or(reason);
         let player = self.players.get_mut(&id).unwrap();
-        player.send(packets::disconnect(reason));
+        player.send(wire().disconnect(reason));
         player.kicked = Some(text::strip(reason));
     }
 
@@ -275,7 +276,7 @@ impl Game {
         player.body.removed = true;
         for viewer in &player.body.tracker.viewers {
             if let Some(viewer) = self.players.get(viewer) {
-                viewer.send(packets::destroy(&[id]));
+                viewer.send(wire().destroy(&[id]));
             }
         }
 
@@ -286,7 +287,7 @@ impl Game {
             entity.body.tracker.viewers.remove(&id);
         });
         self.save_player(&player);
-        self.send_all(packets::list_remove(player.profile.uuid));
+        self.send_all(wire().list_remove(&player.listed()));
         if let Some(reason) = &player.kicked {
             log::info(&format!("{} was kicked: {reason}", player.name()));
         }
@@ -336,21 +337,20 @@ impl Game {
 
             if player.keep_alive.is_none() && (tick + player.id() as i64) % KEEP_ALIVE_EVERY == 0 {
                 player.keep_alive = Some((tick as i32, now));
-                player.send(packets::keep_alive(tick as i32));
+                player.send(wire().keep_alive(tick as i32));
             }
         }
 
         gone.into_iter().for_each(|id| self.remove_player(id));
         if tick % 100 == 0 && !self.players.is_empty() {
-            let pings: Vec<(u128, i32)> =
-                self.players.values().map(|player| (player.profile.uuid, player.ping)).collect();
-            self.send_all(packets::list_pings(&pings));
+            let listed: Vec<Listed> = self.players.values().map(Player::listed).collect();
+            wire().list_pings(&listed).into_iter().for_each(|packet| self.send_all(packet));
         }
     }
 }
 
 fn turn_away(name: &str, outgoing: &PacketSender, reason: &str) {
-    outgoing.send(packets::disconnect(reason));
+    outgoing.send(wire().disconnect(reason));
     log::info(&format!("{name} was turned away: {}", text::strip(reason)));
 }
 

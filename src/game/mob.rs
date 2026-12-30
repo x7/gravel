@@ -5,8 +5,9 @@ use crate::data::items;
 use crate::data::smelting;
 use crate::item::{ItemStack, Slot};
 use crate::net::format_uuid;
-use crate::net::packets::{Meta, Metadata};
+use crate::net::packets::{Field, Meta, Metadata};
 use crate::random::Random;
+use crate::version::rules;
 use crate::world::position::Vec3;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -212,11 +213,11 @@ impl Horse {
         };
 
         vec![
-            (16, Meta::Int(flags)),
-            (19, Meta::Byte(self.breed as i8)),
-            (20, Meta::Int(variant)),
-            (21, Meta::Text(owner_text(owner))),
-            (22, Meta::Int(armor)),
+            (Field::Horse(0), Meta::Int(flags)),
+            (Field::Horse(3), Meta::Byte(self.breed as i8)),
+            (Field::Horse(4), Meta::Int(variant)),
+            (Field::Horse(5), Meta::Text(owner_text(owner))),
+            (Field::Horse(6), Meta::Int(armor)),
         ]
     }
 }
@@ -250,12 +251,20 @@ pub fn info_of(kind: MobKind) -> &'static MobInfo {
     MOBS.iter().find(|info| info.kind == kind).unwrap()
 }
 
+fn known_mobs() -> impl Iterator<Item = &'static MobInfo> {
+    MOBS.iter().filter(|info| exists(info.kind))
+}
+
+pub fn exists(kind: MobKind) -> bool {
+    !rules().missing_mobs.contains(&kind)
+}
+
 pub fn by_id(id: i64) -> Option<MobKind> {
-    MOBS.iter().find(|info| info.id as i64 == id).map(|info| info.kind)
+    known_mobs().find(|info| info.id as i64 == id).map(|info| info.kind)
 }
 
 pub fn by_name(name: &str) -> Option<MobKind> {
-    MOBS.iter().find(|info| info.name.eq_ignore_ascii_case(name)).map(|info| info.kind)
+    known_mobs().find(|info| info.name.eq_ignore_ascii_case(name)).map(|info| info.kind)
 }
 
 impl Mob {
@@ -473,51 +482,53 @@ impl Mob {
         let pet = self.sitting as i8 | tamed << 2;
         match self.kind {
             MobKind::Zombie | MobKind::PigZombie => {
-                ret.push((12, Meta::Byte(self.is_baby() as i8)));
-                ret.push((13, Meta::Byte((self.variant > 0) as i8)));
-                ret.push((14, Meta::Byte((self.timer > 0 && self.kind == MobKind::Zombie) as i8)));
+                ret.push((Field::Small, Meta::Byte(self.is_baby() as i8)));
+                ret.push((Field::Infected, Meta::Byte((self.variant > 0) as i8)));
+                ret.push((Field::Converting, Meta::Byte((self.timer > 0 && self.kind == MobKind::Zombie) as i8)));
             }
             _ if self.is_animal() || self.kind == MobKind::Villager => {
-                ret.push((12, Meta::Byte(-(self.is_baby() as i8))));
+                ret.push((Field::Age, Meta::Byte(-(self.is_baby() as i8))));
             }
             _ => {}
         }
 
         match self.kind {
-            MobKind::Sheep => ret.push((16, Meta::Byte((self.color | (self.sheared as u8) << 4) as i8))),
+            MobKind::Sheep => ret.push((Field::Main, Meta::Byte((self.color | (self.sheared as u8) << 4) as i8))),
             MobKind::Creeper => {
-                ret.push((16, Meta::Byte([-1, 1][(self.fuse >= 0) as usize])));
-                ret.push((17, Meta::Byte(self.variant as i8)));
+                ret.push((Field::Main, Meta::Byte([-1, 1][(self.fuse >= 0) as usize])));
+                ret.push((Field::Second, Meta::Byte(self.variant as i8)));
             }
-            MobKind::Slime | MobKind::MagmaCube => ret.push((16, Meta::Byte(self.size as i8))),
-            MobKind::Skeleton => ret.push((13, Meta::Byte(self.variant as i8))),
-            MobKind::Rabbit => ret.push((18, Meta::Byte(self.variant as i8))),
-            MobKind::Villager => ret.push((16, Meta::Int(self.variant))),
-            MobKind::Pig => ret.push((16, Meta::Byte(self.saddled as i8))),
-            MobKind::Bat | MobKind::Ghast | MobKind::Blaze => ret.push((16, Meta::Byte((self.phase > 0) as i8))),
+            MobKind::Slime | MobKind::MagmaCube => ret.push((Field::Main, Meta::Byte(self.size as i8))),
+            MobKind::Skeleton => ret.push((Field::Bones, Meta::Byte(self.variant as i8))),
+            MobKind::Rabbit => ret.push((Field::Third, Meta::Byte(self.variant as i8))),
+            MobKind::Villager => ret.push((Field::Main, Meta::Int(self.variant))),
+            MobKind::Pig => ret.push((Field::Main, Meta::Byte(self.saddled as i8))),
+            MobKind::Bat | MobKind::Ghast | MobKind::Blaze => {
+                ret.push((Field::Main, Meta::Byte((self.phase > 0) as i8)))
+            }
             MobKind::Guardian => {
-                ret.push((16, Meta::Int((self.variant << 2) | ((self.phase == 0) as i32 * 2))));
-                ret.push((17, Meta::Int(self.target.filter(|_| self.phase > 0).unwrap_or(0))));
+                ret.push((Field::Main, Meta::Int((self.variant << 2) | ((self.phase == 0) as i32 * 2))));
+                ret.push((Field::Second, Meta::Int(self.target.filter(|_| self.phase > 0).unwrap_or(0))));
             }
             MobKind::Enderman => {
                 let state = self.carried.id() as i32 | (self.carried.meta() as i32) << 12;
-                ret.push((16, Meta::Short(state as i16)));
-                ret.push((18, Meta::Byte(self.target.is_some() as i8)));
+                ret.push((Field::Carried, Meta::Short(state as i16)));
+                ret.push((Field::Screaming, Meta::Byte(self.target.is_some() as i8)));
             }
             MobKind::Wolf => {
                 let angry = (self.target.is_some() && self.owner.is_none()) as i8;
-                ret.push((16, Meta::Byte(pet | angry << 1)));
-                ret.push((17, Meta::Text(owner_text(self.owner))));
-                ret.push((20, Meta::Byte(self.color as i8)));
+                ret.push((Field::Main, Meta::Byte(pet | angry << 1)));
+                ret.push((Field::Owner, Meta::Text(owner_text(self.owner))));
+                ret.push((Field::Collar, Meta::Byte(self.color as i8)));
             }
             MobKind::Ocelot => {
-                ret.push((16, Meta::Byte(pet)));
-                ret.push((17, Meta::Text(owner_text(self.owner))));
-                ret.push((18, Meta::Byte(self.variant as i8)));
+                ret.push((Field::Main, Meta::Byte(pet)));
+                ret.push((Field::Owner, Meta::Text(owner_text(self.owner))));
+                ret.push((Field::Third, Meta::Byte(self.variant as i8)));
             }
             MobKind::Wither => {
-                ret.extend((17..20).map(|head| (head, Meta::Int(self.target.unwrap_or(0)))));
-                ret.push((20, Meta::Int(self.timer)));
+                ret.extend((0..3).map(|head| (Field::WitherHead(head), Meta::Int(self.target.unwrap_or(0)))));
+                ret.push((Field::WitherTimer, Meta::Int(self.timer)));
             }
             MobKind::Horse => {
                 let horse = self.horse.as_ref();

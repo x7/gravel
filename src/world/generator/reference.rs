@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 
 use super::canvas::{Canvas, tiles};
@@ -95,6 +95,8 @@ fn biomes_match() {
     }
 }
 
+const REPLAY_REACH: i32 = 12;
+
 fn plain(state: BlockState) -> BlockState {
     match state.id() {
         _ if state.is_leaves() => state.with_meta(state.meta() & 3),
@@ -143,9 +145,11 @@ fn is_ore(state: BlockState) -> bool {
 }
 
 fn replay(world: &Overworld, known: &HashMap<ChunkPos, &Chunk>) -> HashMap<ChunkPos, Chunk> {
-    let low = *known.keys().min().unwrap();
-    let high = *known.keys().max().unwrap();
-    let side = high.x - low.x + 2;
+    let low = *known.keys().next().unwrap();
+    let high = low;
+    let low = known.keys().fold(low, |low, pos| ChunkPos::new(low.x.min(pos.x), low.z.min(pos.z)));
+    let high = known.keys().fold(high, |high, pos| ChunkPos::new(high.x.max(pos.x), high.z.max(pos.z)));
+    let side = (high.x - low.x).max(high.z - low.z) + 2;
     let mut canvas = Canvas::new(low, side, |pos| world.built(pos));
     let mut origins: Vec<ChunkPos> = known.keys().copied().collect();
     origins.sort();
@@ -155,7 +159,7 @@ fn replay(world: &Overworld, known: &HashMap<ChunkPos, &Chunk>) -> HashMap<Chunk
         world.decorate(&mut canvas, &mut random, village);
     }
 
-    canvas.chunks().iter().map(|chunk| (chunk.pos, chunk.clone())).collect()
+    canvas.into_chunks().into_iter().map(|chunk| (chunk.pos, chunk)).collect()
 }
 
 fn judge(name: &str, replayed: bool) {
@@ -169,7 +173,10 @@ fn judge(name: &str, replayed: bool) {
 fn judge_world(name: &str, replayed: bool, reference: &Reference) {
     static PRINTING: std::sync::Mutex<()> = std::sync::Mutex::new(());
     let world = Overworld::new(reference.seed, true);
-    let known: HashMap<ChunkPos, &Chunk> = reference.chunks.iter().map(|chunk| (chunk.pos, chunk)).collect();
+    let center = world.find_spawn().chunk();
+    let close = |pos: ChunkPos| (pos.x - center.x).abs().max((pos.z - center.z).abs()) <= REPLAY_REACH;
+    let used = reference.chunks.iter().filter(|chunk| !replayed || close(chunk.pos));
+    let known: HashMap<ChunkPos, &Chunk> = used.map(|chunk| (chunk.pos, chunk)).collect();
     let whole = |pos: ChunkPos| pos.around(1).all(|near| known.contains_key(&near));
     let inner: Vec<ChunkPos> = known.keys().copied().filter(|pos| whole(*pos)).collect();
     let mut ours = match replayed {
@@ -198,6 +205,7 @@ fn judge_world(name: &str, replayed: bool, reference: &Reference) {
     println!("  {perfect} chunks without any difference");
     if replayed {
         grade_tiles(&ours, &known);
+        grade_chests(&ours, &known);
     }
 }
 
@@ -353,12 +361,16 @@ fn structures_and_spawn_match() {
 #[test]
 #[ignore = "prints the structures around the spawn of a seed"]
 fn list_structures() {
-    let world = Overworld::new(12, true);
-    let found = Structures::new(12, OVERWORLD).nearest(150, &world);
+    let seed = std::env::var("GRAVEL_SEED").map_or(12, |seed| seed.parse().unwrap());
+    let world = Overworld::new(seed, true);
     println!("spawn {:?}", world.find_spawn());
-    for (kind, pos) in found {
+    for (kind, pos) in Structures::new(seed, OVERWORLD).nearest(150, &world) {
         let (x, z) = (pos.x * 16 + 8, pos.z * 16 + 8);
         println!("{kind:?} {x} {} {z} biome {}", world.surface(x, z).0, world.biome(x, z));
+    }
+
+    for (kind, pos) in Structures::new(seed, NETHER).nearest(40, &Nether::new(seed, true)) {
+        println!("{kind:?} {} 64 {}", pos.x * 16 + 8, pos.z * 16 + 8);
     }
 }
 
@@ -393,6 +405,23 @@ fn stacks(chunk: &Chunk, pos: BlockPos) -> Option<Vec<String>> {
     )
 }
 
+fn grade_chests(ours: &HashMap<ChunkPos, Chunk>, known: &HashMap<ChunkPos, &Chunk>) {
+    let mut chests = [0, 0];
+    for (pos, made) in ours {
+        let real = known[pos];
+        let spots: BTreeSet<BlockPos> = made.block_entities.keys().chain(real.block_entities.keys()).copied().collect();
+        for spot in spots {
+            let (made, real) = (stacks(made, spot), stacks(real, spot));
+            chests[(made == real) as usize] += (made.is_some() || real.is_some()) as usize;
+            if made != real {
+                println!("LOOT {spot:?}\n  real {real:?}\n  ours {made:?}");
+            }
+        }
+    }
+
+    println!("  chests: {} right, {} wrong", chests[1], chests[0]);
+}
+
 fn is_whole(bounds: &Bounds, known: &HashMap<ChunkPos, Chunk>) -> bool {
     let (low, high) = (bounds.low.chunk(), bounds.high.chunk());
     let mut around = (low.x - 1..=high.x + 1).flat_map(|x| (low.z - 1..=high.z + 1).map(move |z| ChunkPos::new(x, z)));
@@ -411,6 +440,9 @@ fn grade_room(ours: &Chunk, theirs: &Chunk, pos: BlockPos, spot: [i32; 3], grade
     let (made, real) = (stacks(ours, pos), stacks(theirs, pos));
     if made.is_some() || real.is_some() {
         grade.chests[(made == real) as usize] += 1;
+        if made != real {
+            println!("LOOT {pos:?} {spot:?}\n  real {real:?}\n  ours {made:?}");
+        }
     }
 }
 
@@ -427,9 +459,15 @@ fn grade_rooms(server: &Path, part: &str, make: impl Fn(ChunkPos) -> Chunk, list
     for (label, bounds, facing) in list.into_iter().filter(|room| is_whole(&room.1, &known)) {
         let grade = grades.entry(label).or_default();
         grade.rooms += 1;
+        let before: usize = grade.wrong.values().sum();
         for pos in bounds.cells() {
             let made = ours.entry(pos.chunk()).or_insert_with(|| make(pos.chunk()));
             grade_room(made, &known[&pos.chunk()], pos, bounds.local(facing, pos), grade);
+        }
+
+        let lost = grade.wrong.values().sum::<usize>() - before;
+        if lost * 5 > bounds.cells().count() {
+            println!("SHIFTED {lost} at {:?} {:?} {facing:?}", bounds.low, bounds.high);
         }
     }
 

@@ -2,12 +2,12 @@ mod fort;
 mod fort_rooms;
 mod keep;
 mod keep_rooms;
-mod loot;
+pub mod loot;
 mod mine;
 mod mine_rooms;
 mod monument;
 mod monument_rooms;
-mod paint;
+pub mod paint;
 mod pieces;
 mod plan;
 #[cfg(test)]
@@ -30,6 +30,7 @@ use super::canvas::{Canvas, is_firm};
 use super::trees::Ground;
 use crate::data::blocks::BlockState;
 use crate::random::JavaRandom;
+use crate::version::rules;
 use crate::world::chunk::Chunk;
 use crate::world::position::{BlockPos, ChunkPos};
 
@@ -138,7 +139,9 @@ impl Kind {
             Kind::Mineshaft => has_mineshaft(seed, pos),
             Kind::Village => on_grid(seed, pos, 10387312, near) && town::suits(site.biome(x, z)),
             Kind::Temple => on_grid(seed, pos, 14357617, near) && temples::suits(site.biome(x, z)),
-            Kind::Monument => on_grid(seed, pos, 10387313, centered) && suits_monument(site, x, z),
+            Kind::Monument => {
+                rules().ground.monuments && on_grid(seed, pos, 10387313, centered) && suits_monument(site, x, z)
+            }
             Kind::Fortress => has_fortress(seed, pos),
         }
     }
@@ -307,7 +310,7 @@ pub fn labelled(seed: i64, kinds: &'static [Kind], middle: ChunkPos, site: &dyn 
     let found =
         kinds
             .iter()
-            .flat_map(|kind| middle.around(20).map(|pos| (*kind, pos)))
+            .flat_map(|kind| middle.around(140).map(|pos| (*kind, pos)))
             .filter(|(kind, pos)| match kind {
                 Kind::Stronghold => strongholds.contains(pos),
                 _ => kind.starts(seed, *pos, site),

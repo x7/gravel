@@ -2,7 +2,7 @@ use super::Game;
 use super::combat::{Cause, Damage};
 use super::entity::{Arrow, EntityKind, Thrown};
 use super::explosion::Blast;
-use super::mob::{KILLER_RABBIT, MOBS, Mob, MobKind, Moves, WITHER_SKELETON};
+use super::mob::{self, KILLER_RABBIT, MOBS, Mob, MobKind, Moves, WITHER_SKELETON};
 use super::movement::{in_lava, in_water};
 use super::physics::{current, slide};
 use super::plugins::wire::Spot;
@@ -12,6 +12,7 @@ use crate::data::items;
 use crate::item::ItemStack;
 use crate::net::packets;
 use crate::random::is_slime_chunk;
+use crate::version::wire;
 use crate::world::aabb::Aabb;
 use crate::world::position::{BlockPos, ChunkPos, Vec3};
 use crate::world::{Dimension, World};
@@ -130,7 +131,7 @@ impl Game {
 
         entity.body.removed = true;
         let (dimension, pos, height) = (entity.body.dimension, entity.body.pos, entity.body.height);
-        let poof = packets::particles(0, pos.raised(height / 2.0), Vec3::new(0.3, 0.3, 0.3), 0.02, 20, &[]);
+        let poof = wire().particles(0, pos.raised(height / 2.0), Vec3::new(0.3, 0.3, 0.3), 0.02, 20, &[]);
         self.send_near(dimension, pos, 32.0, None, poof);
     }
 
@@ -556,7 +557,7 @@ impl Game {
         let mob = self.entities.get_mut(&id).unwrap().mob_mut().unwrap();
         mob.cooldown = 20;
         let kind = mob.kind;
-        self.send_viewers(id, false, packets::animation(id, packets::SWING));
+        self.send_viewers(id, false, wire().animation(id, packets::SWING));
         let hit = self.hurt(
             target,
             Damage {
@@ -573,7 +574,7 @@ impl Game {
 
         match kind {
             MobKind::IronGolem => {
-                self.send_viewers(id, false, packets::status(id, 4));
+                self.send_viewers(id, false, wire().status(id, 4));
                 self.sound_from(id, "mob.irongolem.throw");
                 let body = self.body_mut(target).unwrap();
                 body.motion.y += 0.4;
@@ -828,6 +829,8 @@ impl Game {
             (Dimension::End, true) => &[Enderman],
             _ => &[],
         };
+
+        let list: Vec<MobKind> = list.iter().copied().filter(|kind| mob::exists(*kind)).collect();
 
         list.get(self.random.below(list.len() as i32) as usize).copied()
     }

@@ -5,7 +5,7 @@ use super::physics::slide;
 use crate::data::blocks::{self, BlockState};
 use crate::data::items;
 use crate::item::ItemStack;
-use crate::net::packets;
+use crate::version::wire;
 use crate::world::Dimension;
 use crate::world::aabb::Aabb;
 use crate::world::position::{BlockPos, Vec3};
@@ -50,14 +50,14 @@ impl Game {
             player.steer = (0.0, 0.0);
         }
 
-        self.send_viewers(rider, true, packets::attach(rider, Some(vehicle), false));
+        self.send_viewers(rider, true, wire().attach(rider, Some(vehicle), false));
         self.carry_rider(vehicle);
     }
 
     fn step_off(&mut self, id: i32) {
         let vehicle = self.players[&id].body.vehicle;
         match vehicle.filter(|vehicle| !self.may_leave(id, *vehicle)) {
-            Some(vehicle) => self.players[&id].send(packets::attach(id, Some(vehicle), false)),
+            Some(vehicle) => self.players[&id].send(wire().attach(id, Some(vehicle), false)),
             None => self.dismount(id),
         }
     }
@@ -75,7 +75,7 @@ impl Game {
             return;
         };
 
-        self.send_viewers(rider, true, packets::attach(rider, None, false));
+        self.send_viewers(rider, true, wire().attach(rider, None, false));
         let Some(body) = self.body_mut(vehicle) else {
             return;
         };

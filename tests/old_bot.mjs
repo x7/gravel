@@ -1,0 +1,110 @@
+import protocol from 'minecraft-protocol';
+import { sleep, until } from './harness.mjs';
+
+const EMPTY = { blockId: -1 };
+
+export const stack = (blockId, itemCount = 1, itemDamage = 0) => ({ blockId, itemCount, itemDamage });
+export const at = ({ location }, x, y, z) => location.x === x && location.y === y && location.z === z;
+
+export class OldBot {
+    constructor(server, username, version = '1.7') {
+        this.username = username;
+        this.log = [];
+        this.clicks = 0;
+        this.window = 0;
+        this.slots = {};
+        this.client = protocol.createClient({ host: '127.0.0.1', port: server.port, username, version, auth: 'offline' });
+        this.client.on('packet', (data, meta) => this.read(meta.name, data));
+        this.client.on('error', error => this.log.push(['error', error.message]));
+    }
+
+    read(name, data) {
+        this.log.push([name, data]);
+        const readers = {
+            login: () => this.id = data.entityId,
+            position: () => this.move(data.x, data.y - 1.62, data.z),
+            open_window: () => this.window = data.windowId,
+            window_items: () => data.items.forEach((item, idx) => this.slots[`${data.windowId}:${idx}`] = item),
+            set_slot: () => this.slots[`${data.windowId}:${data.slot}`] = data.item
+        };
+        readers[name]?.();
+    }
+
+    async join() {
+        await until(() => this.pos, `${this.username} to join`);
+        this.walking = setInterval(() => this.client.write('flying', { onGround: true }), 50);
+
+        return this;
+    }
+
+    move(x, y, z, onGround = true) {
+        this.pos = { x, y, z };
+        this.client.write('position_look', { x, stance: y, y: y + 1.62, z, yaw: 0, pitch: 0, onGround });
+    }
+
+    last(name) {
+        return this.log.findLast(([known]) => known === name)?.[1];
+    }
+
+    async next(name, action, matches = () => true, limit = 6000) {
+        const from = this.log.length;
+        await action();
+        const found = () => this.log.slice(from).find(([known, data]) => known === name && matches(data));
+
+        return (await until(found, name, limit))[1];
+    }
+
+    touch(target, mouse = 0) {
+        this.client.write('use_entity', { target, mouse });
+    }
+
+    steer(forward, unmount = false) {
+        this.client.write('steer_vehicle', { sideways: 0, forward, jump: false, unmount });
+    }
+
+    use(x, y, z, direction, item = EMPTY) {
+        this.client.write('block_place', {
+            location: { x, y, z }, direction, heldItem: item, cursorX: 8, cursorY: 8, cursorZ: 8
+        });
+    }
+
+    dig(status, x, y, z) {
+        this.client.write('block_dig', { status, location: { x, y, z }, face: 1 });
+    }
+
+    say(message) {
+        this.client.write('chat', { message });
+    }
+
+    async click(slot, item = EMPTY, mouseButton = 0, mode = 0) {
+        this.clicks += 1;
+        const action = this.clicks;
+        const answer = await this.next('transaction', () => this.client.write('window_click', {
+            windowId: this.window, slot, mouseButton, action, mode, item
+        }), data => data.action === action);
+
+        return answer.accepted;
+    }
+
+    close() {
+        this.client.write('close_window', { windowId: this.window });
+        this.window = 0;
+    }
+
+    leave() {
+        clearInterval(this.walking);
+        this.client.end();
+    }
+}
+
+export async function hold(server, bot, name, item) {
+    await server.command(`clear ${bot.username}`);
+    const ready = ({ slot, item: got }) => slot === 36 && got.blockId === item.blockId;
+    await bot.next('set_slot', () => server.command(`give ${bot.username} ${name}`), ready);
+}
+
+export async function stand(server, bot, x, y, z) {
+    await bot.next('position', () => server.command(`tp ${bot.username} ${x} ${y} ${z}`));
+    bot.move(x, y, z);
+    await sleep(150);
+}

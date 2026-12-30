@@ -2,6 +2,7 @@ use crate::data::{blocks, items};
 use crate::game::enchanting::{choose, enchanted};
 use crate::item::{ItemStack, Slot};
 use crate::random::Dice;
+use crate::version::rules;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Loot {
@@ -16,7 +17,7 @@ pub enum Loot {
     Fortress,
 }
 
-type Entry = (i16, i32, i32, i32);
+pub type Entry = (i16, i32, i32, i32);
 
 const DUNGEON: &[Entry] = &[
     (items::SADDLE, 1, 1, 10),
@@ -144,7 +145,7 @@ const FORTRESS: &[Entry] = &[
     (blocks::OBSIDIAN as i16, 2, 4, 2),
 ];
 
-fn table(loot: Loot) -> &'static [Entry] {
+pub fn table(loot: Loot) -> &'static [Entry] {
     match loot {
         Loot::Dungeon => DUNGEON,
         Loot::Mineshaft => MINESHAFT,
@@ -177,7 +178,7 @@ pub struct Order {
 
 impl Order {
     pub fn roll(loot: Loot, low: i32, range: i32, random: &mut impl Dice) -> Self {
-        let list = table(loot);
+        let list = (rules().rooms.loot)(loot);
         let has_book = list.iter().any(|entry| entry.0 == items::ENCHANTED_BOOK);
         let blank = ItemStack::new(items::BOOK, 1, 0);
         let book = has_book.then(|| enchanted(&blank, &choose(random, items::BOOK, 30)));

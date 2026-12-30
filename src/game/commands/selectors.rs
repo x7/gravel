@@ -4,6 +4,7 @@ use super::Source;
 use crate::game::Game;
 use crate::game::player::Player;
 use crate::game::scores::MAIN;
+use crate::version::rules;
 use crate::world::Dimension;
 use crate::world::aabb::Aabb;
 use crate::world::position::Vec3;
@@ -18,6 +19,10 @@ type Args<'a> = HashMap<&'a str, &'a str>;
 fn split(text: &str) -> Option<(char, Args<'_>)> {
     let mut letters = text.strip_prefix('@')?.chars();
     let kind = letters.next().filter(|kind| "apres".contains(*kind))?;
+    if kind == 'e' && !rules().picks_entities {
+        return None;
+    }
+
     let rest = letters.as_str();
     if rest.is_empty() {
         return Some((kind, Args::new()));
@@ -215,8 +220,8 @@ mod tests {
 
     #[test]
     fn splits_selectors() {
-        let (kind, args) = split("@e[type=Zombie,r=5,score_kills_min=3]").unwrap();
-        assert_eq!((kind, args["type"], args["r"], args["score_kills_min"]), ('e', "Zombie", "5", "3"));
+        let (kind, args) = split("@a[name=Steve,r=5,score_kills_min=3]").unwrap();
+        assert_eq!((kind, args["name"], args["r"], args["score_kills_min"]), ('a', "Steve", "5", "3"));
         let (kind, args) = split("@p[1,2,3,4]").unwrap();
         assert_eq!((kind, args["x"], args["y"], args["z"], args["r"]), ('p', "1", "2", "3", "4"));
         assert!(split("@q").is_none() && split("steve").is_none() && split("@a[r=1").is_none());

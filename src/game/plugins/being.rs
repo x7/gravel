@@ -8,7 +8,8 @@ use crate::game::entity::{Arrow, Entity, EntityKind, Living, Thrown};
 use crate::game::saving::{read_effect, write_effects};
 use crate::item::{ItemStack, Slot};
 use crate::nbt::Tag;
-use crate::net::{format_uuid, packets, parse_uuid};
+use crate::net::{format_uuid, parse_uuid};
+use crate::version::wire;
 use crate::world::position::Vec3;
 
 const DROP_CHANCE: f32 = 0.085;
@@ -240,7 +241,7 @@ fn dismount(game: &mut Game, args: &Args) -> Value {
 
 fn status(game: &mut Game, args: &Args) -> Value {
     let id = args.number(0);
-    game.send_viewers(id, true, packets::status(id, args.number(1) as i8));
+    game.send_viewers(id, true, wire().status(id, args.number(1) as i8));
 
     None
 }

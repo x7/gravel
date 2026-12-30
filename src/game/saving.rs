@@ -11,8 +11,9 @@ use crate::data::items;
 use crate::item::{ItemStack, Slot, slots_from_nbt, slots_to_nbt};
 use crate::log;
 use crate::nbt::{Compound, Tag};
-use crate::net::{format_uuid, packets, parse_uuid};
+use crate::net::{format_uuid, parse_uuid};
 use crate::random::Random;
+use crate::version::{rules, wire};
 use crate::world::Dimension;
 use crate::world::level::double_list;
 use crate::world::position::{BlockPos, ChunkPos, Face, SIDES, Vec3};
@@ -64,7 +65,7 @@ impl Game {
         for id in ids {
             self.release_riders(id);
             self.close_window(id, false);
-            self.players[&id].send(packets::disconnect("Server closed"));
+            self.players[&id].send(wire().disconnect("Server closed"));
         }
 
         self.save_all();
@@ -295,19 +296,30 @@ fn save(entity: &Entity) -> Option<Compound> {
 }
 
 fn with_hook(ret: Compound, hung: &Hung) -> Compound {
-    ret.with("TileX", hung.pos.x)
-        .with("TileY", hung.pos.y)
-        .with("TileZ", hung.pos.z)
-        .with("Facing", hung.face.horizontal_index() as i8)
+    let (pos, name) = match rules().hooks_saved_in_wall {
+        true => (hung.pos.side(hung.face.opposite()), "Direction"),
+        false => (hung.pos, "Facing"),
+    };
+
+    ret.with("TileX", pos.x)
+        .with("TileY", pos.y)
+        .with("TileZ", pos.z)
+        .with(name, hung.face.horizontal_index() as i8)
+}
+
+fn frame_step(in_wall: bool) -> u8 {
+    1 + in_wall as u8
 }
 
 fn read_hook(compound: &Compound) -> Hung {
     let axis = |name| compound.int_or(name, 0) as i32;
-    let facing = compound.int_or("Facing", 0) as u8 & 3;
+    let in_wall = compound.int("Direction");
+    let facing = in_wall.unwrap_or(compound.int_or("Facing", 0)) as u8 & 3;
     let face = SIDES.into_iter().find(|side| side.horizontal_index() == facing).unwrap_or(Face::South);
+    let saved = BlockPos::new(axis("TileX"), axis("TileY"), axis("TileZ"));
 
     Hung {
-        pos: BlockPos::new(axis("TileX"), axis("TileY"), axis("TileZ")),
+        pos: [saved, saved.side(face)][in_wall.is_some() as usize],
         face,
     }
 }
@@ -325,7 +337,7 @@ fn save_kind(entity: &Entity) -> Option<Compound> {
             ret.with("xTile", pos.x as i16)
                 .with("yTile", pos.y as i16)
                 .with("zTile", pos.z as i16)
-                .with("inTile", format!("minecraft:{}", items::name(state.id() as i16)))
+                .with("inTile", items::to_saved(state.id() as i16))
                 .with("inData", state.meta() as i8)
                 .with("inGround", arrow.stuck_in.is_some())
                 .with("life", arrow.stuck_ticks as i16)
@@ -335,14 +347,15 @@ fn save_kind(entity: &Entity) -> Option<Compound> {
         }
         EntityKind::Tnt { fuse } => ret.with("Fuse", *fuse as i8),
         EntityKind::Falling { state } => ret
-            .with("Block", format!("minecraft:{}", items::name(state.id() as i16)))
+            .with("Block", items::to_saved(state.id() as i16))
             .with("TileID", state.id() as i32)
             .with("Data", state.meta() as i8)
             .with("Time", entity.body.age.min(127) as i8),
         EntityKind::Boat { .. } => ret,
         EntityKind::Cart(cart) => save_cart(cart),
         EntityKind::Frame { hung, item, turn } => {
-            let ret = with_hook(ret, hung).with("ItemRotation", *turn as i8);
+            let ret =
+                with_hook(ret, hung).with("ItemRotation", (*turn / frame_step(rules().hooks_saved_in_wall)) as i8);
             item.iter().fold(ret, |ret, item| ret.with("Item", item.to_nbt()))
         }
         EntityKind::Painting { hung, art } => with_hook(ret, hung).with("Motive", ARTS[*art].0),
@@ -493,7 +506,7 @@ fn load(compound: &Compound, random: &mut Random) -> Option<EntityKind> {
         "ItemFrame" => EntityKind::Frame {
             hung: read_hook(compound),
             item: stack("Item"),
-            turn: number("ItemRotation", 0) as u8 & 7,
+            turn: number("ItemRotation", 0) as u8 % 8 * frame_step(compound.get("Direction").is_some()) % 8,
         },
         "Painting" => EntityKind::Painting {
             hung: read_hook(compound),

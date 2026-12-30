@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 
 use super::position::BlockPos;
 use crate::nbt::{self, Compound, Tag};
+use crate::version::rules;
 
 #[derive(Clone)]
 pub struct Level {
@@ -75,6 +76,10 @@ const RULES: [(&str, &str); 15] = [
     ("showDeathMessages", "true"),
 ];
 
+fn known_rules() -> impl Iterator<Item = (&'static str, &'static str)> {
+    RULES.into_iter().filter(|(name, _)| !rules().missing_game_rules.contains(name))
+}
+
 impl Level {
     pub fn new(seed: i64) -> Self {
         Level {
@@ -85,14 +90,16 @@ impl Level {
             raining: false,
             thundering: false,
             weather_left: 12000,
-            rules: RULES.map(|(name, value)| (name.to_string(), value.to_string())).into(),
+            rules: known_rules().map(|(name, value)| (name.to_string(), value.to_string())).collect(),
             border: Border::default(),
             dragon_spawned: false,
         }
     }
 
     pub fn rule(&self, name: &str) -> bool {
-        self.rules.get(name).is_some_and(|value| value == "true")
+        let usual = || RULES.iter().find(|(known, _)| *known == name).map(|(_, value)| *value);
+
+        self.rules.get(name).map(String::as_str).or_else(usual) == Some("true")
     }
 
     pub fn load(folder: &Path) -> io::Result<Option<Level>> {
@@ -106,7 +113,7 @@ impl Level {
         let data = root.compound("Data").unwrap_or(&empty);
         if data.number("DataVersion").is_some() {
             return Err(io::Error::other(
-                "this world was made by Minecraft 1.9 or newer, use a 1.8 world or another folder",
+                "this world was made by Minecraft 1.9 or newer, use an older world or another folder",
             ));
         }
 

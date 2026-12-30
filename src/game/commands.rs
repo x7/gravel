@@ -18,14 +18,14 @@ use crate::data::blocks::{self, BlockState};
 use crate::data::effects::{self, Effect};
 use crate::data::enchantments;
 use crate::data::items;
-use crate::net::{offline_uuid, packets, parse_uuid};
+use crate::net::{offline_uuid, parse_uuid};
 use crate::text;
 use crate::values;
+use crate::version::{self, rules, wire};
 use crate::world::level::Border;
 use crate::world::position::{BlockPos, Vec3};
 use crate::world::{Dimension, World};
 pub use beings::whole_tag;
-pub use show::PARTICLES;
 
 const COMMAND: &str = "COMMAND";
 const CONSOLE: i32 = -1;
@@ -65,7 +65,7 @@ const fn command(names: &'static [&'static str], usage: &'static str, operator: 
     }
 }
 
-const COMMANDS: &[Command] = &[
+const ALL: &[Command] = &[
     command(&["help", "?"], "[page]", false, help),
     command(&["list", "online"], "", false, list),
     command(&["me"], "<action>", false, me),
@@ -137,8 +137,12 @@ const COMMANDS: &[Command] = &[
     command(&["stop"], "", true, stop),
 ];
 
+fn commands() -> impl Iterator<Item = &'static Command> {
+    ALL.iter().filter(|command| !rules().missing_commands.contains(&command.names[0]))
+}
+
 fn find(name: &str) -> Option<&'static Command> {
-    COMMANDS.iter().find(|command| command.names.iter().any(|known| known.eq_ignore_ascii_case(name)))
+    commands().find(|command| command.names.iter().any(|known| known.eq_ignore_ascii_case(name)))
 }
 
 fn own_name(typed: &str) -> &str {
@@ -241,9 +245,10 @@ impl<'a> Call<'a> {
 
     fn position(&self, _: &Game, index: usize) -> Result<Vec3, String> {
         let base = self.source.pos;
+        let height_shift = [0.0, 0.5][rules().lifts_whole_heights as usize];
         let pos = Vec3::new(
             self.axis(index, base.x, 0.5)?,
-            self.axis(index + 1, base.y, 0.0)?,
+            self.axis(index + 1, base.y, height_shift)?,
             self.axis(index + 2, base.z, 0.5)?,
         );
         let inside = pos.x.abs() < 3.0e7 && pos.z.abs() < 3.0e7 && pos.y.abs() < 4096.0;
@@ -416,14 +421,17 @@ pub fn completions(game: &Game, id: i32, typed: &str) -> Vec<String> {
     let operator = game.is_operator(id);
     let owned = |list: &[&str]| list.iter().map(|word| word.to_string()).collect::<Vec<String>>();
     if words.len() == 1 {
-        let allowed = COMMANDS.iter().filter(|command| operator || !command.operator);
+        let allowed = commands().filter(|command| operator || !command.operator);
         return allowed.map(|command| format!("/{}", command.names[0])).collect();
     }
 
     let name = find(words[0]).map_or("", |command| command.names[0]);
     match (name, words.len()) {
         ("give" | "clear", 3) => items::all_names().map(str::to_string).collect(),
-        ("gamemode" | "defaultgamemode", 2) => owned(&["survival", "creative", "adventure", "spectator"]),
+        ("gamemode" | "defaultgamemode", 2) => {
+            let modes = ["survival", "creative", "adventure", "spectator"];
+            owned(&modes[..3 + rules().spectators as usize])
+        }
         ("effect", 3) => effects::all_names().map(str::to_string).chain(["clear".to_string()]).collect(),
         ("enchant", 3) => enchantments::all().iter().map(|enchantment| enchantment.name.clone()).collect(),
         ("summon", 2) => mob_names().map(str::to_string).collect(),
@@ -449,7 +457,7 @@ fn help(game: &mut Game, call: &Call) -> Outcome {
     const PER_PAGE: usize = 8;
 
     let operator = call.source.trusted;
-    let allowed = COMMANDS.iter().filter(|command| operator || !command.operator);
+    let allowed = commands().filter(|command| operator || !command.operator);
     let mut lines: Vec<String> =
         allowed.map(|command| format!("§e/{} §7{}", command.names[0], command.usage)).collect();
     let added = game.plugin_commands(call.source.entity.unwrap_or(CONSOLE));
@@ -494,7 +502,7 @@ fn reply(game: &mut Game, call: &Call) -> Outcome {
 }
 
 fn version(_: &mut Game, _: &Call) -> Outcome {
-    Ok(format!("This server runs Gravel {} for Minecraft 1.8.9", env!("CARGO_PKG_VERSION")))
+    Ok(format!("This server runs Gravel {} for Minecraft {}", env!("CARGO_PKG_VERSION"), version::current().name))
 }
 
 fn tps(game: &mut Game, _: &Call) -> Outcome {
@@ -857,7 +865,7 @@ fn worldborder(game: &mut Game, call: &Call) -> Outcome {
         _ => return Err(wrong_usage()),
     }
 
-    game.send_all(packets::border(&game.level.border));
+    game.send_all(wire().border(&game.level.border));
 
     Ok("Changed the world border".into())
 }

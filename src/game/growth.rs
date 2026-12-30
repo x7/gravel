@@ -4,6 +4,7 @@ use crate::data::blocks::{self, BlockState};
 use crate::data::items;
 use crate::nbt::Tag;
 use crate::random::JavaRandom;
+use crate::version::rules;
 use crate::world::chunk::SECTION_BLOCKS;
 use crate::world::generator::{Ground, TreeKind, grow};
 use crate::world::position::{BlockPos, FACES, Face, SIDES};
@@ -607,7 +608,11 @@ impl Game {
                 }
 
                 self.set_quietly(dimension, pos, tall);
-                self.change_block(dimension, pos.up(), BlockState::new(blocks::DOUBLE_PLANT, 10));
+                self.change_block(
+                    dimension,
+                    pos.up(),
+                    BlockState::new(blocks::DOUBLE_PLANT, rules().ground.tall_plant_top),
+                );
             }
             _ => return false,
         }

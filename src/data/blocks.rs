@@ -313,7 +313,8 @@ fn read_block(entry: &Value, speeds: &Value, collisions: &Value) -> BlockInfo {
 }
 
 fn load() -> Vec<Option<BlockInfo>> {
-    let (list, speeds, collisions) = (table!("blocks"), table!("materials"), table!("blockCollisionShapes"));
+    let (list, speeds, collisions) =
+        (table(|data| data.blocks), table(|data| data.materials), table(|data| data.shapes));
     let mut ret: Vec<Option<BlockInfo>> = (0..256).map(|_| None).collect();
     for entry in list.as_array().unwrap() {
         let id = entry["id"].as_u64().unwrap() as usize;

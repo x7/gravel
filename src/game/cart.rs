@@ -9,7 +9,8 @@ use crate::data::blocks::{self, BlockState};
 use crate::data::items;
 use crate::item::{ItemStack, Slot};
 use crate::nbt::Compound;
-use crate::net::packets::{Meta, Metadata};
+use crate::net::packets::{Field, Meta, Metadata};
+use crate::version::wire;
 use crate::world::position::{BlockPos, Vec3};
 use crate::world::{Dimension, World};
 
@@ -94,10 +95,10 @@ impl Cart {
     pub fn metadata(&self) -> Metadata {
         let mut ret = self.wobble.metadata();
         match self.kind {
-            CartKind::Furnace => ret.push((16, Meta::Byte((self.fuel > 0) as i8))),
+            CartKind::Furnace => ret.push((Field::CartFuel, Meta::Byte((self.fuel > 0) as i8))),
             CartKind::Command => {
-                ret.push((23, Meta::Text(self.data.string("Command").unwrap_or("").to_string())));
-                ret.push((24, Meta::Text(self.data.string("LastOutput").unwrap_or("\"\"").to_string())));
+                ret.push((Field::CartCommand, Meta::Text(self.data.string("Command").unwrap_or("").to_string())));
+                ret.push((Field::CartOutput, Meta::Text(self.data.string("LastOutput").unwrap_or("\"\"").to_string())));
             }
             _ => {}
         }
@@ -377,7 +378,7 @@ impl Game {
             }
             CartKind::Tnt if cart.fuse < 0 => {
                 cart.fuse = 80;
-                self.send_viewers(id, false, crate::net::packets::status(id, 10));
+                self.send_viewers(id, false, wire().status(id, 10));
                 self.sound(dimension, spot, "game.tnt.primed", 1.0, 1.0);
             }
             CartKind::Command if cart.cooldown == 0 => {

@@ -4,6 +4,7 @@ use super::biome::{self, *};
 use super::noise::Simplex;
 use crate::data::blocks::{self, BlockState};
 use crate::random::JavaRandom;
+use crate::version::rules;
 use crate::world::chunk::Chunk;
 
 pub const SEA_LEVEL: i32 = 63;
@@ -44,6 +45,10 @@ struct Column {
     along: i32,
     noise: f64,
     biome: u8,
+}
+
+pub fn sandstone_under(sand: BlockState) -> u16 {
+    [blocks::SANDSTONE, blocks::RED_SANDSTONE][(sand.meta() == 1 && rules().ground.red_sandstone) as usize]
 }
 
 pub fn materials(biome: u8) -> (BlockState, BlockState) {
@@ -161,7 +166,7 @@ impl Surface {
                 continue;
             }
 
-            if base(column.biome) == SWAMP {
+            if base(column.biome) == SWAMP && rules().ground.swamp_puddles {
                 self.add_puddle(chunk, column);
             }
 
@@ -206,7 +211,7 @@ impl Surface {
                 chunk.set_block(x, y, z, filler);
                 if depth == 0 && filler.id() == blocks::SAND {
                     depth = random.below(4) + (y - SEA_LEVEL).max(0);
-                    filler = BlockState::new([blocks::SANDSTONE, blocks::RED_SANDSTONE][filler.meta() as usize], 0);
+                    filler = BlockState::new(sandstone_under(filler), 0);
                 }
 
                 continue;

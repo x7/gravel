@@ -7,7 +7,7 @@ use super::physics::slide;
 use crate::data::effects::{self, Effect};
 use crate::data::items;
 use crate::item::ItemStack;
-use crate::net::packets;
+use crate::version::wire;
 use crate::world::position::{BlockPos, Vec3};
 
 const LASER_TICKS: i32 = 80;
@@ -194,7 +194,7 @@ impl Game {
         mob.phase += 1;
         let charge = mob.phase;
         if charge == 10 {
-            self.send_viewers(id, false, packets::status(id, 21));
+            self.send_viewers(id, false, wire().status(id, 21));
         }
 
         self.glide(id, 0.9);
@@ -240,7 +240,7 @@ impl Game {
                 continue;
             }
 
-            self.players[&player].send(packets::game_state(10, 0.0));
+            self.players[&player].send(wire().game_state(10, 0.0));
             self.add_effect(player, Effect::new(effects::MINING_FATIGUE, 2, 6000));
         }
     }

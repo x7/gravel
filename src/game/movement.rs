@@ -8,9 +8,8 @@ use crate::data::effects;
 use crate::fire;
 use crate::log;
 use crate::nbt::Tag;
-use crate::net::packets;
+use crate::version::wire;
 use crate::world::aabb::Aabb;
-use crate::world::chunk::Chunk;
 use crate::world::position::{BlockPos, Vec3};
 use crate::world::{Dimension, World};
 
@@ -241,7 +240,7 @@ impl Game {
         player.custom.stepped = Some(player.body.place());
         player.teleporting = Some(pos);
         player.floating = 0;
-        player.send(packets::position(pos, yaw, pitch));
+        player.send(wire().position(pos, yaw, pitch));
     }
 
     pub fn repeat_teleports(&mut self) {
@@ -251,7 +250,7 @@ impl Game {
 
         for player in self.players.values().filter(|player| player.is_alive()) {
             if let Some(pos) = player.teleporting {
-                player.send(packets::position(pos, player.body.yaw, player.body.pitch));
+                player.send(wire().position(pos, player.body.yaw, player.body.pitch));
             }
         }
     }
@@ -313,14 +312,14 @@ impl Game {
         let (difficulty, level_type) = (self.difficulty, self.level_type());
         let player = self.players.get_mut(&id).unwrap();
         for pos in player.chunks.drain() {
-            player.outgoing.send(Chunk::unload_packet(pos));
+            player.outgoing.send(wire().unload_chunk(pos));
         }
 
         player.body.dimension = dimension;
         (player.body.pos, player.body.yaw, player.body.pitch) = (pos, to.yaw, to.pitch);
-        player.send(packets::respawn(dimension.id(), difficulty, player.mode.id(), level_type));
+        player.send(wire().respawn(dimension.id(), difficulty, player.mode.id(), level_type));
         player.send_abilities();
-        player.send(packets::held_slot(player.inventory.held));
+        player.send(wire().held_slot(player.inventory.held));
         self.settle(id);
         fire!(self, "changed_world", id, from.id());
     }

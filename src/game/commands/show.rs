@@ -4,54 +4,10 @@ use super::{Call, Outcome, Source, wrong_usage};
 use crate::game::Game;
 use crate::game::scores::MAIN;
 use crate::game::stats::{ACHIEVEMENTS, is_stat, parent_of};
-use crate::net::packets;
+use crate::net::packets::PARTICLES;
 use crate::text;
+use crate::version::wire;
 use crate::world::position::Vec3;
-
-pub const PARTICLES: [&str; 42] = [
-    "explode",
-    "largeexplode",
-    "hugeexplosion",
-    "fireworksSpark",
-    "bubble",
-    "splash",
-    "wake",
-    "suspended",
-    "depthsuspend",
-    "crit",
-    "magicCrit",
-    "smoke",
-    "largesmoke",
-    "spell",
-    "instantSpell",
-    "mobSpell",
-    "mobSpellAmbient",
-    "witchMagic",
-    "dripWater",
-    "dripLava",
-    "angryVillager",
-    "happyVillager",
-    "townaura",
-    "note",
-    "portal",
-    "enchantmenttable",
-    "flame",
-    "lava",
-    "footstep",
-    "cloud",
-    "reddust",
-    "snowballpoof",
-    "snowshovel",
-    "slime",
-    "heart",
-    "barrier",
-    "iconcrack",
-    "blockcrack",
-    "blockdust",
-    "droplet",
-    "take",
-    "mobappearance",
-];
 
 impl Game {
     pub fn resolve(&mut self, source: &Source, value: &mut Value) {
@@ -104,7 +60,7 @@ pub fn tellraw(game: &mut Game, call: &Call) -> Outcome {
     let message = text::parse_json(&call.required_rest(1)?)?;
     for id in call.player_targets(game, 0)? {
         let line = game.resolved(call, id, &message);
-        game.players[&id].send(packets::raw_chat(&line, 0));
+        game.players[&id].send(wire().raw_chat(&line, 0));
     }
 
     Ok(String::new())
@@ -116,13 +72,13 @@ pub fn title(game: &mut Game, call: &Call) -> Outcome {
         "title" => 0,
         "subtitle" => 1,
         word @ ("clear" | "reset") => {
-            let packet = packets::title_action(3 + (word == "reset") as i32);
+            let packet = wire().title_action(3 + (word == "reset") as i32);
             targets.iter().for_each(|id| game.players[id].send(packet.clone()));
             return Ok(String::new());
         }
         "times" => {
             call.arg(4)?;
-            let packet = packets::title_times(call.number(2, 20)?, call.number(3, 60)?, call.number(4, 20)?);
+            let packet = wire().title_times(call.number(2, 20)?, call.number(3, 60)?, call.number(4, 20)?);
             targets.iter().for_each(|id| game.players[id].send(packet.clone()));
             return Ok(String::new());
         }
@@ -136,7 +92,7 @@ pub fn title(game: &mut Game, call: &Call) -> Outcome {
     };
     for id in targets {
         let line = game.resolved(call, id, &message);
-        game.players[&id].send(packets::title_json(action, &line));
+        game.players[&id].send(wire().title_json(action, &line));
     }
 
     Ok(String::new())
@@ -164,7 +120,7 @@ pub fn playsound(game: &mut Game, call: &Call) -> Outcome {
 
         let near = ears + (source - ears).normalized() * 2.0;
         let (from, level) = [(source, volume), (near, quietest)][far as usize];
-        player.send(packets::sound(sound, from, level, pitch));
+        player.send(wire().sound(sound, from, level, pitch));
         heard += 1;
     }
 
@@ -196,7 +152,7 @@ pub fn particle(game: &mut Game, call: &Call) -> Outcome {
     let spread = Vec3::new(call.number(4, 0.0)?, call.number(5, 0.0)?, call.number(6, 0.0)?);
     let (speed, count) = (call.number(7, 0.0f32)?, call.number(8, 0i32)?.clamp(0, 16384));
     let range = [32.0, 256.0][(call.args.get(9) == Some(&"force")) as usize];
-    let packet = packets::particles(kind, spot, spread, speed, count, &extra);
+    let packet = wire().particles(kind, spot, spread, speed, count, &extra);
     match call.args.len() > 10 {
         true => {
             let targets = call.player_targets(game, 10)?;

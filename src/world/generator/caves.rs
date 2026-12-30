@@ -1,9 +1,10 @@
 use std::f32::consts::PI;
 use std::sync::LazyLock;
 
-use super::surface::materials;
+use super::surface::{materials, sandstone_under};
 use crate::data::blocks::{self, BlockState};
 use crate::random::JavaRandom;
+use crate::version::rules;
 use crate::world::chunk::Chunk;
 use crate::world::position::ChunkPos;
 
@@ -383,8 +384,10 @@ impl Digger<'_> {
     fn open(&mut self, kind: Kind, [x, y, z]: [usize; 3], block: BlockState, grassy: bool) {
         let y = y as i32;
         let above = self.chunk.block(x, y + 1, z);
+        let (top, _) = materials(self.chunk.biomes[z << 4 | x]);
         let diggable = match block.id() {
             blocks::STONE | blocks::DIRT | blocks::GRASS => true,
+            _ if !rules().ground.digs_any_soil => false,
             _ if kind == Kind::Ravine => false,
             blocks::HARDENED_CLAY | blocks::STAINED_CLAY | blocks::SANDSTONE | blocks::RED_SANDSTONE => true,
             blocks::MYCELIUM | blocks::SNOW_LAYER => true,
@@ -401,13 +404,11 @@ impl Digger<'_> {
         }
 
         self.chunk.set_block(x, y, z, BlockState::AIR);
-        if kind == Kind::Cave && above.id() == blocks::SAND {
-            let stone = [blocks::SANDSTONE, blocks::RED_SANDSTONE][(above.meta() == 1) as usize];
-            self.chunk.set_block(x, y + 1, z, BlockState::new(stone, 0));
+        if rules().ground.digs_any_soil && kind == Kind::Cave && above.id() == blocks::SAND {
+            self.chunk.set_block(x, y + 1, z, BlockState::new(sandstone_under(above), 0));
         }
 
         if grassy && self.chunk.block(x, y - 1, z).id() == blocks::DIRT {
-            let (top, _) = materials(self.chunk.biomes[z << 4 | x]);
             self.chunk.set_block(x, y - 1, z, top);
         }
     }

@@ -1,9 +1,9 @@
 use super::plan::{Bounds, Spot};
 use crate::random::JavaRandom;
+use crate::version::rules;
 use crate::world::position::{BlockPos, Face};
 
 const SEA_LEVEL: i32 = 63;
-const COMPASS: [Face; 4] = [Face::North, Face::East, Face::South, Face::West];
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Exit {
@@ -12,7 +12,7 @@ pub struct Exit {
 }
 
 pub fn any_facing(random: &mut JavaRandom) -> Face {
-    COMPASS[random.below(4) as usize]
+    rules().ground.compass[random.below(4) as usize]
 }
 
 pub fn sink(mut rooms: Vec<&mut Bounds>, random: &mut JavaRandom) {

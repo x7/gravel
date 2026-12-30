@@ -4,7 +4,7 @@ use bytes::Bytes;
 
 use super::Game;
 use super::player::Player;
-use crate::net::packets;
+use crate::version::wire;
 use crate::world::chunk::Chunk;
 use crate::world::loader::Loaded;
 use crate::world::position::{BlockPos, ChunkPos};
@@ -25,7 +25,7 @@ fn spiral(center: ChunkPos, radius: i32) -> Vec<ChunkPos> {
 fn chunk_packets(chunk: &Chunk) -> impl Iterator<Item = Bytes> {
     let tagged = chunk.block_entities.iter().filter_map(|(pos, entity)| entity.packet(*pos));
 
-    std::iter::once(chunk.packet()).chain(tagged)
+    std::iter::once(wire().chunk(chunk)).chain(tagged)
 }
 
 pub const ISLAND: ChunkPos = ChunkPos { x: 0, z: 0 };
@@ -97,7 +97,7 @@ impl Game {
         let left: Vec<ChunkPos> = player.chunks.iter().filter(|pos| pos.distance(center) > radius).copied().collect();
         for pos in left {
             player.chunks.remove(&pos);
-            player.send(Chunk::unload_packet(pos));
+            player.send(wire().unload_chunk(pos));
         }
 
         let missing = spiral(center, radius).into_iter().filter(|pos| !player.chunks.contains(pos));
@@ -213,11 +213,11 @@ impl Game {
         };
 
         let packet = match spots {
-            [spot] => packets::block_change(*spot, world.block(*spot)),
-            _ if spots.len() > MULTI_LIMIT => chunk.packet(),
+            [spot] => wire().block_change(*spot, world.block(*spot)),
+            _ if spots.len() > MULTI_LIMIT => wire().chunk(chunk),
             _ => {
                 let changes: Vec<_> = spots.iter().map(|spot| (*spot, world.block(*spot))).collect();
-                packets::multi_block_change(pos, &changes)
+                wire().multi_block_change(pos, &changes)
             }
         };
         let extras: Vec<_> = spots

@@ -4,6 +4,7 @@ use super::player::Player;
 use super::plugins::wire::{Place, Spot};
 use crate::data::blocks::{self, BlockState};
 use crate::net::packets;
+use crate::version::wire;
 use crate::world::Dimension;
 use crate::world::generator::climate;
 use crate::world::level::Border;
@@ -52,7 +53,7 @@ impl Game {
             false => -time.max(1),
         };
 
-        player.send(packets::time(self.level.age, shown));
+        player.send(wire().time(self.level.age, shown));
     }
 
     pub fn send_weather_to(&self, player: &Player) {
@@ -60,9 +61,9 @@ impl Game {
 
         let raining = player.custom.weather.map_or(self.level.raining, |weather| weather == RAIN);
         let thundering = raining && self.level.thundering;
-        player.send(packets::game_state([1, 2][raining as usize], 0.0));
-        player.send(packets::game_state(7, raining as i32 as f32));
-        player.send(packets::game_state(8, thundering as i32 as f32));
+        player.send(wire().game_state([1, 2][raining as usize], 0.0));
+        player.send(wire().game_state(7, raining as i32 as f32));
+        player.send(wire().game_state(8, thundering as i32 as f32));
     }
 
     pub fn set_weather(&mut self, raining: bool, thundering: bool, ticks: i64) {
@@ -80,7 +81,7 @@ impl Game {
 
     pub fn change_difficulty(&mut self, difficulty: u8) {
         self.difficulty = difficulty;
-        self.send_all(packets::difficulty(difficulty));
+        self.send_all(wire().difficulty(difficulty));
     }
 
     pub fn move_spawn(&mut self, pos: BlockPos) {
@@ -93,7 +94,7 @@ impl Game {
         self.level.spawn = Some(pos);
         fire!(self, "spawn_change", old);
         let usual = self.players.values().filter(|player| player.custom.compass.is_none());
-        usual.for_each(|player| player.send(packets::spawn_point(pos)));
+        usual.for_each(|player| player.send(wire().spawn_point(pos)));
     }
 
     pub fn sun_angle(&self) -> f64 {
@@ -163,7 +164,7 @@ impl Game {
     pub fn show_lightning(&mut self, dimension: Dimension, pos: BlockPos) {
         let id = self.take_entity_id();
         let spot = pos.middle();
-        self.send_near(dimension, spot, 512.0, None, packets::lightning(id, spot));
+        self.send_near(dimension, spot, 512.0, None, wire().lightning(id, spot));
         self.sound(dimension, spot, "ambient.weather.thunder", 100.0, 0.9);
         self.sound(dimension, spot, "random.explode", 2.0, 0.6);
     }
@@ -259,7 +260,7 @@ impl Game {
         player.sleep_ticks = 0;
         let (dimension, yaw) = (player.body.dimension, player.body.yaw);
         fire!(self, "bed_leave", id, Spot(dimension, bed));
-        self.send_viewers(id, true, packets::animation(id, packets::LEAVE_BED));
+        self.send_viewers(id, true, wire().animation(id, packets::LEAVE_BED));
         let state = self.world(dimension).block(bed);
         if state.id() == blocks::BED {
             self.set_quietly(dimension, bed, state.with_meta(state.meta() & !4));

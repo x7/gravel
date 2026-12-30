@@ -10,7 +10,7 @@ use crate::data::effects::{self, Effect};
 use crate::data::items;
 use crate::item::{ItemStack, Slot};
 use crate::nbt::Compound;
-use crate::net::packets::{Meta, Metadata};
+use crate::net::packets::{Field, Meta, Metadata};
 use crate::world::Dimension;
 use crate::world::aabb::Aabb;
 use crate::world::position::{BlockPos, Vec3};
@@ -161,9 +161,9 @@ impl Thrown {
 impl Wobble {
     pub fn metadata(&self) -> Metadata {
         vec![
-            (17, Meta::Int(self.time)),
-            (18, Meta::Int([self.direction, 1][(self.direction == 0) as usize])),
-            (19, Meta::Float(self.damage)),
+            (Field::Wobble(0), Meta::Int(self.time)),
+            (Field::Wobble(1), Meta::Int([self.direction, 1][(self.direction == 0) as usize])),
+            (Field::Wobble(2), Meta::Float(self.damage)),
         ]
     }
 
@@ -276,18 +276,18 @@ impl Living {
 
     pub fn metadata(&self) -> Metadata {
         vec![
-            (6, Meta::Float(self.health.max(0.0))),
-            (7, Meta::Int(effects::mixed_color(self.effects.iter().copied()))),
-            (9, Meta::Byte(self.arrows as i8)),
+            (Field::Health, Meta::Float(self.health.max(0.0))),
+            (Field::EffectColor, Meta::Int(effects::mixed_color(self.effects.iter().copied()))),
+            (Field::Arrows, Meta::Byte(self.arrows as i8)),
         ]
     }
 }
 
-pub fn shared_flags(body: &Body, living: Option<&Living>, extra: i8) -> (u8, Meta) {
+pub fn shared_flags(body: &Body, living: Option<&Living>, extra: i8) -> (Field, Meta) {
     let burning = (body.fire > 0) as i8;
     let invisible = living.is_some_and(|living| living.effect(effects::INVISIBILITY).is_some()) as i8;
 
-    (0, Meta::Byte(burning | invisible << 5 | extra))
+    (Field::Flags, Meta::Byte(burning | invisible << 5 | extra))
 }
 
 impl EntityKind {
@@ -356,29 +356,29 @@ impl Entity {
         }
 
         if let Some(name) = &self.body.name {
-            ret.push((2, Meta::Text(name.clone())));
-            ret.push((3, Meta::Byte(self.body.name_shown as i8)));
+            ret.push((Field::Name, Meta::Text(name.clone())));
+            ret.push((Field::NameShown, Meta::Byte(self.body.name_shown as i8)));
         }
 
         match &self.kind {
-            EntityKind::Item { stack, .. } => ret.push((10, Meta::Item(Some(stack.clone())))),
-            EntityKind::Arrow(arrow) => ret.push((16, Meta::Byte(arrow.critical as i8))),
+            EntityKind::Item { stack, .. } => ret.push((Field::Stack, Meta::Item(Some(stack.clone())))),
+            EntityKind::Arrow(arrow) => ret.push((Field::Main, Meta::Byte(arrow.critical as i8))),
             EntityKind::Mob(mob) => ret.extend(mob.metadata()),
             EntityKind::Boat { wobble, .. } => ret.extend(wobble.metadata()),
             EntityKind::Cart(cart) => ret.extend(cart.metadata()),
             EntityKind::Frame { item, turn, .. } => {
-                ret.push((8, Meta::Item(item.clone())));
-                ret.push((9, Meta::Byte(*turn as i8)));
+                ret.push((Field::FrameItem, Meta::Item(item.clone())));
+                ret.push((Field::FrameTurn, Meta::Byte(*turn as i8)));
             }
             EntityKind::Stand(stand) => {
                 ret[0] = shared_flags(&self.body, None, (stand.invisible as i8) << 5);
                 ret.extend(stand.metadata());
             }
-            EntityKind::Rocket { stack, .. } => ret.push((8, Meta::Item(Some(stack.clone())))),
+            EntityKind::Rocket { stack, .. } => ret.push((Field::Firework, Meta::Item(Some(stack.clone())))),
             EntityKind::Thrown {
                 kind: Thrown::WitherSkull,
                 stack,
-            } => ret.push((10, Meta::Byte(stack.damage as i8))),
+            } => ret.push((Field::Skull, Meta::Byte(stack.damage as i8))),
             _ => {}
         }
 

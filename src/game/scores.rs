@@ -4,11 +4,12 @@ use std::path::PathBuf;
 
 use bytes::Bytes;
 
-use super::Game;
+use super::{Game, stats};
 use crate::log;
 use crate::nbt::{self, Compound, Tag};
-use crate::net::{format_uuid, packets};
+use crate::net::format_uuid;
 use crate::text;
+use crate::version::wire;
 use crate::world::level::write_safely;
 
 pub const SLOTS: usize = 19;
@@ -109,7 +110,7 @@ impl Scoreboard {
         let word = |entry: &Compound, name: &str| entry.string(name).unwrap_or("").to_string();
         for entry in entries("Objectives") {
             let objective = Objective {
-                criteria: word(entry, "CriteriaName"),
+                criteria: stats::full_name(&word(entry, "CriteriaName")),
                 title: word(entry, "DisplayName"),
                 hearts: entry.string("RenderType") == Some("hearts"),
             };
@@ -141,7 +142,7 @@ impl Scoreboard {
             Tag::Compound(
                 Compound::new()
                     .with("Name", name.as_str())
-                    .with("CriteriaName", objective.criteria.as_str())
+                    .with("CriteriaName", stats::saved_name(&objective.criteria))
                     .with("DisplayName", objective.title.as_str())
                     .with("RenderType", render_type(objective)),
             )
@@ -245,7 +246,7 @@ impl Game {
             title,
             hearts: criteria == "health",
         };
-        self.send_board(board, packets::objective(name, 0, &objective));
+        self.send_board(board, wire().objective(name, 0, &objective));
         self.board_mut(board).objectives.insert(name.to_string(), objective);
 
         true
@@ -254,7 +255,7 @@ impl Game {
     pub fn rename_objective(&mut self, board: i32, name: &str, title: String) {
         if let Some(objective) = self.board_mut(board).objectives.get_mut(name) {
             objective.title = title;
-            let packet = packets::objective(name, 2, objective);
+            let packet = wire().objective(name, 2, objective);
             self.send_board(board, packet);
         }
     }
@@ -272,14 +273,14 @@ impl Game {
         scores.shown.iter_mut().for_each(|shown| {
             shown.take_if(|shown| shown == name);
         });
-        self.send_board(board, packets::objective(name, 1, &objective));
+        self.send_board(board, wire().objective(name, 1, &objective));
 
         true
     }
 
     pub fn show_objective(&mut self, board: i32, slot: usize, name: Option<&str>) {
         self.board_mut(board).shown[slot] = name.map(str::to_string);
-        self.send_board(board, packets::show_objective(slot as u8, name.unwrap_or("")));
+        self.send_board(board, wire().show_objective(slot as u8, name.unwrap_or("")));
     }
 
     pub fn remove_scores(&mut self, board: i32, holder: &str, objective: Option<&str>) {
@@ -291,7 +292,7 @@ impl Game {
             Some(name) => scores.remove(name).map(|_| name.to_string()).into_iter().collect(),
             None => std::mem::take(scores).into_keys().collect(),
         };
-        gone.iter().for_each(|name| self.send_board(board, packets::score(holder, name, None)));
+        gone.iter().for_each(|name| self.send_board(board, wire().score(holder, name, None)));
         self.board_mut(board).scores.retain(|_, scores| !scores.is_empty());
     }
 
@@ -301,7 +302,7 @@ impl Game {
         }
 
         let team = Team::new(title);
-        self.send_board(board, packets::team(name, 0, &team, &team.members));
+        self.send_board(board, wire().team(name, 0, &team, &team.members));
         self.board_mut(board).teams.insert(name.to_string(), team);
 
         true
@@ -312,14 +313,14 @@ impl Game {
             return false;
         };
 
-        self.send_board(board, packets::team(name, 1, &team, &team.members));
+        self.send_board(board, wire().team(name, 1, &team, &team.members));
 
         true
     }
 
     pub fn update_team(&self, board: i32, name: &str) {
         if let Some(team) = self.board(board).teams.get(name) {
-            self.send_board(board, packets::team(name, 2, team, &team.members));
+            self.send_board(board, wire().team(name, 2, team, &team.members));
         }
     }
 
@@ -348,7 +349,7 @@ impl Game {
             false => team.members.remove(holder),
         };
         if changed {
-            let packet = packets::team(name, 4 - joins as u8, team, &BTreeSet::from([holder.to_string()]));
+            let packet = wire().team(name, 4 - joins as u8, team, &BTreeSet::from([holder.to_string()]));
             self.send_board(board, packet);
         }
     }
@@ -357,11 +358,11 @@ impl Game {
         let player = &self.players[&id];
         let old = self.board(player.custom.board);
         for (name, objective) in &old.objectives {
-            player.send(packets::objective(name, 1, objective));
+            player.send(wire().objective(name, 1, objective));
         }
 
         for (name, team) in &old.teams {
-            player.send(packets::team(name, 1, team, &team.members));
+            player.send(wire().team(name, 1, team, &team.members));
         }
 
         self.players.get_mut(&id).unwrap().custom.board = board;
@@ -372,22 +373,22 @@ impl Game {
         let player = &self.players[&id];
         let board = self.board(player.custom.board);
         for (name, team) in &board.teams {
-            player.send(packets::team(name, 0, team, &team.members));
+            player.send(wire().team(name, 0, team, &team.members));
         }
 
         for (name, objective) in &board.objectives {
-            player.send(packets::objective(name, 0, objective));
+            player.send(wire().objective(name, 0, objective));
         }
 
         for (holder, scores) in &board.scores {
             scores.iter().for_each(|(objective, score)| {
-                player.send(packets::score(holder, objective, Some(score.value)));
+                player.send(wire().score(holder, objective, Some(score.value)));
             });
         }
 
         for (slot, shown) in board.shown.iter().enumerate() {
             if let Some(name) = shown {
-                player.send(packets::show_objective(slot as u8, name));
+                player.send(wire().show_objective(slot as u8, name));
             }
         }
     }
@@ -438,7 +439,7 @@ impl Game {
         let value = change(score.value);
         if value != score.value || !known {
             score.value = value;
-            self.send_board(board, packets::score(holder, objective, Some(value)));
+            self.send_board(board, wire().score(holder, objective, Some(value)));
         }
 
         value

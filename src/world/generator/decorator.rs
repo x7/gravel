@@ -2,23 +2,12 @@ use super::biome::{self, *};
 use super::canvas::Canvas;
 use super::features;
 use super::surface::GRASS_NOISE;
-use super::trees::{TreeKind, grow};
+use super::trees::{self, TreeKind, grow};
 use crate::data::blocks::{self, BlockState};
 use crate::random::JavaRandom;
+use crate::version::rules;
 use crate::world::position::BlockPos;
 
-const VEINS: [(BlockState, i32, i32, i32); 10] = [
-    (BlockState::new(blocks::DIRT, 0), 33, 10, 256),
-    (BlockState::new(blocks::GRAVEL, 0), 33, 8, 256),
-    (BlockState::new(blocks::STONE, 3), 33, 10, 80),
-    (BlockState::new(blocks::STONE, 1), 33, 10, 80),
-    (BlockState::new(blocks::STONE, 5), 33, 10, 80),
-    (BlockState::new(blocks::COAL_ORE, 0), 17, 20, 128),
-    (BlockState::new(blocks::IRON_ORE, 0), 9, 20, 64),
-    (BlockState::new(blocks::GOLD_ORE, 0), 9, 2, 32),
-    (BlockState::new(blocks::REDSTONE_ORE, 0), 8, 8, 16),
-    (BlockState::new(blocks::DIAMOND_ORE, 0), 8, 1, 16),
-];
 const FERN: u8 = 3;
 const DAISY: BlockState = BlockState::new(blocks::RED_FLOWER, 8);
 const DANDELION: BlockState = BlockState::new(blocks::YELLOW_FLOWER, 0);
@@ -191,26 +180,15 @@ fn jungle_tree(edge: bool, random: &mut JavaRandom) -> TreeKind {
 fn flower(biome: u8, pos: BlockPos, random: &mut JavaRandom) -> BlockState {
     let red = |meta: u8| BlockState::new(blocks::RED_FLOWER, meta);
     match biome {
-        SWAMP | 134 => red(1),
+        SWAMP => red(1),
         FLOWER_FOREST => {
             let noise = GRASS_NOISE.at(pos.x as f64 / 48.0, pos.z as f64 / 48.0);
-            let kinds = [
-                DANDELION,
-                POPPY,
-                POPPY,
-                red(2),
-                red(3),
-                red(4),
-                red(5),
-                red(6),
-                red(7),
-                DAISY,
-            ];
+            let kinds = rules().ground.forest_flowers;
             kinds[(((1.0 + noise) / 2.0).clamp(0.0, 0.9999) * kinds.len() as f64) as usize]
         }
         PLAINS | SUNFLOWER_PLAINS => {
             if GRASS_NOISE.at(pos.x as f64 / 200.0, pos.z as f64 / 200.0) < -0.8 {
-                return red([5, 4, 7, 6][random.below(4) as usize]);
+                return red(rules().ground.tulips[random.below(4) as usize]);
             }
 
             if random.below(3) == 0 {
@@ -227,11 +205,17 @@ struct Decorator<'a> {
     canvas: &'a mut Canvas,
     random: &'a mut JavaRandom,
     biome: u8,
+    seed: i64,
 }
 
-pub fn decorate(canvas: &mut Canvas, biome: u8, random: &mut JavaRandom) {
+pub fn decorate(canvas: &mut Canvas, biome: u8, seed: i64, random: &mut JavaRandom) {
     let mut recipe = recipe(biome);
-    let mut decorator = Decorator { canvas, random, biome };
+    let mut decorator = Decorator {
+        canvas,
+        random,
+        biome,
+        seed,
+    };
     decorator.before(&mut recipe);
     decorator.ores();
     decorator.plants(&recipe);
@@ -243,6 +227,16 @@ impl Decorator<'_> {
         let x = self.canvas.corner.x + self.random.below(16) + 8;
 
         (x, self.canvas.corner.z + self.random.below(16) + 8)
+    }
+
+    fn tree(&mut self) -> TreeKind {
+        match tree(self.biome, self.random) {
+            TreeKind::BigOak if rules().ground.big_oaks_share_size => {
+                let size = trees::big_oak_size(&mut JavaRandom::new(self.seed + self.biome as i64));
+                TreeKind::SizedOak(size)
+            }
+            kind => kind,
+        }
     }
 
     fn ground(&mut self) -> BlockPos {
@@ -259,14 +253,14 @@ impl Decorator<'_> {
     }
 
     fn ores(&mut self) {
-        for (block, size, count, top) in VEINS {
-            for _ in 0..count {
-                let (dx, dy, dz) = (self.random.below(16), self.random.below(top), self.random.below(16));
+        for (block, size, count, top) in rules().ground.veins {
+            for _ in 0..*count {
+                let (dx, dy, dz) = (self.random.below(16), self.random.below(*top), self.random.below(16));
                 features::vein(
                     self.canvas,
                     self.canvas.corner.offset(dx, dy, dz),
-                    block,
-                    size,
+                    *block,
+                    *size,
                     blocks::STONE,
                     self.random,
                 );
@@ -294,7 +288,7 @@ impl Decorator<'_> {
         let extra = (self.random.below(10) == 0) as i32;
         for _ in 0..recipe.trees + extra {
             let (x, z) = self.spot();
-            let kind = tree(self.biome, self.random);
+            let kind = self.tree();
             grow(self.canvas, self.canvas.on_ground(x, z), kind, self.random);
         }
 
@@ -473,7 +467,7 @@ impl Decorator<'_> {
                 continue;
             }
 
-            let kind = tree(self.biome, self.random);
+            let kind = self.tree();
             grow(self.canvas, pos, kind, self.random);
         }
 

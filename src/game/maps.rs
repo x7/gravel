@@ -11,8 +11,8 @@ use crate::fire;
 use crate::item::{ItemStack, Slot};
 use crate::log;
 use crate::nbt::{self, Compound, Tag};
-use crate::net::packets;
 use crate::random::Random;
+use crate::version::wire;
 use crate::world::Dimension;
 use crate::world::colors::SIDE;
 use crate::world::level::write_safely;
@@ -298,10 +298,10 @@ impl Game {
             let rows = map.colors.chunks(SIDE as usize).flat_map(|row| &row[first..=last]).copied();
             (first as u8, (last - first + 1) as u8, rows.collect::<Vec<u8>>())
         });
-        let packet = packets::map(number, map.scale as u8, &self.icons(number, map, framed), pixels);
+        let packets = wire().map(number, map.scale as u8, &self.icons(number, map, framed), pixels);
         let player = self.players.get_mut(&id).unwrap();
         player.maps.insert(number, self.tick);
-        player.send(packet);
+        packets.into_iter().for_each(|packet| player.send(packet));
     }
 
     fn show_framed_maps(&mut self) {

@@ -80,8 +80,10 @@ impl Canvas {
     }
 
     #[cfg(test)]
-    pub fn chunks(&self) -> &[Chunk] {
-        &self.chunks
+    pub fn into_chunks(mut self) -> Vec<Chunk> {
+        self.chunks.iter_mut().for_each(|chunk| self.plan.draw(chunk));
+
+        self.chunks
     }
 
     pub fn settle(&mut self) {

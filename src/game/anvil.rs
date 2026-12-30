@@ -1,22 +1,33 @@
 use super::Game;
 use crate::data::blocks::{self, BlockState};
-use crate::data::enchantments;
+use crate::data::enchantments::{self, Enchantment};
 use crate::data::items::{self, Tier};
 use crate::item::{ItemStack, take_from};
+use crate::version::rules;
 
-const TOO_EXPENSIVE: i32 = 40;
+pub const TOO_EXPENSIVE: i32 = 40;
 
-struct Work {
-    stack: ItemStack,
-    cost: i32,
-    material: u8,
+pub struct Work {
+    pub stack: ItemStack,
+    pub cost: i32,
+    pub material: u8,
 }
 
-fn past_work(stack: &ItemStack) -> i32 {
+impl Work {
+    pub fn on(item: &ItemStack) -> Self {
+        Work {
+            stack: item.clone(),
+            cost: 0,
+            material: 0,
+        }
+    }
+}
+
+pub fn past_work(stack: &ItemStack) -> i32 {
     stack.tag.as_ref().map_or(0, |tag| tag.int_or("RepairCost", 0) as i32)
 }
 
-fn material_of(id: i16) -> Option<i16> {
+pub fn material_of(id: i16) -> Option<i16> {
     if let Some((_, tier)) = items::tool(id) {
         return Some(match tier {
             Tier::Wood => blocks::PLANKS as i16,
@@ -34,6 +45,21 @@ fn material_of(id: i16) -> Option<i16> {
         314..=317 => Some(items::GOLD_INGOT),
         _ => None,
     }
+}
+
+pub fn price_of(enchantment: &Enchantment) -> i32 {
+    match enchantment.weight {
+        10.. => 1,
+        5.. => 2,
+        2.. => 4,
+        _ => 8,
+    }
+}
+
+pub fn remember_work(stack: &mut ItemStack, past: i32) {
+    let mut tag = stack.tag.as_deref().cloned().unwrap_or_default();
+    tag.set("RepairCost", past);
+    stack.tag = Some(tag.into());
 }
 
 fn repair(work: &mut Work, material: &ItemStack) -> Option<()> {
@@ -86,18 +112,13 @@ fn add_enchantment(work: &mut Work, (id, level): (i16, i16), from_book: bool, cr
     let current = present.iter().find(|entry| entry.0 == id).map_or(0, |entry| entry.1);
     let combined = [level.max(current), level + 1][(level == current) as usize].min(enchantment.max_level);
     let others = present.iter().filter(|entry| entry.0 != id).filter_map(|entry| enchantments::get(entry.0));
-    let clashes = others.filter(|other| other.conflicts(enchantment)).count() as i32;
+    let clashes = others.filter(|other| enchantment.rejects(other)).count() as i32;
     work.cost += clashes;
-    if clashes > 0 && !creative || !enchantment.fits(work.stack.id) && !to_book && !creative {
+    if clashes > 0 && !creative || !enchantment.fits_by_hand(work.stack.id) && !to_book && !creative {
         return;
     }
 
-    let price = match enchantment.weight {
-        10.. => 1,
-        5.. => 2,
-        2.. => 4,
-        _ => 8,
-    };
+    let price = price_of(enchantment);
     let price = [price, (price / 2).max(1)][from_book as usize];
     work.cost += price * combined as i32;
     work.stack.set_enchantment(id, combined);
@@ -119,12 +140,8 @@ fn rename(work: &mut Work, name: Option<&str>) -> bool {
     true
 }
 
-fn work_on(item: &ItemStack, other: Option<&ItemStack>, name: Option<&str>, creative: bool) -> Option<Work> {
-    let mut work = Work {
-        stack: item.clone(),
-        cost: 0,
-        material: 0,
-    };
+pub fn work_on(item: &ItemStack, other: Option<&ItemStack>, name: Option<&str>, creative: bool) -> Option<Work> {
+    let mut work = Work::on(item);
     if let Some(other) = other {
         let repairs = material_of(item.id) == Some(other.id);
         match repairs {
@@ -145,13 +162,7 @@ fn work_on(item: &ItemStack, other: Option<&ItemStack>, name: Option<&str>, crea
         work.cost = work.cost.min(TOO_EXPENSIVE - 1);
     }
 
-    if work.cost >= TOO_EXPENSIVE && !creative {
-        return None;
-    }
-
-    let mut tag = work.stack.tag.as_deref().cloned().unwrap_or_default();
-    tag.set("RepairCost", [past * 2 + 1, past][(before == 0) as usize]);
-    work.stack.tag = Some(tag.into());
+    remember_work(&mut work.stack, [past * 2 + 1, past][(before == 0) as usize]);
 
     Some(work)
 }
@@ -165,10 +176,11 @@ impl Game {
         };
 
         let item = window.own[0].as_ref();
-        let work = item.and_then(|item| work_on(item, window.own[1].as_ref(), window.name.as_deref(), creative));
+        let work =
+            item.and_then(|item| (rules().anvil)(item, window.own[1].as_ref(), window.name.as_deref(), creative));
         window.cost = work.as_ref().map_or(0, |work| work.cost);
         window.material = work.as_ref().map_or(0, |work| work.material);
-        player.result = work.map(|work| work.stack);
+        player.result = work.filter(|work| creative || work.cost < TOO_EXPENSIVE).map(|work| work.stack);
     }
 
     pub fn finish_anvil(&mut self, id: i32) {

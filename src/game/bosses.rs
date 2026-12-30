@@ -6,7 +6,7 @@ use super::explosion::Blast;
 use super::mob::{Mob, MobKind};
 use super::physics::slide;
 use crate::data::blocks::{self, BlockState};
-use crate::net::packets;
+use crate::version::wire;
 use crate::world::Dimension;
 use crate::world::position::{BlockPos, Vec3};
 
@@ -145,7 +145,7 @@ impl Game {
             source: Some(id),
             by: Some(id),
         });
-        self.send_all(packets::world_event(1013, pos, 0));
+        self.send_all(wire().world_event(1013, pos, 0));
 
         true
     }
@@ -323,7 +323,7 @@ impl Game {
         body.yaw += 20.0;
         let (dimension, pos) = (body.dimension, body.pos);
         if ticks == 1 {
-            self.send_all(packets::world_event(1018, BlockPos::containing(pos), 0));
+            self.send_all(wire().world_event(1018, BlockPos::containing(pos), 0));
         }
 
         if ticks > 150 && ticks % 5 == 0 {

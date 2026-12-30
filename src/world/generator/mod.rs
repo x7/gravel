@@ -1,5 +1,5 @@
 mod biome;
-mod canvas;
+pub mod canvas;
 mod caves;
 mod decorator;
 mod end;
@@ -11,7 +11,7 @@ mod overworld;
 #[cfg(test)]
 mod reference;
 mod stages;
-mod structures;
+pub mod structures;
 mod surface;
 mod trees;
 

@@ -11,7 +11,7 @@ use crate::data::items;
 use crate::fire;
 use crate::item::{ItemStack, take_from};
 use crate::nbt::Tag;
-use crate::net::packets;
+use crate::version::wire;
 use crate::world::Dimension;
 use crate::world::position::BlockPos;
 
@@ -176,7 +176,7 @@ impl Game {
     pub fn stop_digging(&mut self, id: i32) {
         let player = self.players.get_mut(&id).unwrap();
         if let Some(digging) = player.digging.take() {
-            self.send_viewers(id, false, packets::break_animation(id, digging.pos, -1));
+            self.send_viewers(id, false, wire().break_animation(id, digging.pos, -1));
         }
     }
 
@@ -214,7 +214,7 @@ impl Game {
         }
 
         self.players.get_mut(&id).unwrap().digging.as_mut().unwrap().stage = now;
-        self.send_viewers(id, false, packets::break_animation(id, pos, now));
+        self.send_viewers(id, false, wire().break_animation(id, pos, now));
     }
 
     fn break_by_player(&mut self, id: i32, pos: BlockPos) {
@@ -349,7 +349,7 @@ impl Game {
                 vec![stack]
             }
             blocks::FLOWER_POT => {
-                let id = data.string("Item").and_then(items::find);
+                let id = data.get("Item").and_then(items::from_saved).filter(|id| *id > 0);
                 id.map(|id| ItemStack::new(id, 1, data.int_or("Data", 0) as i16)).into_iter().collect()
             }
             blocks::JUKEBOX => data.compound("RecordItem").and_then(ItemStack::from_nbt).into_iter().collect(),

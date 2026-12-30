@@ -1,7 +1,7 @@
 use super::{Call, Outcome, wrong_usage};
 use crate::game::Game;
 use crate::game::scores::{MAIN, Objective, Team, slot_index};
-use crate::game::stats::is_stat;
+use crate::game::stats::{full_name, is_stat};
 use crate::text;
 
 const CRITERIA: [&str; 6] = [
@@ -83,7 +83,7 @@ fn objectives(game: &mut Game, call: &Call) -> Outcome {
             Ok(format!("{} objectives: {}", list.len(), list.join(", ")))
         }
         "add" => {
-            let (name, criteria) = (short(call.arg(2)?, LONGEST_NAME)?, call.arg(3)?);
+            let (name, criteria) = (short(call.arg(2)?, LONGEST_NAME)?, &*full_name(call.arg(3)?));
             if !is_criteria(criteria) {
                 return Err(format!("There is no criteria called {criteria}"));
             }

@@ -10,8 +10,8 @@ use crate::data::special;
 use crate::item::{ItemStack, Slot};
 use crate::nbt::Tag;
 use crate::net::codec::PacketReader;
-use crate::net::packets;
 use crate::text;
+use crate::version::{rules, wire};
 use crate::world::Dimension;
 use crate::world::position::{BlockPos, Face, Vec3};
 use crate::{fire, refused, values};
@@ -415,12 +415,12 @@ impl Game {
             return false;
         };
 
-        let empty = data.string("Item").is_none_or(|item| item.is_empty() || item == "minecraft:air");
+        let empty = data.get("Item").and_then(items::from_saved).is_none_or(|item| item == 0);
         if !plant || !empty {
             return false;
         }
 
-        data.set("Item", format!("minecraft:{}", items::name(stack.id)));
+        data.set("Item", items::to_saved(stack.id));
         data.set("Data", stack.damage as i32);
         let packet = entity.packet(pos);
         packet.into_iter().for_each(|packet| self.send_later(dimension, pos, packet));
@@ -472,7 +472,7 @@ impl Game {
         player.sleeping = Some(head);
         player.sleep_ticks = 0;
         player.body.pos = head.corner() + Vec3::new(0.5, 0.6875, 0.5);
-        self.send_viewers(id, true, packets::use_bed(id, head));
+        self.send_viewers(id, true, wire().use_bed(id, head));
     }
 
     fn blow_up_bed(&mut self, dimension: Dimension, pos: BlockPos, head: BlockPos) {
@@ -592,7 +592,7 @@ impl Game {
 
         let pages = written.list("pages").iter().filter_map(Tag::as_str).take(50).map(|page| {
             let page: String = page.chars().take(256).collect();
-            Tag::String(match sign {
+            Tag::String(match sign && !rules().plain_texts {
                 true => text::json(&page),
                 false => page,
             })

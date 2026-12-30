@@ -4,7 +4,8 @@ use super::Game;
 use super::plugins::hooks::Action;
 use crate::net::codec::BadPacket;
 use crate::net::packets;
-use crate::net::serverbound::{self, EntityUse, Serverbound};
+use crate::net::serverbound::{EntityUse, Serverbound};
+use crate::version::wire;
 use crate::world::position::Face;
 use crate::{fire, refused};
 
@@ -33,7 +34,7 @@ impl Game {
                 }
             };
 
-            match serverbound::read(&data) {
+            match wire().read(&data) {
                 Ok(packet) => self.handle(id, packet),
                 Err(BadPacket(problem)) => self.kick(id, &format!("Bad packet: {problem}")),
             }
@@ -146,7 +147,7 @@ impl Game {
         }
 
         if !refused!(self, "swing", id) {
-            self.send_viewers(id, false, packets::animation(id, packets::SWING));
+            self.send_viewers(id, false, wire().animation(id, packets::SWING));
         }
     }
 
@@ -157,7 +158,7 @@ impl Game {
 
         let old = self.players[&id].inventory.held;
         if refused!(self, "held", id, old as i32, slot) {
-            return self.players[&id].send(packets::held_slot(old));
+            return self.players[&id].send(wire().held_slot(old));
         }
 
         let player = self.players.get_mut(&id).unwrap();

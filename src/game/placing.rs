@@ -10,8 +10,8 @@ use crate::data::items;
 use crate::fire;
 use crate::item::ItemStack;
 use crate::nbt::{Compound, Tag};
-use crate::net::packets;
 use crate::net::serverbound::Placement;
+use crate::version::wire;
 use crate::world::aabb::Aabb;
 use crate::world::position::{BlockPos, Face, SIDES, Vec3};
 use crate::world::{Dimension, World};
@@ -598,14 +598,14 @@ impl Game {
         if matches!(state.id(), blocks::STANDING_SIGN | blocks::WALL_SIGN) {
             let player = self.players.get_mut(&id).unwrap();
             player.open_sign = Some(pos);
-            player.send(packets::block_change(pos, state));
-            player.send(packets::open_sign(pos));
+            player.send(wire().block_change(pos, state));
+            player.send(wire().open_sign(pos));
         }
     }
 
     pub fn send_later(&mut self, dimension: Dimension, pos: BlockPos, packet: bytes::Bytes) {
         let state = self.world(dimension).block(pos);
-        self.send_near(dimension, pos.center(), 128.0, None, packets::block_change(pos, state));
+        self.send_near(dimension, pos.center(), 128.0, None, wire().block_change(pos, state));
         self.send_near(dimension, pos.center(), 128.0, None, packet);
     }
 

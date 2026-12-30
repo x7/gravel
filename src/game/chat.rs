@@ -3,8 +3,8 @@ use super::commands;
 use super::plugins::wire::strings_tag;
 use crate::log;
 use crate::nbt::Tag;
-use crate::net::packets;
 use crate::text;
+use crate::version::wire;
 use crate::{fire, values};
 
 const SPAM_PER_LINE: i32 = 20;
@@ -111,7 +111,7 @@ impl Game {
         let command = typed.strip_prefix('/');
         if let Some(list) = command.filter(|command| command.contains(' ')).and_then(|line| self.plugin_words(id, line))
         {
-            return self.players[&id].send(packets::tab_complete(&list));
+            return self.players[&id].send(wire().tab_complete(&list));
         }
 
         let mut options = match command {
@@ -133,6 +133,6 @@ impl Game {
             matches = texts(&reply);
         }
 
-        self.players[&id].send(packets::tab_complete(&matches));
+        self.players[&id].send(wire().tab_complete(&matches));
     }
 }

@@ -4,7 +4,7 @@ use super::entity::{EntityKind, Thrown};
 use super::physics::slide;
 use crate::data::items;
 use crate::item::ItemStack;
-use crate::net::packets;
+use crate::version::wire;
 use crate::world::Dimension;
 use crate::world::generator::nearest_stronghold;
 use crate::world::position::{BlockPos, Vec3};
@@ -94,7 +94,7 @@ impl Game {
         if age > life as i64 {
             fire!(self, "rocket", id);
             self.entities.get_mut(&id).unwrap().body.removed = true;
-            self.send_viewers(id, false, packets::status(id, 17));
+            self.send_viewers(id, false, wire().status(id, 17));
         }
     }
 

@@ -1,0 +1,112 @@
+mod v1_7_10;
+mod v1_8_9;
+
+use std::sync::OnceLock;
+
+use crate::data::blocks::BlockState;
+use crate::game::anvil::Work;
+use crate::game::mob::MobKind;
+use crate::game::trading::Market;
+use crate::item::ItemStack;
+use crate::net::packets::Wire;
+use crate::world::generator::canvas::Canvas;
+use crate::world::generator::structures::loot::{Entry, Loot};
+use crate::world::position::{BlockPos, Face};
+
+pub struct Data {
+    pub blocks: &'static str,
+    pub items: &'static str,
+    pub foods: &'static str,
+    pub materials: &'static str,
+    pub shapes: &'static str,
+    pub recipes: &'static str,
+    pub enchantments: &'static str,
+}
+
+pub struct Version {
+    pub name: &'static str,
+    pub also: &'static [&'static str],
+    pub protocol: i32,
+    pub api: &'static str,
+    pub wire: &'static dyn Wire,
+    pub data: Data,
+    pub rules: Rules,
+}
+
+pub static ALL: [&Version; 2] = [&v1_7_10::VERSION, &v1_8_9::VERSION];
+static CURRENT: OnceLock<&Version> = OnceLock::new();
+
+pub fn find(name: &str) -> Option<&'static Version> {
+    ALL.into_iter().find(|version| version.name == name || version.also.contains(&name))
+}
+
+pub fn select(version: &'static Version) {
+    let _ = CURRENT.set(version);
+}
+
+fn fallback() -> &'static Version {
+    let name = std::env::var("GRAVEL_VERSION").ok().filter(|_| cfg!(test));
+
+    name.map_or(&v1_8_9::VERSION, |name| find(&name).expect("GRAVEL_VERSION is not a version Gravel knows"))
+}
+
+pub fn current() -> &'static Version {
+    CURRENT.get_or_init(fallback)
+}
+
+pub fn wire() -> &'static dyn Wire {
+    current().wire
+}
+
+pub fn rules() -> &'static Rules {
+    &current().rules
+}
+
+pub type Vein = (BlockState, i32, i32, i32);
+
+pub struct Ground {
+    pub veins: &'static [Vein],
+    pub veins_reach_their_end: bool,
+    pub red_sandstone: bool,
+    pub monuments: bool,
+    pub digs_any_soil: bool,
+    pub big_oaks_share_size: bool,
+    pub compass: [Face; 4],
+    pub trees_push_through: bool,
+    pub boulders_sink_last: bool,
+    pub swamp_puddles: bool,
+    pub tall_plant_top: u8,
+    pub tulips: [u8; 4],
+    pub pumpkin_faces: [u8; 4],
+    pub forest_flowers: &'static [BlockState],
+}
+
+pub struct Rooms {
+    pub loot: fn(Loot) -> &'static [Entry],
+    pub chest_facing: fn(&Canvas, BlockPos) -> Face,
+    pub furnaces_face_the_room: bool,
+    pub torches_find_walls: bool,
+    pub temple_trim: u16,
+    pub unturned: u8,
+    pub hut_pot: u8,
+}
+
+pub struct Rules {
+    pub spectators: bool,
+    pub picks_entities: bool,
+    pub lifts_whole_heights: bool,
+    pub enchanting_takes_lapis: bool,
+    pub missing_commands: &'static [&'static str],
+    pub missing_game_rules: &'static [&'static str],
+    pub missing_mobs: &'static [MobKind],
+    pub tnt_blast_height: f64,
+    pub charged_creepers_behead: bool,
+    pub numbered_saves: bool,
+    pub plain_texts: bool,
+    pub hooks_saved_in_wall: bool,
+    pub level_cost: fn(i32) -> i32,
+    pub anvil: fn(&ItemStack, Option<&ItemStack>, Option<&str>, bool) -> Option<Work>,
+    pub trades: Market,
+    pub ground: Ground,
+    pub rooms: Rooms,
+}

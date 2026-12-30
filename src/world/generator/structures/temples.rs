@@ -5,14 +5,15 @@ use super::plan::{Bounds, Spot};
 use crate::data::blocks::{self, BlockState};
 use crate::nbt::Compound;
 use crate::random::JavaRandom;
+use crate::version::rules;
 use crate::world::generator::biome;
 use crate::world::position::{BlockPos, ChunkPos, Face};
 
 const SAND: BlockState = BlockState::new(blocks::SANDSTONE, 0);
 const CARVED: BlockState = BlockState::new(blocks::SANDSTONE, 1);
 const SMOOTH: BlockState = BlockState::new(blocks::SANDSTONE, 2);
-const ORANGE: BlockState = BlockState::new(blocks::STAINED_CLAY, 1);
-const BLUE: BlockState = BlockState::new(blocks::STAINED_CLAY, 11);
+const ORANGE: u8 = 1;
+const BLUE: u8 = 11;
 const COBBLE: BlockState = BlockState::new(blocks::COBBLESTONE, 0);
 const MOSSY: BlockState = BlockState::new(blocks::MOSSY_COBBLESTONE, 0);
 const ENGRAVED: BlockState = BlockState::new(blocks::STONE_BRICK, 3);
@@ -33,6 +34,10 @@ pub struct Temple {
     pub shape: Shape,
     pub bounds: Bounds,
     pub facing: Face,
+}
+
+fn trim(color: u8) -> BlockState {
+    BlockState::new(rules().rooms.temple_trim, color)
 }
 
 fn stairs(id: u16, meta: u8) -> BlockState {
@@ -81,7 +86,7 @@ fn front(painter: &mut Painter) {
     painter.set([10, 3, 1], SMOOTH);
     painter.fill([8, 4, 0], [12, 6, 0], SMOOTH);
     painter.sets(&[[8, 6, 0], [12, 6, 0]], BlockState::AIR);
-    painter.sets(&[[9, 5, 0], [11, 5, 0]], ORANGE);
+    painter.sets(&[[9, 5, 0], [11, 5, 0]], trim(ORANGE));
     painter.set([10, 5, 0], CARVED);
 }
 
@@ -132,7 +137,7 @@ fn tower(painter: &mut Painter, left: i32) {
     painter.clear([middle, 4, 4], [middle, 6, 4]);
     painter.set([middle, 1, 2], sand_steps([1, 0][(left > 0) as usize]));
     let corner = middle * 2 - inner;
-    painter.lay([corner, 1, 2], sand_steps(3));
+    painter.lay([corner, 1, 2], sand_steps(rules().rooms.unturned));
     painter.set([corner, 2, 2], BlockState::new(blocks::STONE_SLAB, 1));
     painter.sets(&[[middle, 3, 4], [middle, 4, 5]], sand_steps(2));
 
@@ -140,7 +145,7 @@ fn tower(painter: &mut Painter, left: i32) {
         for (along, kind) in (1..).zip(row.chars()) {
             let state = match kind {
                 'a' => SMOOTH,
-                'e' => ORANGE,
+                'e' => trim(ORANGE),
                 _ => CARVED,
             };
             let y = idx as i32 + 2;
@@ -163,10 +168,10 @@ fn floor_mark(painter: &mut Painter) {
     ];
     let corners = [(9, 9), (11, 9), (9, 11), (11, 11)];
     for (x, z) in arms.into_iter().chain(corners) {
-        painter.set([x, 0, z], ORANGE);
+        painter.set([x, 0, z], trim(ORANGE));
     }
 
-    painter.set([10, 0, 10], BLUE);
+    painter.set([10, 0, 10], trim(BLUE));
 }
 
 fn vault(painter: &mut Painter) {
@@ -182,7 +187,7 @@ fn vault(painter: &mut Painter) {
         painter.set([10 + dx * 3, -10, 10 + dz * 3], CARVED);
     }
 
-    for [dx, dz] in [[0, -1], [1, 0], [0, 1], [-1, 0]] {
+    for (dx, _, dz) in rules().ground.compass.map(Face::offset) {
         painter.recall([10 + dx * 3, -11, 10 + dz * 3], SMOOTH);
         treasure(painter, [10 + dx * 2, -11, 10 + dz * 2], [10 + dx, -11, 10 + dz]);
     }
@@ -366,7 +371,7 @@ fn hut(painter: &mut Painter) {
 
     painter.sets(&[[2, 3, 2], [3, 3, 7], [1, 2, 1], [5, 2, 1]], FENCE);
     painter.sets(&[[1, 3, 4], [5, 3, 4], [5, 3, 5]], BlockState::AIR);
-    painter.set([1, 3, 5], BlockState::new(blocks::FLOWER_POT, 0));
+    painter.set([1, 3, 5], BlockState::new(blocks::FLOWER_POT, rules().rooms.hut_pot));
     painter.set([3, 2, 6], BlockState::new(blocks::CRAFTING_TABLE, 0));
     painter.set([4, 2, 6], BlockState::new(blocks::CAULDRON, 0));
     painter.fill([0, 4, 1], [6, 4, 1], stairs(blocks::SPRUCE_STAIRS, 2));

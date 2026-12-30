@@ -1,5 +1,5 @@
 pub mod access;
-mod anvil;
+pub mod anvil;
 pub mod block_entity;
 mod blocks;
 mod bosses;
@@ -24,7 +24,7 @@ mod incoming;
 mod inventory;
 mod join;
 pub mod maps;
-mod mob;
+pub mod mob;
 mod mobs;
 mod movement;
 mod objects;
@@ -45,10 +45,10 @@ mod saving;
 pub mod scores;
 mod siege;
 mod stand;
-mod stats;
+pub mod stats;
 mod survival;
 mod tracking;
-mod trading;
+pub mod trading;
 mod tripwire;
 mod using;
 mod weather;
@@ -63,12 +63,14 @@ use bytes::Bytes;
 use crossbeam_channel::Receiver;
 
 use crate::config::Config;
+use crate::data::items;
 use crate::fire;
 use crate::item::{ItemStack, Slot};
 use crate::log;
-use crate::net::{Gate, Joined, Question, Skins, packets};
+use crate::net::{Gate, Joined, Question, Skins};
 use crate::random::Random;
 use crate::text;
+use crate::version::wire;
 use crate::world::level::Level;
 use crate::world::position::{BlockPos, Vec3};
 use crate::world::{Dimension, World};
@@ -318,6 +320,10 @@ impl Game {
     }
 
     pub fn scatter_item(&mut self, dimension: Dimension, pos: BlockPos, stack: ItemStack) {
+        if !items::exists(stack.id) {
+            return;
+        }
+
         let mut spread = || self.random.double() * 0.5 + 0.25;
         let spot = pos.corner() + Vec3::new(spread(), spread(), spread());
         let motion = Vec3::new(self.random.double() * 0.2 - 0.1, 0.2, self.random.double() * 0.2 - 0.1);
@@ -379,16 +385,16 @@ impl Game {
     ) {
         let range = 16.0 * volume.max(1.0) as f64;
 
-        self.send_near(dimension, spot, range, except, packets::sound(name, spot, volume, pitch));
+        self.send_near(dimension, spot, range, except, wire().sound(name, spot, volume, pitch));
     }
 
     pub fn world_event(&self, dimension: Dimension, pos: BlockPos, event: i32, data: i32, except: Option<i32>) {
-        self.send_near(dimension, pos.center(), 64.0, except, packets::world_event(event, pos, data));
+        self.send_near(dimension, pos.center(), 64.0, except, wire().world_event(event, pos, data));
     }
 
     pub fn broadcast(&self, message: &str) {
         log::info(message);
-        self.send_all(packets::chat(message));
+        self.send_all(wire().chat(message));
     }
 
     pub fn tps(&self) -> f32 {

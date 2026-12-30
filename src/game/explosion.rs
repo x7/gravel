@@ -5,7 +5,7 @@ use super::plugins::wire::{Place, Spot, spots_tag};
 use crate::data::blocks::{self, BlockState};
 use crate::fire;
 use crate::nbt::Tag;
-use crate::net::packets;
+use crate::version::wire;
 use crate::world::Dimension;
 use crate::world::QuickSet;
 use crate::world::position::{BlockPos, Vec3};
@@ -105,7 +105,7 @@ impl Game {
         });
         for player in near {
             let push = pushes.iter().find(|(id, _)| *id == player.id()).map_or(Vec3::ZERO, |(_, push)| *push);
-            player.send(packets::explosion(blast.spot, blast.power, &broken, push));
+            player.send(wire().explosion(blast.spot, blast.power, &broken, push));
         }
 
         self.break_blasted(&blast, broken, yields);

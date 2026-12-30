@@ -3,7 +3,6 @@ use super::being::spawn_projectile;
 use super::wire::{Args, Pack, Place, Spot, Value, ids_tag, items_tag};
 use crate::data::blocks::{self, BlockState};
 use crate::game::Game;
-use crate::game::commands::PARTICLES;
 use crate::game::drops::{Tool, drops};
 use crate::game::entity::EntityKind;
 use crate::game::explosion::Blast;
@@ -11,7 +10,8 @@ use crate::game::maps::{Icon, Map};
 use crate::game::{mob, pistons, redstone};
 use crate::item::ItemStack;
 use crate::nbt::{Compound, Tag};
-use crate::net::packets;
+use crate::net::packets::PARTICLES;
+use crate::version::wire;
 use crate::world::chunk::Chunk;
 use crate::world::generator::TreeKind;
 use crate::world::level::{Border, double_list};
@@ -350,7 +350,7 @@ fn show(game: &Game, target: i32, place: Place, radius: i32, packet: bytes::Byte
 
 fn effect(game: &mut Game, args: &Args) -> Value {
     let place = args.place(1);
-    let packet = packets::world_event(args.number(2), BlockPos::containing(place.pos), args.number(3));
+    let packet = wire().world_event(args.number(2), BlockPos::containing(place.pos), args.number(3));
     show(game, args.number(0), place, args.number(4), packet);
 
     None
@@ -361,8 +361,7 @@ fn particle(game: &mut Game, args: &Args) -> Value {
     let kind = PARTICLES.iter().position(|known| *known == args.text(2))?;
     let spread = Vec3::new(args.decimal(3), args.decimal(4), args.decimal(5));
     let extra = args.get(8).map_or(&[][..], Tag::as_ints);
-    let packet =
-        packets::particles(kind as i32, place.pos, spread, args.decimal(6) as f32, args.number(7).max(0), extra);
+    let packet = wire().particles(kind as i32, place.pos, spread, args.decimal(6) as f32, args.number(7).max(0), extra);
     show(game, args.number(0), place, args.number(9), packet);
 
     None
@@ -594,7 +593,7 @@ fn border_part(border: &Border, key: &str) -> Value {
 }
 
 fn send_border(game: &Game) -> Value {
-    game.send_all(packets::border(&game.level.border));
+    game.send_all(wire().border(&game.level.border));
 
     None
 }
@@ -668,7 +667,8 @@ fn show_map(game: &mut Game, args: &Args) -> Value {
     });
     let scale = game.saved_map(number)?.scale as u8;
     let player = game.players.get_mut(&id)?;
-    player.send(packets::map(number, scale, &icons.collect::<Vec<_>>(), Some((0, 128, pixels))));
+    let packets = wire().map(number, scale, &icons.collect::<Vec<_>>(), Some((0, 128, pixels)));
+    packets.into_iter().for_each(|packet| player.send(packet));
     player.custom.drawn_maps.insert(number);
 
     None

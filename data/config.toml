@@ -1,4 +1,5 @@
-# Which Minecraft version players need. Only 1.8.9 works for now (1.8 and 1.8.8 clients can join too).
+# Which Minecraft version players need: 1.8.9 or 1.7.10.
+# Use one world folder per version, an older version can not read a newer world.
 version = "1.8.9"
 
 address = "0.0.0.0"
@@ -49,7 +50,7 @@ announce-achievements = true
 command-blocks = true
 
 [world]
-# Worlds from normal 1.8 servers can be put here.
+# Worlds from normal servers of the same version can be put here.
 folder = "world"
 
 # normal, flat or void
@@ -68,6 +69,6 @@ monsters = true
 autosave-minutes = 5
 
 [plugins]
-# Spigot plugins for 1.8 go in the plugins folder. They need Java 8.
+# Spigot plugins made for 1.8 go in the plugins folder. They need Java 8.
 # Empty looks for an installed one, or give the folder of a Java 8 here.
 java = ""

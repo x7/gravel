@@ -10,7 +10,7 @@ use crate::data::items;
 use crate::item::ItemStack;
 use crate::log;
 use crate::nbt::Tag;
-use crate::net::packets;
+use crate::version::wire;
 use crate::world::Dimension;
 use crate::world::aabb::Aabb;
 use crate::world::position::{BlockPos, Vec3};
@@ -77,7 +77,7 @@ impl Game {
         let player = self.players.get_mut(&id).unwrap();
         let Some(place) = place else {
             player.custom.watching = None;
-            return player.send(packets::camera(id));
+            return player.send(wire().camera(id));
         };
 
         (player.body.pos, player.body.yaw, player.body.pitch) = (place.pos, place.yaw, place.pitch);
@@ -86,7 +86,7 @@ impl Game {
     pub fn watch(&mut self, id: i32, target: i32) {
         let player = self.players.get_mut(&id).unwrap();
         player.custom.watching = Some(target);
-        player.send(packets::camera(target));
+        player.send(wire().camera(target));
     }
 
     pub fn tick_hazards(&mut self, id: i32) {
@@ -200,7 +200,7 @@ impl Game {
         }
 
         if let Some(player) = self.players.get(&id) {
-            player.send(packets::effect(id, &effect));
+            player.send(wire().effect(id, &effect));
         }
     }
 
@@ -224,7 +224,7 @@ impl Game {
         }
 
         if let Some(player) = self.players.get(&id) {
-            player.send(packets::remove_effect(id, effect));
+            player.send(wire().remove_effect(id, effect));
         }
 
         true
@@ -413,7 +413,7 @@ impl Game {
 
     fn finish_eating(&mut self, id: i32, stack: &ItemStack) {
         let player = self.players.get_mut(&id).unwrap();
-        player.send(packets::status(id, 9));
+        player.send(wire().status(id, 9));
         let (dimension, pos) = (player.body.dimension, player.body.pos);
         player.use_up_held();
         let is_creative = player.is_creative();
@@ -577,7 +577,7 @@ impl Game {
                 entity.body.removed = true;
                 ("random.orb", 0.1)
             }
-            EntityKind::Arrow(arrow) if arrow.stuck_in.is_some() && arrow.can_pick_up => {
+            EntityKind::Arrow(arrow) if arrow.stuck_in.is_some() && arrow.stuck_ticks >= 7 && arrow.can_pick_up => {
                 if player.inventory.add(ItemStack::new(items::ARROW, 1, 0)).is_some() {
                     return;
                 }
@@ -590,7 +590,7 @@ impl Game {
 
         let (dimension, pos) = (entity.body.dimension, entity.body.pos);
         let pitch = 1.4 + (self.random.float() - self.random.float()) * 0.7;
-        self.send_viewers(item, false, packets::collect(item, id));
+        self.send_viewers(item, false, wire().collect(item, id));
         self.sound(dimension, pos, sound, volume, pitch);
         if gained > 0 {
             let gained = fire!(self, "experience", id, gained).map_or(gained, |reply| reply.number());
@@ -609,13 +609,13 @@ impl Game {
         let differs = health.0 != player.shown_health.0 || health.1 != player.shown_health.1;
         if differs || was_empty != (health.2 == 0.0) {
             player.shown_health = health;
-            player.send(packets::health(health.0, health.1, health.2));
+            player.send(wire().health(health.0, health.1, health.2));
         }
 
         let experience = (player.progress, player.level, player.total_experience);
         if experience != player.shown_experience {
             let before = std::mem::replace(&mut player.shown_experience, experience).1;
-            player.send(packets::experience(experience.0, experience.1, experience.2));
+            player.send(wire().experience(experience.0, experience.1, experience.2));
             if before >= 0 && before != experience.1 {
                 fire!(self, "level", id, before, experience.1);
             }
@@ -637,7 +637,7 @@ impl Game {
         let shown = end.message.as_ref().filter(|_| self.level.rule("showDeathMessages"));
         shown.into_iter().for_each(|message| self.tell_death(id, message));
         self.score_death(id, damage);
-        self.send_viewers(id, false, packets::status(id, 3));
+        self.send_viewers(id, false, wire().status(id, 3));
         self.voice(id, "die");
         self.release_riders(id);
         self.close_window(id, true);
@@ -748,7 +748,7 @@ impl Game {
         let team = self.board(super::scores::MAIN).team_of(self.players[&id].name());
         let rule = team.map_or("always", |(_, team)| team.deaths.as_str());
         log::info(message);
-        let packet = packets::chat(message);
+        let packet = wire().chat(message);
         for player in self.players.values() {
             let mate = player.id() == id || self.same_team(player.id(), id);
             let hears = match rule {
@@ -824,12 +824,12 @@ impl Game {
         player.shown_speed = (false, 0, 0);
         let dimension = place.dimension.id();
         if from == place.dimension && dimension != 0 {
-            player.send(packets::respawn(0, difficulty, player.mode.id(), level_type));
+            player.send(wire().respawn(0, difficulty, player.mode.id(), level_type));
         }
 
-        player.send(packets::respawn(dimension, difficulty, player.mode.id(), level_type));
+        player.send(wire().respawn(dimension, difficulty, player.mode.id(), level_type));
         player.send_abilities();
-        player.send(packets::held_slot(player.inventory.held));
+        player.send(wire().held_slot(player.inventory.held));
         self.settle(id);
         if from != place.dimension {
             fire!(self, "changed_world", id, from.id());
@@ -874,10 +874,10 @@ impl Game {
             true => player.body.fire,
             false => 0,
         };
-        player.send(packets::game_state(3, mode.id() as f32));
+        player.send(wire().game_state(3, mode.id() as f32));
         player.send_abilities();
         let uuid = player.profile.uuid;
-        self.send_all(packets::list_mode(uuid, mode.id()));
+        self.send_all(wire().list_mode(uuid, mode.id()));
     }
 }
 

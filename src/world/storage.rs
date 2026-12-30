@@ -8,6 +8,7 @@ use super::light::light_chunk;
 use super::position::{BlockPos, ChunkPos};
 use super::region::RegionFile;
 use crate::data::blocks::BlockState;
+use crate::data::items;
 use crate::game::block_entity::BlockEntity;
 use crate::nbt::{Compound, Tag};
 
@@ -167,10 +168,7 @@ fn read_ticks(level: &Compound) -> Vec<SavedTick> {
 
     entries
         .filter_map(|tick| {
-            let block = match tick.get("i")? {
-                Tag::String(name) => crate::data::blocks::find(name)?,
-                other => other.as_i64()? as u16,
-            };
+            let block = items::from_saved(tick.get("i")?)? as u16;
             let axis = |name| tick.int(name).map(|value| value as i32);
 
             Some(SavedTick {
@@ -202,11 +200,10 @@ fn write_section(index: usize, section: &Section, has_sky: bool) -> Tag {
 
 fn write_tick(tick: &(BlockPos, u16, i64)) -> Tag {
     let (pos, block, delay) = tick;
-    let name = format!("minecraft:{}", BlockState::new(*block, 0).info().name);
 
     Tag::Compound(
         Compound::new()
-            .with("i", name)
+            .with("i", items::to_saved(*block as i16))
             .with("x", pos.x)
             .with("y", pos.y)
             .with("z", pos.z)

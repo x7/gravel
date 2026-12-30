@@ -233,7 +233,7 @@ impl Terrain for Overworld {
             features::dungeon(canvas, corner.offset(dx, dy, dz), random);
         }
 
-        decorator::decorate(canvas, biome, random);
+        decorator::decorate(canvas, biome, self.seed, random);
         self.freeze(canvas);
     }
 }
@@ -277,6 +277,7 @@ impl Site for Overworld {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::version::current;
     use crate::world::generator::end::EndIsland;
     use crate::world::generator::nether::Nether;
 
@@ -309,7 +310,11 @@ mod tests {
             checksum(&Nether::new(12, false).bare(pos)),
             checksum(&EndIsland::new(12, false).shape(ChunkPos::new(1, 2))),
         ];
-        assert_eq!(sums, [1399721392, 2076323292, 2422478976, 1267684256]);
+        let expected = match current().name {
+            "1.7.10" => [4148638112, 3050225444, 2422478976, 1267684256],
+            _ => [1399721392, 2076323292, 2422478976, 1267684256],
+        };
+        assert_eq!(sums, expected);
     }
 
     #[test]

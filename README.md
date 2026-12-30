@@ -1,13 +1,13 @@
 # Gravel
 
-A Minecraft 1.8.9 server written from scratch in Rust. One file, and Java only if you want plugins.
+A Minecraft server written from scratch in Rust. You pick the version, 1.8.9 or 1.7.10. One file, and Java only if you want plugins.
 
 > [!WARNING]
 > **Gravel is experimental.** There will be bugs, and it is not ready for proper use. Do not run a real server on it yet, and keep a backup of any world you open with it.
 >
-> Only **Minecraft 1.8.9** is supported right now. Other versions are coming soon.
+> Only **Minecraft 1.8.9** and **1.7.10** are supported right now. Other versions are coming soon.
 
-It starts in under a second and works with the normal 1.8.9 client.
+It starts in under a second and works with the normal client of the version you picked.
 
 ## Run it
 
@@ -23,7 +23,16 @@ The first start creates `gravel.toml` with every setting explained, and a new wo
 
 Type `op <your name>` in the console to use commands in game, and `stop` to save and quit.
 
+## Pick a version
+
+Set `version` in `gravel.toml` to `1.8.9` or `1.7.10`, or start with `gravel --version 1.7.10`. Players need that same version. Gravel then plays like it: the blocks, items, recipes, trades, commands and the world it generates.
+
+Use one world folder per version.
+
+## Options
+
 ```
+gravel --version 1.7.10   run another Minecraft version
 gravel --port 25566       use another port
 gravel --world lobby      use another world folder
 gravel --offline          skip the account check, for testing only
@@ -31,15 +40,17 @@ gravel --offline          skip the account check, for testing only
 
 ## What works
 
-- Combat with the 1.8 rules: knockback, sprint hits, crits, blocking, rods, bows, armor and enchantments
+- Combat with the old rules: knockback, sprint hits, crits, blocking, rods, bows, armor and enchantments
 - Survival: mining, crafting, smelting, brewing, enchanting, anvils, farming, hunger, beds, experience
-- Overworld, nether and end, with all 1.8 biomes
+- Overworld, nether and end, with every biome
 - Villages with zombie sieges, temples, witch huts, strongholds, mineshafts, dungeons, ocean monuments and nether fortresses, with loot
-- Every 1.8 mob, including the ender dragon and the wither, plus taming, breeding, horses and villager trading
+- Every mob of the version, including the ender dragon and the wither, plus taming, breeding, horses and villager trading
 - Boats, minecarts, item frames, paintings, armor stands, leads, maps, banners and fireworks
 - Redstone with repeaters, comparators, pistons, slime blocks, hoppers, rails, tripwire, beacons and command blocks
 - Scoreboards, teams, titles, achievements and statistics
-- Almost all 1.8 commands with target selectors, a whitelist, bans, operators, BungeeCord forwarding
+- Almost all commands with target selectors, a whitelist, bans, operators, BungeeCord forwarding
+
+In 1.7.10 everything that came with 1.8 is gone, like slime blocks, armor stands, rabbits, ocean monuments, spectators and `/title`.
 
 ## Plugins
 
@@ -47,13 +58,13 @@ Gravel runs Spigot plugins made for 1.8. Put them in the `plugins` folder and in
 
 The first start with plugins downloads the Spigot API and the libraries it needs. Set `java` in `gravel.toml` if Java 8 is not found on its own.
 
-EssentialsX and Vault work. Plugins that reach into the original server's own code (`net.minecraft.server`) mostly do not. Extra worlds and custom world generators are not supported either.
+EssentialsX and Vault work. Plugins that reach into the original server's own code (`net.minecraft.server`) mostly do not. Extra worlds and custom world generators are not supported either. On 1.7.10 plugins still see the 1.8 API, and this has been tested much less.
 
 ## Worlds
 
 The same seed gives the same biomes, terrain, caves and structures as the original game, down to the rooms and the loot in their chests. Trees and ores can differ a little where chunks meet, because the original depends on the order in which they were explored.
 
-Worlds are saved in the normal 1.8 format, so you can move them between Gravel and other 1.8 servers.
+Worlds are saved in the normal format of the version, so you can move them between Gravel and other servers of that version.
 
 ## Known gaps
 
@@ -61,17 +72,22 @@ Worlds are saved in the normal 1.8 format, so you can move them between Gravel a
 - Natural mob spawning is simplified, so mob farms can give other rates than the original game
 - Combat, redstone and mobs are only covered by Gravel's own tests, so that is where most bugs will be
 
-Found a bug? [Open an issue](https://github.com/x7/gravel/issues) and say what happened and what 1.8.9 does instead.
+Found a bug? [Open an issue](https://github.com/x7/gravel/issues) and say which version you run, what happened and what the original game does instead.
 
 ## Tests
 
 ```sh
 cargo test
+GRAVEL_VERSION=1.7.10 cargo test
 cd tests && npm install && cd ..
 tests/all.sh
 ```
 
 `tests/all.sh` starts real servers and plays on them with bots. The plugin tests need Java 8 and are skipped until `tests/plugin/build.sh` has run. `tests/load.mjs` joins with 60 players at once and `tests/fuzz.mjs` sends broken packets.
+
+## More versions
+
+Every version is its own small folder that lists only what is different. [docs/versions.md](docs/versions.md) explains how to add one.
 
 ## License
 

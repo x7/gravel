@@ -8,6 +8,7 @@ use super::plugins::hooks::Action;
 use super::plugins::wire::Spot;
 use crate::data::blocks::{self, BlockState};
 use crate::item::ItemStack;
+use crate::version::rules;
 use crate::world::aabb::Aabb;
 use crate::world::position::{BlockPos, ChunkPos, Vec3};
 use crate::world::{Dimension, World};
@@ -258,7 +259,7 @@ impl Game {
         entity.body.removed = true;
         let blast = Blast {
             dimension: entity.body.dimension,
-            spot: entity.body.pos.raised(0.061_25),
+            spot: entity.body.pos.raised(rules().tnt_blast_height),
             power: 4.0,
             fire: false,
             breaks: true,

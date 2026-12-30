@@ -100,12 +100,12 @@ public abstract class Central implements Server {
 
     @Override
     public String getVersion() {
-        return "git-Gravel-" + get("version") + " (MC: 1.8.8)";
+        return "git-Gravel-" + get("version") + " (MC: " + get("minecraft") + ")";
     }
 
     @Override
     public String getBukkitVersion() {
-        return "1.8.8-R0.1-SNAPSHOT";
+        return get("minecraft") + "-R0.1-SNAPSHOT";
     }
 
     @Override
@@ -676,6 +676,6 @@ public abstract class Central implements Server {
 
     @Override
     public String toString() {
-        return "CraftServer{serverName=Gravel,serverVersion=" + getVersion() + ",minecraftVersion=1.8.8}";
+        return "CraftServer{serverName=Gravel,serverVersion=" + getVersion() + ",minecraftVersion=" + get("minecraft") + "}";
     }
 }

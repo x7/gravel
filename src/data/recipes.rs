@@ -112,7 +112,7 @@ fn read_recipe(entry: &Value) -> Option<Recipe> {
 }
 
 fn load() -> Vec<Recipe> {
-    let list = table!("recipes");
+    let list = table(|data| data.recipes);
     let entries = list.as_object().unwrap().values().flat_map(|group| group.as_array().unwrap());
 
     entries.filter_map(read_recipe).chain(smelting::recipes()).collect()
@@ -278,7 +278,7 @@ mod tests {
         let door = [birch, birch, NONE, birch, birch, NONE, birch, birch, NONE];
 
         assert_eq!(crafted(&sword, 3), (268, 1));
-        assert_eq!(crafted(&door, 3), (428, 3));
+        assert_eq!(crafted(&door, 3), [(324, 1), (428, 3)][items::exists(428) as usize]);
     }
 
     #[test]

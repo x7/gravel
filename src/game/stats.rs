@@ -12,8 +12,9 @@ use super::window::WindowKind;
 use crate::data::blocks;
 use crate::data::items::{self, Tier, ToolKind};
 use crate::log;
-use crate::net::{format_uuid, packets};
+use crate::net::format_uuid;
 use crate::refused;
+use crate::version::{rules, wire};
 use crate::world::Dimension;
 use crate::world::level::write_safely;
 use crate::world::position::Vec3;
@@ -62,6 +63,31 @@ pub fn parent_of(name: &str) -> Option<&'static str> {
     ACHIEVEMENTS.iter().find(|entry| entry.0 == name).map(|entry| entry.1)
 }
 
+fn item_stat(name: &str) -> Option<(&str, &str)> {
+    let start = name.match_indices('.').nth(1)?.0 + 1;
+
+    name.starts_with("stat.").then(|| name.split_at(start))
+}
+
+pub fn saved_name(name: &str) -> String {
+    let numbered = || {
+        let (group, item) = item_stat(name).filter(|_| rules().numbered_saves)?;
+        let id = items::find(item.strip_prefix("minecraft.")?)?;
+        Some(format!("{group}{id}"))
+    };
+
+    numbered().unwrap_or_else(|| name.to_string())
+}
+
+pub fn full_name(name: &str) -> String {
+    let named = || {
+        let (group, id) = item_stat(name)?;
+        Some(format!("{group}minecraft.{}", items::name(id.parse().ok()?)))
+    };
+
+    named().unwrap_or_else(|| name.to_string())
+}
+
 pub fn is_stat(name: &str) -> bool {
     const GROUPS: [&str; 6] = [
         "mineBlock",
@@ -96,11 +122,13 @@ impl Game {
         let saved: Map<String, Value> = saved.and_then(|data| serde_json::from_slice(&data).ok()).unwrap_or_default();
         let number = |value: &Value| value.as_i64().or(value["value"].as_i64()).unwrap_or(0) as i32;
 
-        saved.iter().map(|(name, value)| (name.clone(), number(value))).collect()
+        saved.iter().map(|(name, value)| (full_name(name), number(value))).collect()
     }
 
     pub fn save_stats(&self, player: &Player) {
-        let data = serde_json::to_vec(&player.stats).unwrap();
+        let named: BTreeMap<String, i32> =
+            player.stats.iter().map(|(name, value)| (saved_name(name), *value)).collect();
+        let data = serde_json::to_vec(&named).unwrap();
         if let Err(error) = write_safely(&self.stats_file(player), &data) {
             log::error(&format!("Could not save the statistics of {}: {error}", player.name()));
         }
@@ -108,7 +136,9 @@ impl Game {
 
     pub fn send_stats(&self, id: i32) {
         let player = &self.players[&id];
-        player.send(packets::statistics(player.stats.iter().map(|(name, value)| (name.as_str(), *value))));
+        let known = player.stats.iter().filter(|(name, _)| !name.starts_with("gravel."));
+        let stats: Vec<(&str, i32)> = known.map(|(name, value)| (name.as_str(), *value)).collect();
+        player.send(wire().statistics(&stats));
     }
 
     pub fn count_stat(&mut self, id: i32, name: &str, amount: i32) {
@@ -158,7 +188,7 @@ impl Game {
 
         let name = format!("achievement.{achievement}");
         self.count_stat(id, &name, 1);
-        self.players[&id].send(packets::statistics([(name.as_str(), 1)].into_iter()));
+        self.players[&id].send(wire().statistics(&[(&name, 1)]));
         if !self.config.announce_achievements {
             return;
         }
@@ -167,7 +197,7 @@ impl Game {
         let who = crate::text::component(&self.styled_name(id));
         let line = json!({ "translate": "chat.type.achievement", "with": [who, badge] });
         log::info(&format!("{} earned the achievement {achievement}", self.players[&id].name()));
-        self.send_all(packets::raw_chat(&line.to_string(), 0));
+        self.send_all(wire().raw_chat(&line.to_string(), 0));
     }
 
     pub fn take_achievement(&mut self, id: i32, achievement: &str) {

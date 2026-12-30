@@ -2,6 +2,8 @@ use std::collections::HashMap;
 use std::sync::LazyLock;
 
 use super::{blocks, ids, table};
+use crate::nbt::Tag;
+use crate::version::rules;
 
 ids! { i16;
     FLINT_AND_STEEL = 259, APPLE = 260, BOW = 261, ARROW = 262, COAL = 263, DIAMOND = 264,
@@ -9,7 +11,7 @@ ids! { i16;
     FEATHER = 288, GUNPOWDER = 289, WHEAT_SEEDS = 295, WHEAT = 296, FLINT = 318, PORKCHOP = 319,
     COOKED_PORKCHOP = 320, PAINTING = 321, GOLDEN_APPLE = 322, SIGN = 323, WOODEN_DOOR = 324, BUCKET = 325,
     WATER_BUCKET = 326, LAVA_BUCKET = 327, MINECART = 328, IRON_DOOR = 330, REDSTONE = 331, SNOWBALL = 332,
-    BOAT = 333, LEATHER = 334, LEATHER_BOOTS = 301, MILK_BUCKET = 335, BRICK = 336, CLAY_BALL = 337, REEDS = 338,
+    BOAT = 333, LEATHER = 334, MILK_BUCKET = 335, BRICK = 336, CLAY_BALL = 337, REEDS = 338,
     BOOK = 340, SLIME_BALL = 341, EGG = 344, FISHING_ROD = 346, GLOWSTONE_DUST = 348,
     FISH = 349, COOKED_FISH = 350, DYE = 351, BONE = 352, SUGAR = 353, CAKE = 354, BED = 355, REPEATER = 356,
     SHEARS = 359, MELON = 360, PUMPKIN_SEEDS = 361, MELON_SEEDS = 362, BEEF = 363,
@@ -28,6 +30,7 @@ ids! { i16;
     TNT_MINECART = 407, HOPPER_MINECART = 408, PRISMARINE_SHARD = 409, RABBIT_HIDE = 415,
     IRON_HORSE_ARMOR = 417, GOLDEN_HORSE_ARMOR = 418, DIAMOND_HORSE_ARMOR = 419, LEAD = 420,
     COMMAND_BLOCK_MINECART = 422,
+    IRON_SHOVEL = 256, IRON_PICKAXE = 257, IRON_AXE = 258, IRON_SWORD = 267, DIAMOND_SHOVEL = 277, DIAMOND_PICKAXE = 278, DIAMOND_AXE = 279, IRON_HOE = 292, DIAMOND_HOE = 293, LEATHER_HELMET = 298, LEATHER_CHESTPLATE = 299, LEATHER_LEGGINGS = 300, LEATHER_BOOTS = 301, CHAIN_HELMET = 302, CHAIN_CHESTPLATE = 303, CHAIN_LEGGINGS = 304, CHAIN_BOOTS = 305, IRON_HELMET = 306, IRON_CHESTPLATE = 307, IRON_LEGGINGS = 308, IRON_BOOTS = 309, DIAMOND_HELMET = 310, DIAMOND_CHESTPLATE = 311, DIAMOND_LEGGINGS = 312, DIAMOND_BOOTS = 313,
 }
 
 struct ItemInfo {
@@ -41,7 +44,7 @@ pub struct Food {
 }
 
 static ITEMS: LazyLock<HashMap<i16, ItemInfo>> = LazyLock::new(|| {
-    let (blocks, items) = (table!("blocks"), table!("items"));
+    let (blocks, items) = (table(|data| data.blocks), table(|data| data.items));
     let entries = blocks.as_array().unwrap().iter().chain(items.as_array().unwrap());
 
     entries
@@ -66,7 +69,7 @@ static NAMES: LazyLock<HashMap<&'static str, i16>> = LazyLock::new(|| {
 });
 
 static FOODS: LazyLock<HashMap<i16, Food>> = LazyLock::new(|| {
-    let list = table!("foods");
+    let list = table(|data| data.foods);
     let entries = list.as_array().unwrap().iter();
 
     entries
@@ -99,6 +102,20 @@ pub fn find(name: &str) -> Option<i16> {
     }
 
     NAMES.get(name).copied()
+}
+
+pub fn to_saved(id: i16) -> Tag {
+    match rules().numbered_saves {
+        true => Tag::Short(id),
+        false => Tag::String(format!("minecraft:{}", name(id))),
+    }
+}
+
+pub fn from_saved(saved: &Tag) -> Option<i16> {
+    match saved {
+        Tag::String(name) => find(name),
+        other => other.as_i64().map(|id| id as i16),
+    }
 }
 
 pub fn stack_size(id: i16) -> u8 {

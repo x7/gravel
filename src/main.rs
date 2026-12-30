@@ -8,6 +8,7 @@ mod net;
 mod random;
 mod snbt;
 mod text;
+mod version;
 mod world;
 
 use std::io::BufRead;
@@ -33,12 +34,11 @@ use world::storage::Storage;
 use world::{Dimension, World};
 
 const CONFIG: &str = "gravel.toml";
-const VERSIONS: [&str; 3] = ["1.8", "1.8.8", "1.8.9"];
 const HELP: &str = "Gravel, a Minecraft server
 
 Usage: gravel [options]
 
-  --version <version>   Minecraft version to run, only 1.8.9 for now
+  --version <version>   Minecraft version to run, 1.8.9 or 1.7.10
   --port <port>         Port to listen on
   --world <folder>      World folder
   --offline             Let anyone join without checking their account
@@ -46,7 +46,7 @@ Usage: gravel [options]
 
 Everything else is in gravel.toml, which is created on the first start.";
 
-fn read_arguments(config: &mut Config) -> Result<bool, String> {
+fn read_arguments(config: &mut Config) -> Result<(), String> {
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
         let mut value = || args.next().ok_or_else(|| format!("{arg} needs a value"));
@@ -55,15 +55,11 @@ fn read_arguments(config: &mut Config) -> Result<bool, String> {
             "--port" => config.port = value()?.parse().map_err(|_| "The port has to be a number".to_string())?,
             "--world" => config.world.folder = value()?,
             "--offline" => config.online_mode = false,
-            "--help" | "-h" => {
-                println!("{HELP}");
-                return Ok(false);
-            }
             other => return Err(format!("Unknown option {other}, try --help")),
         }
     }
 
-    Ok(true)
+    Ok(())
 }
 
 fn open_world(config: &Config, level: &Level, dimension: Dimension) -> World {
@@ -132,19 +128,24 @@ fn read_console(runtime: &Runtime) -> Receiver<String> {
 }
 
 fn start() -> Result<(), String> {
-    let mut config = config::load(Path::new(CONFIG))?;
-    if !read_arguments(&mut config)? {
+    if std::env::args().any(|arg| matches!(arg.as_str(), "--help" | "-h")) {
+        println!("{HELP}");
         return Ok(());
     }
 
-    if !VERSIONS.contains(&config.version.as_str()) {
-        return Err(format!("Gravel can not run {} yet, only 1.8.9", config.version));
-    }
+    let mut config = config::load(Path::new(CONFIG))?;
+    read_arguments(&mut config)?;
+
+    let Some(chosen) = version::find(&config.version) else {
+        let known: Vec<&str> = version::ALL.iter().map(|version| version.name).collect();
+        return Err(format!("Gravel can not run {} yet, only {}", config.version, known.join(" and ")));
+    };
+    version::select(chosen);
 
     let started = Instant::now();
     config.view_distance = config.view_distance.clamp(2, 16);
     log::open(Path::new("logs"));
-    log::info(&format!("Starting Gravel {} for Minecraft 1.8.9", env!("CARGO_PKG_VERSION")));
+    log::info(&format!("Starting Gravel {} for Minecraft {}", env!("CARGO_PKG_VERSION"), chosen.name));
     let folder = PathBuf::from(&config.world.folder);
     let level = Level::load(&folder).map_err(|error| format!("Could not read level.dat: {error}"))?;
     let mut level = level.unwrap_or_else(|| Level::new(config.seed()));

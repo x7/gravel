@@ -12,9 +12,9 @@ use crate::data::items;
 use crate::data::recipes;
 use crate::data::smelting;
 use crate::item::{ItemStack, Slot, take_from};
-use crate::net::packets;
 use crate::net::serverbound::Click;
 use crate::text;
+use crate::version::{rules, wire};
 use crate::world::Dimension;
 use crate::world::position::{BlockPos, Face, SIDES};
 use crate::{fire, refused, values};
@@ -399,7 +399,7 @@ impl Game {
     fn answer_click(&mut self, id: i32, places: &[Place], click: &Click, accepted: bool) {
         let shown: Vec<Slot> = places.iter().map(|place| self.peek(id, *place).clone()).collect();
         let player = self.players.get_mut(&id).unwrap();
-        player.send(packets::confirm_click(click.window, click.action, accepted));
+        player.send(wire().confirm_click(click.window, click.action, accepted));
         if !accepted {
             player.refused = Some(click.action);
             player.shown.clear();
@@ -987,8 +987,8 @@ impl Game {
         if player.shown.len() != places.len() {
             let slots: Vec<Slot> = places.iter().map(|place| self.peek(id, *place).clone()).collect();
             let player = self.players.get_mut(&id).unwrap();
-            player.send(packets::window_items(window, &slots));
-            player.send(packets::set_slot(-1, -1, &player.cursor));
+            player.send(wire().window_items(window, &slots));
+            player.send(wire().set_slot(-1, -1, &player.cursor));
             player.shown = slots;
             player.shown_cursor = player.cursor.clone();
             return;
@@ -1002,12 +1002,12 @@ impl Game {
             .collect();
         let player = self.players.get_mut(&id).unwrap();
         for (index, slot) in changed {
-            player.send(packets::set_slot(window as i8, index as i16, &slot));
+            player.send(wire().set_slot(window as i8, index as i16, &slot));
             player.shown[index] = slot;
         }
 
         if player.cursor != player.shown_cursor {
-            player.send(packets::set_slot(-1, -1, &player.cursor));
+            player.send(wire().set_slot(-1, -1, &player.cursor));
             player.shown_cursor = player.cursor.clone();
         }
     }
@@ -1053,7 +1053,7 @@ impl Game {
 
         for (index, value) in properties.iter().enumerate() {
             if window.shown_properties.get(index) != Some(value) {
-                player.outgoing.send(packets::window_property(window.id, index as i16, *value));
+                player.outgoing.send(wire().window_property(window.id, window.look, index as i16, *value));
             }
         }
 
@@ -1071,8 +1071,8 @@ impl Game {
         let number = player.window_counter;
         let horse = opening.entity.filter(|_| opening.kind == WindowKind::Horse);
         let packet = match horse {
-            Some(horse) => packets::open_horse_window(number, &opening.title, opening.size, horse),
-            None => packets::open_window(number, opening.id, &opening.title, opening.size),
+            Some(horse) => wire().open_horse_window(number, &opening.title, opening.size, horse),
+            None => wire().open_window(number, opening.id, &opening.title, opening.size),
         };
         player.window = Some(Window {
             id: player.window_counter,
@@ -1166,6 +1166,7 @@ impl Game {
     }
 
     pub fn open_enchanting(&mut self, id: i32, pos: BlockPos) {
+        let own = 1 + rules().enchanting_takes_lapis as usize;
         self.open(
             id,
             Opening {
@@ -1173,8 +1174,8 @@ impl Game {
                 id: "minecraft:enchanting_table",
                 title: translated("container.enchant"),
                 size: 0,
-                places: vec![Place::Own(0), Place::Own(1)],
-                own: 2,
+                places: (0..own).map(Place::Own).collect(),
+                own,
                 blocks: vec![pos],
                 ..Opening::default()
             },
@@ -1371,7 +1372,7 @@ impl Game {
     }
 
     fn world_block_action(&self, dimension: Dimension, pos: BlockPos, first: u8, second: u8, block: u16) {
-        self.send_near(dimension, pos.center(), 64.0, None, packets::block_action(pos, first, second, block));
+        self.send_near(dimension, pos.center(), 64.0, None, wire().block_action(pos, first, second, block));
     }
 
     pub fn close_window(&mut self, id: i32, notify: bool) {
@@ -1393,7 +1394,7 @@ impl Game {
 
         let player = self.players.get_mut(&id).unwrap();
         if let Some(window) = window.as_ref().filter(|_| notify) {
-            player.send(packets::close_window(window.id));
+            player.send(wire().close_window(window.id));
         }
 
         player.result = None;
@@ -1418,6 +1419,6 @@ impl Game {
     pub fn resend_held(&mut self, id: i32) {
         let player = &self.players[&id];
         let index = STORAGE + player.inventory.held;
-        player.send(packets::set_slot(0, index as i16, player.inventory.held_item()));
+        player.send(wire().set_slot(0, index as i16, player.inventory.held_item()));
     }
 }

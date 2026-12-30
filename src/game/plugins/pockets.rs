@@ -7,7 +7,7 @@ use crate::game::block_entity::{BlockEntity, ContainerKind};
 use crate::game::containers::Sink;
 use crate::item::Slot;
 use crate::nbt::{Compound, Tag};
-use crate::net::packets;
+use crate::version::wire;
 use crate::world::Dimension;
 use crate::world::position::BlockPos;
 
@@ -71,8 +71,9 @@ pub const CALLS: Calls = &[
     ("window.bench", bench),
     ("window.property", |game, args| {
         let player = game.players.get(&args.number(0))?;
-        let window = player.window.as_ref()?.id;
-        player.send(packets::window_property(window, args.number(1) as i16, args.number(2) as i16));
+        let window = player.window.as_ref()?;
+        let (property, value) = (args.number(1) as i16, args.number(2) as i16);
+        player.send(wire().window_property(window.id, window.look, property, value));
         true.pack()
     }),
     ("window.close", |game, args| {

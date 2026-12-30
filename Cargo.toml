@@ -3,7 +3,7 @@ name = "gravel"
 version = "0.1.0"
 edition = "2024"
 license = "MIT"
-description = "A Minecraft 1.8.9 server written from scratch in Rust"
+description = "A Minecraft server written from scratch in Rust"
 
 [dependencies]
 aes = "0.8"

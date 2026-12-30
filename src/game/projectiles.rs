@@ -11,6 +11,7 @@ use crate::item::ItemStack;
 use crate::nbt::Tag;
 use crate::net::packets;
 use crate::random::Random;
+use crate::version::wire;
 use crate::world::level::double_list;
 use crate::world::position::{BlockPos, Vec3};
 use crate::world::shapes::RayHit;
@@ -148,7 +149,7 @@ impl Game {
     pub fn use_rod(&mut self, id: i32) {
         let player = &self.players[&id];
         let hook = player.hook.filter(|hook| self.entities.contains_key(hook));
-        self.send_viewers(id, false, packets::animation(id, packets::SWING));
+        self.send_viewers(id, false, wire().animation(id, packets::SWING));
         if let Some(hook) = hook {
             return self.reel_in(id, hook);
         }
@@ -477,7 +478,7 @@ impl Game {
         *bite = 20;
         entity.body.motion.y -= 0.2;
         self.sound(dimension, pos, "random.splash", 0.25, 1.0);
-        let splash = packets::particles(4, pos.raised(0.2), Vec3::new(0.25, 0.0, 0.25), 0.2, 10, &[]);
+        let splash = wire().particles(4, pos.raised(0.2), Vec3::new(0.25, 0.0, 0.25), 0.2, 10, &[]);
         self.send_near(dimension, pos, 32.0, None, splash);
     }
 
@@ -614,7 +615,7 @@ impl Game {
         if let Some(shooter) = owner.and_then(|owner| self.players.get(&owner)).filter(|_| owner != Some(target))
             && self.players.contains_key(&target)
         {
-            shooter.send(packets::game_state(6, 0.0));
+            shooter.send(wire().game_state(6, 0.0));
         }
     }
 
@@ -678,7 +679,7 @@ impl Game {
                 }
             }
             Thrown::Snowball => {
-                let poof = packets::particles(31, pos, Vec3::ZERO, 0.0, 8, &[]);
+                let poof = wire().particles(31, pos, Vec3::ZERO, 0.0, 8, &[]);
                 self.send_near(dimension, pos, 32.0, None, poof);
             }
             _ => {}
@@ -700,7 +701,8 @@ impl Game {
         }
 
         self.hurt(id, Damage::plain(Cause::Pearl, 5.0));
-        if self.random.below(20) == 0 && self.level.rule("doMobSpawning") {
+        let mites = mob::exists(MobKind::Endermite);
+        if mites && self.random.below(20) == 0 && self.level.rule("doMobSpawning") {
             let mite = Mob::new(MobKind::Endermite, &mut self.random);
             let mite = self.spawn(dimension, pos, Vec3::ZERO, EntityKind::Mob(Box::new(mite)));
             self.announce(mite, "DEFAULT");

@@ -1,9 +1,10 @@
 use super::loot::Loot;
-use super::paint::{Painter, Part, is_full};
+use super::paint::{Painter, Part, away_from_walls, is_full};
 use super::plan::{Bounds, Spot};
 use super::town::{Building, Kind};
 use crate::data::blocks::{self, BlockState};
 use crate::nbt::Compound;
+use crate::version::rules;
 use crate::world::generator::trees::Ground;
 use crate::world::position::Face;
 
@@ -364,8 +365,11 @@ fn smithy(painter: &mut Painter) {
     painter.fill([9, 2, 4], [9, 2, 5], BlockState::new(blocks::IRON_BARS, 0));
     painter.clear([7, 2, 4], [8, 2, 5]);
     painter.set([6, 1, 3], COBBLE);
-    let front = [Face::South, Face::North][(painter.facing == Face::South) as usize];
     for y in [2, 3] {
+        let front = match rules().rooms.furnaces_face_the_room {
+            true => away_from_walls(painter.canvas, painter.at([6, y, 3])),
+            false => [Face::South, Face::North][(painter.facing == Face::South) as usize],
+        };
         painter.lay([6, y, 3], BlockState::new(blocks::FURNACE, front as u8));
     }
 

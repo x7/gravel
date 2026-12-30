@@ -6,9 +6,8 @@ use crate::data::enchantments;
 use crate::data::items;
 use crate::item::{ItemStack, Slot, take_from};
 use crate::nbt::{Compound, Tag};
-use crate::net::codec::PacketWriter;
-use crate::net::packets;
 use crate::random::Random;
+use crate::version::{rules, wire};
 use crate::world::Dimension;
 use crate::world::position::{BlockPos, Vec3};
 
@@ -33,17 +32,23 @@ pub struct Trades {
 }
 
 #[derive(Clone, Copy)]
-enum Deal {
+pub enum Deal {
     Buys(i16, i32, i32),
     Sells(i16, i32, i32),
     Bundles(i16, i32, i32),
     Enchanted(i16, i32, i32),
-    Swaps(i16, i32, i16, i32),
+    Swaps(i16, i32, i16, i32, i32),
+    Improves(i16, i32, i32),
     Book,
     Wool,
 }
 
 use Deal::*;
+
+pub enum Market {
+    Careers,
+    Luck(&'static [&'static [(Deal, f32)]; 5]),
+}
 
 type Levels = &'static [&'static [Deal]];
 
@@ -67,7 +72,7 @@ const FISHERMAN: Levels = &[
     &[
         Buys(items::STRING, 15, 20),
         COAL,
-        Swaps(items::FISH, 6, items::COOKED_FISH, 6),
+        Swaps(items::FISH, 6, items::COOKED_FISH, 6, 6),
     ],
     &[Enchanted(items::FISHING_ROD, 7, 8)],
 ];
@@ -79,7 +84,7 @@ const FLETCHER: Levels = &[
     &[Buys(items::STRING, 15, 20), Bundles(items::ARROW, 8, 12)],
     &[
         Sells(items::BOW, 2, 3),
-        Swaps(blocks::GRAVEL as i16, 10, items::FLINT, 8),
+        Swaps(blocks::GRAVEL as i16, 10, items::FLINT, 8, 8),
     ],
 ];
 const LIBRARIAN: Levels = &[
@@ -222,6 +227,27 @@ impl Trades {
         }
     }
 
+    fn add_or_improve(&mut self, fresh: Trade) {
+        let same = |known: &&mut Trade| {
+            known.buy.id == fresh.buy.id
+                && known.sell.id == fresh.sell.id
+                && known.extra.as_ref().map(|extra| extra.id) == fresh.extra.as_ref().map(|extra| extra.id)
+        };
+        let Some(known) = self.offers.iter_mut().find(same) else {
+            self.offers.push(fresh);
+            return;
+        };
+
+        let count = |trade: &Trade| trade.extra.as_ref().map_or(0, |extra| extra.count);
+        let better = match fresh.extra {
+            Some(_) => count(&fresh) < count(known),
+            None => fresh.buy.count < known.buy.count,
+        };
+        if better {
+            *known = fresh;
+        }
+    }
+
     pub fn read(compound: &Compound) -> Option<Trades> {
         let offers = compound.compound("Offers")?.list("Recipes");
 
@@ -243,13 +269,27 @@ impl Trades {
 }
 
 impl Game {
+    fn enchanted_goods(&mut self, id: i16) -> ItemStack {
+        let power = self.random.between(5, 19);
+        let mut ret = plain(id, 1);
+        self.enchant_randomly(&mut ret, power);
+
+        ret
+    }
+
     fn deal(&mut self, deal: Deal) -> Trade {
         let random = &mut self.random;
         match deal {
             Buys(id, low, high) => Trade::new(plain(id, random.between(low, high)), None, emeralds(1)),
             Sells(id, low, high) => Trade::new(emeralds(random.between(low, high)), None, plain(id, 1)),
             Bundles(id, low, high) => Trade::new(emeralds(1), None, plain(id, random.between(low, high))),
-            Swaps(from, count, to, given) => Trade::new(plain(from, count), Some(emeralds(1)), plain(to, given)),
+            Swaps(from, count, to, low, high) => {
+                Trade::new(plain(from, count), Some(emeralds(1)), plain(to, random.between(low, high)))
+            }
+            Improves(id, low, high) => {
+                let price = emeralds(random.between(low, high));
+                Trade::new(plain(id, 1), Some(price), self.enchanted_goods(id))
+            }
             Wool => {
                 let color = random.below(16) as i16;
                 let price = random.between(1, 2);
@@ -257,10 +297,7 @@ impl Game {
             }
             Enchanted(id, low, high) => {
                 let price = emeralds(random.between(low, high));
-                let power = random.between(5, 19);
-                let mut stack = plain(id, 1);
-                self.enchant_randomly(&mut stack, power);
-                Trade::new(price, None, stack)
+                Trade::new(price, None, self.enchanted_goods(id))
             }
             Book => {
                 let all = enchantments::all();
@@ -283,6 +320,34 @@ impl Game {
     }
 
     fn unlock_trades(&mut self, id: i32) {
+        let job = self.mob_of(id).variant.clamp(0, 4) as usize;
+        match rules().trades {
+            Market::Careers => self.unlock_career_trades(id),
+            Market::Luck(jobs) => self.unlock_lucky_trade(id, jobs[job]),
+        }
+    }
+
+    fn unlock_lucky_trade(&mut self, id: i32, chances: &[(Deal, f32)]) {
+        const USUAL_LIMIT: f32 = 0.9;
+
+        let known = self.mob_of(id).trades.as_ref().map_or(0, |trades| trades.offers.len());
+        let boost = (known as f32).sqrt() * 0.2;
+        let lucky = |random: &mut Random, chance: f32| {
+            let chance = chance + boost;
+            random.float() < chance.min(USUAL_LIMIT * 2.0 - chance)
+        };
+        let random = &mut self.random;
+        let picked: Vec<Deal> =
+            chances.iter().filter(|(_, chance)| lucky(random, *chance)).map(|(deal, _)| *deal).collect();
+        let deal = match picked.len() {
+            0 => Buys(items::GOLD_INGOT, 8, 9),
+            count => picked[self.random.below(count as i32) as usize],
+        };
+        let fresh = self.deal(deal);
+        self.mob_of(id).trades.as_mut().unwrap().add_or_improve(fresh);
+    }
+
+    fn unlock_career_trades(&mut self, id: i32) {
         let levels = self.careers_of(id);
         let level = self.mob_of(id).trades.as_ref().map_or(0, |trades| trades.level);
         let fresh: Vec<Trade> =
@@ -308,7 +373,10 @@ impl Game {
         let career = trades.career as usize;
         let mob = self.mob_of(villager);
         let careers = CAREERS[mob.variant.clamp(0, 4) as usize];
-        let title = format!("entity.Villager.{}", careers[career % careers.len()].0);
+        let title = match rules().trades {
+            Market::Careers => format!("entity.Villager.{}", careers[career % careers.len()].0),
+            Market::Luck(_) => "entity.Villager.name".to_string(),
+        };
         let name = self.entities[&villager].body.name.clone();
         self.open_villager(id, villager, title, name);
         self.sound_from(villager, "mob.villager.haggle");
@@ -325,15 +393,7 @@ impl Game {
             return;
         };
 
-        let write = |writer: PacketWriter, trade: &Trade| {
-            let writer =
-                writer.slot(&Some(trade.buy.clone())).slot(&Some(trade.sell.clone())).bool(trade.extra.is_some());
-            let writer = writer.each(&trade.extra, |writer, extra| writer.slot(&Some(extra.clone())));
-            writer.bool(trade.uses >= trade.max).i32(trade.uses).i32(trade.max)
-        };
-        let writer = PacketWriter::new(0).i32(number as i32).u8(trades.offers.len() as u8);
-        let list = writer.each(&trades.offers, write).finish();
-        self.players[&id].send(packets::plugin_message("MC|TrList", &list[1..]));
+        self.players[&id].send(wire().trades(number, &trades.offers));
     }
 
     pub fn select_trade(&mut self, id: i32, index: i32) {
@@ -369,11 +429,13 @@ impl Game {
             return;
         };
 
+        let careers = matches!(rules().trades, Market::Careers);
         let trades = self.mob_of(villager).trades.as_mut().unwrap();
+        let newest = index + 1 == trades.offers.len();
         let trade = &mut trades.offers[index];
         trade.uses += 1;
         let (first, second) = (trade.buy.count, trade.extra.as_ref().map_or(0, |extra| extra.count));
-        if trade.uses == 1 || trade.uses >= trade.max {
+        if careers && (trade.uses == 1 || trade.uses >= trade.max) || !careers && newest {
             trades.restock = 40;
         }
 
@@ -381,10 +443,13 @@ impl Game {
         take_from(&mut own[0], first);
         take_from(&mut own[1], second);
         self.sound_from(villager, "mob.villager.yes");
-        let body = &self.entities[&villager].body;
-        let (dimension, spot) = (body.dimension, body.pos.raised(0.5));
-        let experience = 3 + self.random.below(4);
-        self.drop_experience(dimension, spot, experience);
+        if careers {
+            let body = &self.entities[&villager].body;
+            let (dimension, spot) = (body.dimension, body.pos.raised(0.5));
+            let experience = 3 + self.random.below(4);
+            self.drop_experience(dimension, spot, experience);
+        }
+
         self.send_trades(id);
         self.count_stat(id, "stat.tradedWithVillager", 1);
     }

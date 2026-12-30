@@ -16,8 +16,8 @@ use super::codec::{BadPacket, PacketReader, PacketWriter};
 use super::connection::{FrameReader, FrameWriter, packet_queue};
 use super::crypto::{ciphers, session_hash};
 use super::{Gate, Joined, Profile, Property, Question, Status, format_uuid, parse_uuid};
+use crate::version::{self, wire};
 
-const PROTOCOL: i32 = 47;
 const LOGIN_TIMEOUT: Duration = Duration::from_secs(30);
 const IDLE_TIMEOUT: Duration = Duration::from_secs(30);
 const PACKET_BACKLOG: usize = 1024;
@@ -160,8 +160,8 @@ impl Session {
             return Err(Failure::Closed);
         }
 
-        if handshake.protocol != PROTOCOL {
-            return kick("This server runs Minecraft 1.8.9");
+        if handshake.protocol != version::current().protocol {
+            return kick(&format!("This server runs Minecraft {}", version::current().name));
         }
 
         let frame = self.reader.next().await?;
@@ -187,7 +187,7 @@ impl Session {
             return Err(Failure::Kick(refusal));
         }
 
-        if let Some(threshold) = self.gate.compression {
+        if let Some(threshold) = self.gate.compression.filter(|_| wire().compresses()) {
             self.send(PacketWriter::new(3).varint(threshold as i32).finish()).await?;
             self.writer.compress(threshold);
             self.reader.compress();
@@ -238,8 +238,8 @@ impl Session {
     async fn authenticate(&mut self, name: String) -> Result<Profile, Failure> {
         let gate = self.gate.clone();
         let token: [u8; 4] = rand::thread_rng().r#gen();
-        let request = PacketWriter::new(1).string("").byte_array(&gate.key.public_der);
-        self.send(request.byte_array(&token).finish()).await?;
+        let request = wire().key(PacketWriter::new(1).string(""), &gate.key.public_der);
+        self.send(wire().key(request, &token).finish()).await?;
 
         let frame = self.reader.next().await?;
         let mut packet = PacketReader::new(&frame);
@@ -247,8 +247,8 @@ impl Session {
             return Err(Failure::Closed);
         }
 
-        let secret = gate.key.decrypt(packet.byte_array(256)?);
-        let answer = gate.key.decrypt(packet.byte_array(256)?);
+        let secret = gate.key.decrypt(wire().read_key(&mut packet)?);
+        let answer = gate.key.decrypt(wire().read_key(&mut packet)?);
         let secret: Option<[u8; 16]> = secret.and_then(|secret| secret.try_into().ok());
         let Some(secret) = secret.filter(|_| answer.as_deref() == Some(&token)) else {
             return Err(Failure::Closed);
@@ -297,7 +297,7 @@ impl Session {
 fn status_json(status: Status) -> String {
     let sample = status.sample.iter().map(|(name, uuid)| json!({ "name": name, "id": format_uuid(*uuid) }));
     let mut ret = json!({
-        "version": { "name": "Gravel 1.8.9", "protocol": PROTOCOL },
+        "version": { "name": format!("Gravel {}", version::current().name), "protocol": version::current().protocol },
         "players": {
             "max": status.max_players,
             "online": status.online,

@@ -17,7 +17,7 @@ pub struct Enchantment {
 }
 
 static ENCHANTMENTS: LazyLock<Vec<Enchantment>> = LazyLock::new(|| {
-    let list = table!("enchantments");
+    let list = table(|data| data.enchantments);
 
     list.as_array().unwrap().iter().map(read).collect()
 });
@@ -66,8 +66,20 @@ impl Enchantment {
         }
     }
 
-    pub fn conflicts(&self, other: &Enchantment) -> bool {
-        self.exclude.contains(&other.name) || other.exclude.contains(&self.name)
+    pub fn fits_by_hand(&self, item: i16) -> bool {
+        let kind = items::tool(item).map(|(kind, _)| kind);
+        let extra = match self.name.as_str() {
+            "sharpness" | "smite" | "bane_of_arthropods" => kind == Some(ToolKind::Axe),
+            "efficiency" | "silk_touch" => item == items::SHEARS,
+            "thorns" => items::armor(item).is_some(),
+            _ => false,
+        };
+
+        extra || self.fits(item)
+    }
+
+    pub fn rejects(&self, other: &Enchantment) -> bool {
+        self.exclude.contains(&other.name)
     }
 }
 

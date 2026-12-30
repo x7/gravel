@@ -5,7 +5,8 @@ use super::entity::{Body, Entity, EntityKind, Thrown};
 use super::hanging::ARTS;
 use super::player::Player;
 use crate::item::Slot;
-use crate::net::packets::{self, Metadata, Placed, angle, fixed};
+use crate::net::packets::{Metadata, Placed, angle, fixed};
+use crate::version::wire;
 use crate::world::position::{ChunkPos, Vec3};
 
 const TELEPORT_EVERY: i32 = 400;
@@ -27,9 +28,22 @@ fn placed(body: &Body) -> Placed {
 
 fn spawn_player(player: &Player, shown: &Shown) -> Vec<Bytes> {
     let held = player.inventory.held_id();
-    let spawn = packets::spawn_player(player.id(), player.body.uuid, &placed(&player.body), held, &shown.metadata);
+    let spawn = wire().spawn_player(player.id(), &player.profile, &placed(&player.body), held, &shown.metadata);
 
     vec![spawn]
+}
+
+fn lift(kind: &EntityKind) -> f64 {
+    let object = match kind {
+        EntityKind::Boat { .. } => 1,
+        EntityKind::Item { .. } => 2,
+        EntityKind::Cart(_) => 10,
+        EntityKind::Tnt { .. } => 50,
+        EntityKind::Falling { .. } => 70,
+        _ => return 0.0,
+    };
+
+    wire().lift(object)
 }
 
 fn spawn_entity(entity: &Entity, shown: &Shown) -> Vec<Bytes> {
@@ -41,24 +55,19 @@ fn spawn_entity(entity: &Entity, shown: &Shown) -> Vec<Bytes> {
             place.motion = place.motion.normalized() * 0.1;
         }
 
-        let mut ret = vec![packets::spawn_object(id, kind, &place, data)];
-        ret.push(packets::metadata(id, &shown.metadata));
+        let mut ret = vec![wire().spawn_object(id, kind, &place, data)];
+        ret.push(wire().metadata(id, &shown.metadata));
 
         ret
     };
 
-    let object = |kind: u8, data: i32| object_at(kind, data, entity.body.pos);
+    let object = |kind: u8, data: i32| object_at(kind, data, entity.body.pos + Vec3::new(0.0, lift(&entity.kind), 0.0));
     match &entity.kind {
         EntityKind::Boat { .. } => object(1, 0),
         EntityKind::Cart(cart) => object(10, cart.kind as i32),
         EntityKind::Frame { hung, .. } => object_at(71, hung.face.horizontal_index() as i32, hung.pos.corner()),
         EntityKind::Painting { hung, art } => {
-            vec![packets::spawn_painting(
-                id,
-                ARTS[*art].0,
-                hung.pos,
-                hung.face.horizontal_index(),
-            )]
+            vec![wire().spawn_painting(id, ARTS[*art].0, hung.pos, hung.face.horizontal_index())]
         }
         EntityKind::Knot { pos } => object_at(77, 0, pos.corner()),
         EntityKind::Stand(_) => object(78, 0),
@@ -67,19 +76,14 @@ fn spawn_entity(entity: &Entity, shown: &Shown) -> Vec<Bytes> {
         EntityKind::Eye { .. } => object(72, 0),
         EntityKind::Item { .. } => object(2, 1),
         EntityKind::Orb { value, .. } => {
-            vec![packets::spawn_orb(id, entity.body.pos, *value as i16)]
+            vec![wire().spawn_orb(id, entity.body.pos, *value as i16)]
         }
         EntityKind::Arrow(_) => object(60, owner.max(1)),
         EntityKind::Hook { .. } => object(90, owner.max(1)),
         EntityKind::Tnt { .. } => object(50, 1),
         EntityKind::Falling { state } => object(70, state.id() as i32 | (state.meta() as i32) << 12),
         EntityKind::Mob(mob) => {
-            vec![packets::spawn_mob(
-                id,
-                mob.info().id,
-                &placed(&entity.body),
-                &shown.metadata,
-            )]
+            vec![wire().spawn_mob(id, mob.info().id, &placed(&entity.body), &shown.metadata)]
         }
         EntityKind::Thrown { kind, stack } => match kind {
             Thrown::Snowball => object(61, 0),
@@ -94,7 +98,7 @@ fn spawn_entity(entity: &Entity, shown: &Shown) -> Vec<Bytes> {
     }
 }
 
-fn movement(body: &mut Body) -> Vec<Bytes> {
+fn movement(body: &mut Body, lift: f64) -> Vec<Bytes> {
     let spot = [fixed(body.pos.x), fixed(body.pos.y), fixed(body.pos.z)];
     let (yaw, pitch, head) = (angle(body.yaw), angle(body.pitch), angle(body.head));
     let (id, on_ground, riding, tracker) = (body.id, body.on_ground, body.vehicle.is_some(), &mut body.tracker);
@@ -110,7 +114,7 @@ fn movement(body: &mut Body) -> Vec<Bytes> {
     }
 
     if head != tracker.turn[2] {
-        ret.push(packets::head(id, head));
+        ret.push(wire().head(id, head));
         tracker.turn[2] = head;
     }
 
@@ -119,11 +123,11 @@ fn movement(body: &mut Body) -> Vec<Bytes> {
         (false, false) => return ret,
         (true, _) if !small => {
             tracker.since_teleport = 1;
-            packets::teleport(id, spot, yaw, pitch, on_ground)
+            wire().teleport(id, [spot[0], spot[1] + fixed(lift), spot[2]], yaw, pitch, on_ground)
         }
-        (true, true) => packets::moved_and_turned(id, step, yaw, pitch, on_ground),
-        (true, false) => packets::moved(id, step, on_ground),
-        (false, true) => packets::turned(id, yaw, pitch, on_ground),
+        (true, true) => wire().moved_and_turned(id, step, yaw, pitch, on_ground),
+        (true, false) => wire().moved(id, step, on_ground),
+        (false, true) => wire().turned(id, yaw, pitch, on_ground),
     };
     ret.push(packet);
     if moved {
@@ -147,7 +151,7 @@ fn new_metadata(body: &mut Body, metadata: &Metadata) -> Option<Bytes> {
 
     body.tracker.metadata = metadata.clone();
 
-    Some(packets::metadata(body.id, &changed))
+    Some(wire().metadata(body.id, &changed))
 }
 
 fn appearance(body: &mut Body, shown: Shown) -> Vec<Bytes> {
@@ -155,7 +159,7 @@ fn appearance(body: &mut Body, shown: Shown) -> Vec<Bytes> {
     let (id, tracker) = (body.id, &mut body.tracker);
     for (slot, item) in shown.equipment.iter().enumerate() {
         if *item != tracker.equipment[slot] {
-            ret.push(packets::equipment(id, slot as i16, item));
+            ret.push(wire().equipment(id, slot as i16, item));
         }
     }
 
@@ -172,7 +176,7 @@ fn drift(body: &mut Body) -> Option<Bytes> {
 
     body.tracker.motion = body.motion;
 
-    Some(packets::velocity(body.id, body.motion))
+    Some(wire().velocity(body.id, body.motion))
 }
 
 impl Game {
@@ -201,7 +205,7 @@ impl Game {
             let player = self.players.get_mut(&id).unwrap();
             let mut packets = appearance(&mut player.body, shown);
             if tick % player.body.tracker.every == 0 {
-                packets.extend(movement(&mut player.body));
+                packets.extend(movement(&mut player.body, 0.0));
             }
 
             packets.into_iter().for_each(|packet| self.send_viewers(id, false, packet));
@@ -219,7 +223,7 @@ impl Game {
         let entity = &self.entities[&id];
         if entity.body.removed {
             self.release_riders(id);
-            self.send_viewers(id, false, packets::destroy(&[id]));
+            self.send_viewers(id, false, wire().destroy(&[id]));
             return;
         }
 
@@ -236,7 +240,7 @@ impl Game {
         let due = !hung && (tick + id as i64) % entity.body.tracker.every == 0;
         if due || std::mem::take(&mut entity.body.push_motion) {
             packets.extend(drift(&mut entity.body));
-            packets.extend(movement(&mut entity.body));
+            packets.extend(movement(&mut entity.body, lift(&entity.kind)));
         }
 
         packets.into_iter().for_each(|packet| self.send_viewers(id, false, packet));
@@ -265,7 +269,7 @@ impl Game {
         let fresh: Vec<i32> = now.iter().filter(|viewer| !viewers.contains(viewer)).copied().collect();
         let left: Vec<i32> = viewers.iter().filter(|viewer| !now.contains(viewer)).copied().collect();
         for viewer in left.iter().filter_map(|viewer| self.players.get(viewer)) {
-            viewer.send(packets::destroy(&[id]));
+            viewer.send(wire().destroy(&[id]));
         }
 
         if fresh.is_empty() && left.is_empty() {
@@ -274,19 +278,19 @@ impl Game {
 
         let first = viewers.is_empty();
         let mut intro = spawn(self);
-        intro.push(packets::head(id, angle(body.head)));
+        intro.push(wire().head(id, angle(body.head)));
         if self.entities.get(&id).is_some_and(|entity| entity.living.is_none() && !entity.is_hung()) {
-            intro.push(packets::velocity(id, body.motion));
+            intro.push(wire().velocity(id, body.motion));
         }
 
         for (slot, item) in shown.equipment.iter().enumerate().filter(|(_, item)| item.is_some()) {
-            intro.push(packets::equipment(id, slot as i16, item));
+            intro.push(wire().equipment(id, slot as i16, item));
         }
 
         let leash = self.entities.get(&id).and_then(|entity| entity.mob()?.leash);
-        intro.extend(body.vehicle.map(|vehicle| packets::attach(id, Some(vehicle), false)));
-        intro.extend(body.rider.map(|rider| packets::attach(rider, Some(id), false)));
-        intro.extend(leash.map(|holder| packets::attach(id, Some(holder), true)));
+        intro.extend(body.vehicle.map(|vehicle| wire().attach(id, Some(vehicle), false)));
+        intro.extend(body.rider.map(|rider| wire().attach(rider, Some(id), false)));
+        intro.extend(leash.map(|holder| wire().attach(id, Some(holder), true)));
         for viewer in &fresh {
             intro.iter().for_each(|packet| self.players[viewer].send(packet.clone()));
         }
@@ -305,7 +309,7 @@ impl Game {
     }
 
     pub fn forget_viewers(&mut self, id: i32) {
-        self.send_viewers(id, false, packets::destroy(&[id]));
+        self.send_viewers(id, false, wire().destroy(&[id]));
         let sees = |body: &mut Body| body.tracker.viewers.remove(&id);
         let players = self.players.values_mut().map(|player| &mut player.body);
         let seen: Vec<i32> = players
@@ -314,7 +318,7 @@ impl Game {
             .collect();
         if let Some(player) = self.players.get_mut(&id) {
             player.body.tracker.viewers.clear();
-            player.send(packets::destroy(&seen));
+            player.send(wire().destroy(&seen));
         }
     }
 }

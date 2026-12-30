@@ -1,13 +1,11 @@
 use std::collections::HashMap;
 
-use bytes::Bytes;
-
 use super::position::{BlockPos, ChunkPos};
 use crate::data::blocks::BlockState;
 use crate::game::block_entity::BlockEntity;
 use crate::nbt::Compound;
-use crate::net::codec::PacketWriter;
 
+pub const BIOMES: usize = 256;
 pub const SECTION_BLOCKS: usize = 4096;
 pub const LIGHT_BYTES: usize = 2048;
 
@@ -23,7 +21,7 @@ pub struct Section {
 pub struct Chunk {
     pub pos: ChunkPos,
     pub sections: [Option<Box<Section>>; 16],
-    pub biomes: [u8; 256],
+    pub biomes: [u8; BIOMES],
     pub heights: [u16; 256],
     pub block_entities: HashMap<BlockPos, BlockEntity>,
     pub saved_entities: Vec<Compound>,
@@ -71,7 +69,7 @@ impl Chunk {
         Chunk {
             pos,
             sections: Default::default(),
-            biomes: [1; 256],
+            biomes: [1; BIOMES],
             heights: [0; 256],
             block_entities: HashMap::new(),
             saved_entities: Vec::new(),
@@ -192,13 +190,13 @@ impl Chunk {
         true
     }
 
-    fn mask(&self) -> u16 {
+    pub fn mask(&self) -> u16 {
         let bits = self.sections.iter().enumerate().filter(|(_, section)| section.is_some());
 
         bits.fold(0, |mask, (idx, _)| mask | 1 << idx)
     }
 
-    pub fn packet(&self) -> Bytes {
+    pub fn packed(&self) -> Vec<u8> {
         let mask = self.mask();
         let mut data = Vec::with_capacity(mask.count_ones() as usize * 12288 + 256);
         for section in self.sections.iter().flatten() {
@@ -217,12 +215,7 @@ impl Chunk {
         }
 
         data.extend(self.biomes);
-        let writer = PacketWriter::new(0x21).i32(self.pos.x).i32(self.pos.z).bool(true).u16(mask);
 
-        writer.byte_array(&data).finish()
-    }
-
-    pub fn unload_packet(pos: ChunkPos) -> Bytes {
-        PacketWriter::new(0x21).i32(pos.x).i32(pos.z).bool(true).u16(0).varint(0).finish()
+        data
     }
 }

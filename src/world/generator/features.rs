@@ -7,7 +7,8 @@ use super::trees::{COMPASS, Ground};
 use crate::data::blocks::{self, BlockState};
 use crate::game::block_entity::ContainerKind;
 use crate::random::JavaRandom;
-use crate::world::position::{BlockPos, SIDES};
+use crate::version::rules;
+use crate::world::position::{BlockPos, Face, SIDES};
 
 const PACKED_ICE: BlockState = BlockState::new(blocks::PACKED_ICE, 0);
 
@@ -39,8 +40,9 @@ fn drop_through(canvas: &Canvas, pos: BlockPos, passes: impl Fn(BlockState) -> b
 }
 
 pub fn vein(canvas: &mut Canvas, pos: BlockPos, block: BlockState, size: i32, host: u16, random: &mut JavaRandom) {
+    let last = size - rules().ground.veins_reach_their_end as i32;
     let angle = random.float() * std::f32::consts::PI;
-    let (shift_x, shift_z) = (sin(angle) * size as f32 / 8.0, cos(angle) * size as f32 / 8.0);
+    let (shift_x, shift_z) = (sin(angle) * last as f32 / 8.0, cos(angle) * last as f32 / 8.0);
     let (x, z) = ((pos.x + 8) as f32, (pos.z + 8) as f32);
     let start = [
         (x + shift_x) as f64,
@@ -53,9 +55,9 @@ pub fn vein(canvas: &mut Canvas, pos: BlockPos, block: BlockState, size: i32, ho
         (z - shift_z) as f64,
     ];
     for step in 0..size {
-        let along = step as f32 / size as f32;
+        let along = step as f32 / last as f32;
         let middle: [f64; 3] = std::array::from_fn(|axis| start[axis] + (end[axis] - start[axis]) * along as f64);
-        let thickness = random.double() * size as f64 / 16.0;
+        let thickness = random.double() * last as f64 / 16.0;
         let radius = ((sin(std::f32::consts::PI * along) + 1.0) as f64 * thickness + 1.0) / 2.0;
         blob(canvas, middle, radius, block, host);
     }
@@ -214,7 +216,7 @@ pub fn pumpkins(canvas: &mut Canvas, pos: BlockPos, random: &mut JavaRandom) {
     for _ in 0..64 {
         let spot = near(pos, random);
         if canvas.block(spot).is_air() && canvas.block(spot.down()).id() == blocks::GRASS {
-            let facing = [2, 3, 0, 1][random.below(4) as usize];
+            let facing = rules().ground.pumpkin_faces[random.below(4) as usize];
             canvas.set(spot, BlockState::new(blocks::PUMPKIN, facing));
         }
     }
@@ -237,7 +239,7 @@ pub fn tall_plants(canvas: &mut Canvas, pos: BlockPos, kind: u8, random: &mut Ja
         let free = canvas.block(spot).is_air() && canvas.block(spot.up()).is_air();
         if free && spot.y < 254 && is_fertile(canvas.block(spot.down())) {
             canvas.set(spot, BlockState::new(blocks::DOUBLE_PLANT, kind));
-            canvas.set(spot.up(), BlockState::new(blocks::DOUBLE_PLANT, 10));
+            canvas.set(spot.up(), BlockState::new(blocks::DOUBLE_PLANT, rules().ground.tall_plant_top));
             grown = true;
         }
     }
@@ -352,7 +354,9 @@ pub fn boulder(canvas: &mut Canvas, pos: BlockPos, random: &mut JavaRandom) {
             }
         }
 
-        let (dx, dy, dz) = (random.below(2) - 1, -random.below(2), random.below(2) - 1);
+        let [dx, second, third] = [(); 3].map(|()| random.below(2));
+        let (dy, dz) = [(second, third), (third, second)][rules().ground.boulders_sink_last as usize];
+        let (dx, dy, dz) = (dx - 1, -dy, dz - 1);
         middle = middle.offset(dx, dy, dz);
     }
 }
@@ -520,9 +524,26 @@ fn add_chest(canvas: &mut Canvas, middle: BlockPos, (wide, deep): (i32, i32), ra
         let mut slots = vec![None; 27];
         Order::roll(Loot::Dungeon, 8, 0, random).stock(&mut slots, random);
         canvas.set(spot, chest);
+        line_up(canvas, spot, walls[0]);
         canvas.plan.container(spot, ContainerKind::Chest, slots);
         return;
     }
+}
+
+fn line_up(canvas: &mut Canvas, spot: BlockPos, side: Face) {
+    let other = canvas.block(spot.side(side));
+    if other.id() != blocks::CHEST {
+        return;
+    }
+
+    let (across, plain) = match side {
+        Face::North | Face::South => ([Face::West, Face::East], Face::East),
+        _ => ([Face::North, Face::South], Face::South),
+    };
+    let kept = across.into_iter().find(|face| *face as u8 == other.meta());
+    let chest = BlockState::new(blocks::CHEST, kept.unwrap_or(plain) as u8);
+    canvas.set(spot, chest);
+    canvas.set(spot.side(side), chest);
 }
 
 pub fn is_dry(biome: u8) -> bool {
