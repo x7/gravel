@@ -3,7 +3,7 @@ cd "$(dirname "$0")/.." || exit 1
 
 cargo build --release || exit 1
 rm -f run/*.txt
-for test in "basics 0" "basics 1" "basics 2" "combat 0" "combat 1" "worlds" "brewing" "rides 0" "rides 1" "creatures 0" "creatures 1" "commands" "crafts" "places" "pistons" "nights" "plugins" "old 1.7.10" "old 1.7.5" "old_play 0" "old_play 1" "old_play 2" "old_play 3"; do
+for test in "basics 0" "basics 1" "basics 2" "combat 0" "combat 1" "worlds" "brewing" "rides 0" "rides 1" "creatures 0" "creatures 1" "commands" "crafts" "places" "pistons" "nights" "plugins" "old 1.7.10" "old 1.7.5" "old 1.6.4" "old 1.6.2" "old 1.6.1" "old_play 0" "old_play 1" "old_play 2" "old_play 3" "old_play 4" "old_play 5" "old_play 6" "old_play 7"; do
     node tests/${test% *}.mjs ${test#* } > "run/$test.txt" 2>&1 &
 done
 wait

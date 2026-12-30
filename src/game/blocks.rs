@@ -236,6 +236,10 @@ impl Game {
         }
 
         if state.id() == blocks::FIRE {
+            if self.light_portal(dimension, pos) {
+                return;
+            }
+
             let delay = 30 + self.random.below(10) as i64;
             self.world_mut(dimension).schedule(pos, blocks::FIRE, delay);
         }

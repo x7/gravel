@@ -1,7 +1,8 @@
 use super::pieces::{Exit, any_facing, sink};
 use super::plan::{Bounds, Spot};
 use crate::random::JavaRandom;
-use crate::world::generator::biome::shape_of;
+use crate::version::rules;
+use crate::world::generator::biome::{self, shape_of};
 use crate::world::generator::layers::Layers;
 use crate::world::position::{BlockPos, ChunkPos, Face};
 
@@ -346,6 +347,15 @@ pub fn rooms(seed: i64, pos: ChunkPos) -> Vec<Room> {
     }
 }
 
+fn hides_keep(biome: u8) -> bool {
+    let bare = matches!(biome, biome::PLAINS | biome::MUSHROOM_ISLAND | biome::TAIGA_HILLS | biome::BEACH);
+
+    match rules().ground.classic {
+        true => biome == biome::SWAMP || shape_of(biome).height > 0.0 && !bare,
+        false => shape_of(biome).height > 0.0,
+    }
+}
+
 pub fn chunks(seed: i64) -> [ChunkPos; COUNT] {
     let layers = Layers::new(seed);
     let mut random = JavaRandom::new(seed);
@@ -357,7 +367,7 @@ pub fn chunks(seed: i64) -> [ChunkPos; COUNT] {
         angle += std::f64::consts::PI * 2.0 / COUNT as f64;
 
         let middle = (spot.x * 16 + 8, spot.z * 16 + 8);
-        let found = layers.pick(middle, SEARCH, &mut random, |biome| shape_of(biome).height > 0.0);
+        let found = layers.pick(middle, SEARCH, &mut random, hides_keep);
 
         found.map_or(spot, |(x, z)| ChunkPos::new(x >> 4, z >> 4))
     })

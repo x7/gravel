@@ -26,6 +26,16 @@ fn floor(value: f64) -> i32 {
     value.floor() as i32
 }
 
+fn is_lit(canvas: &Canvas, pos: BlockPos) -> bool {
+    let above = (pos.y..canvas.height(pos.x, pos.z)).map(|y| canvas.block(BlockPos::new(pos.x, y, pos.z)));
+    let shade: i32 = above
+        .filter(|state| !state.is_log() && !state.is_leaves())
+        .map(|state| state.opacity() as i32)
+        .sum();
+
+    shade <= 7 || !rules().ground.classic
+}
+
 fn is_fertile(state: BlockState) -> bool {
     matches!(state.id(), blocks::GRASS | blocks::DIRT | blocks::FARMLAND)
 }
@@ -123,7 +133,7 @@ fn disc(
 pub fn flowers(canvas: &mut Canvas, pos: BlockPos, flower: BlockState, random: &mut JavaRandom) {
     for _ in 0..64 {
         let spot = near(pos, random);
-        if is_fertile(canvas.block(spot.down())) {
+        if is_fertile(canvas.block(spot.down())) && is_lit(canvas, spot) {
             canvas.put_in_air(spot, flower);
         }
     }
@@ -136,7 +146,7 @@ pub fn grass(canvas: &mut Canvas, pos: BlockPos, plant: BlockState, random: &mut
         let spot = near(start, random);
         let soil = canvas.block(spot.down());
         let sandy = matches!(soil.id(), blocks::SAND | blocks::HARDENED_CLAY | blocks::STAINED_CLAY | blocks::DIRT);
-        if [is_fertile(soil), sandy][dead as usize] {
+        if [is_fertile(soil), sandy][dead as usize] && is_lit(canvas, spot) {
             canvas.put_in_air(spot, plant);
         }
     }
@@ -228,6 +238,26 @@ pub fn melons(canvas: &mut Canvas, pos: BlockPos, random: &mut JavaRandom) {
         let free = canvas.block(spot).is_replaceable();
         if free && canvas.block(spot.down()).id() == blocks::GRASS {
             canvas.set(spot, BlockState::new(blocks::MELON_BLOCK, 0));
+        }
+    }
+}
+
+pub fn vines(canvas: &mut Canvas, pos: BlockPos, random: &mut JavaRandom) {
+    let mut spot = pos;
+    for y in pos.y..rules().ground.ceiling {
+        spot.y = y;
+        if !canvas.block(spot).is_air() {
+            spot = BlockPos::new(pos.x + jitter(random, 4), y, pos.z + jitter(random, 4));
+            continue;
+        }
+
+        let holds = |side: &Face| {
+            let wall = canvas.block(spot.side(*side));
+            wall.is_cube() || wall.is_leaves()
+        };
+        let walls = [Face::South, Face::North, Face::East, Face::West];
+        if let Some(idx) = walls.iter().position(holds) {
+            canvas.set(spot, BlockState::new(blocks::VINE, [1, 4, 8, 2][idx]));
         }
     }
 }

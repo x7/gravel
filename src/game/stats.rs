@@ -152,6 +152,7 @@ impl Game {
         }
 
         let player = self.players.get_mut(&id).unwrap();
+        player.send(wire().gained(name, amount));
         match player.stats.get_mut(name) {
             Some(value) => *value = value.saturating_add(amount),
             None => {
@@ -176,6 +177,12 @@ impl Game {
     }
 
     pub fn award(&mut self, id: i32, achievement: &str) {
+        let name = format!("achievement.{achievement}");
+        if rules().clients_keep_stats {
+            self.count_stat(id, &name, 1);
+            return;
+        }
+
         let parent = parent_of(achievement).unwrap_or("");
         let ready = parent.is_empty() || self.has_earned(id, parent);
         if !self.players.contains_key(&id) || !ready || self.has_earned(id, achievement) {
@@ -186,7 +193,6 @@ impl Game {
             return;
         }
 
-        let name = format!("achievement.{achievement}");
         self.count_stat(id, &name, 1);
         self.players[&id].send(wire().statistics(&[(&name, 1)]));
         if !self.config.announce_achievements {

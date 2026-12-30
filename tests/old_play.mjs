@@ -1,10 +1,15 @@
 import { Server, check, run, sleep, until } from './harness.mjs';
 import { OldBot, at, hold, speakLike, stack, stand } from './old_bot.mjs';
+import { PROTOCOLS } from './old_client.mjs';
 
 const part = Number(process.argv[2] ?? 0);
-const version = ['1.7.10', '1.7.5'][Math.floor(part / 2)];
+const version = ['1.7.10', '1.7.5', '1.6.4', '1.6.1'][Math.floor(part / 2)];
+const ancient = Boolean(PROTOCOLS[version]);
+const WAKES = ancient ? 3 : 2;
+const RESPAWN = { payload: ancient ? 1 : 0 };
 const top = { version, gamemode: 'survival', difficulty: 'normal' };
-const server = new Server(`old_play${part}`, 25683 + part, { top });
+const server = new Server(`old_play${part}`, 25690 + part, { top });
+server.speaks = ancient ? version : '1.7';
 speakLike(version);
 await server.start();
 const alice = await new OldBot(server, 'Alice').join();
@@ -131,14 +136,14 @@ const play = [
         await alice.next('chat', () => alice.use(30, 4, 30, 1), ({ message }) => /night/.test(message));
         await server.command('time set 14000');
         await alice.next('bed', () => alice.use(30, 4, 30, 1), ({ entityId }) => entityId === alice.id);
-        await alice.next('animation', () => {}, ({ entityId, animation }) => entityId === alice.id && animation === 2, 9000);
+        await alice.next('animation', () => {}, ({ entityId, animation }) => entityId === alice.id && animation === WAKES, 9000);
         const { time } = await alice.next('update_time', () => {});
         check(Math.abs(Number(time)) % 24000 < 1000, `it is ${time}`);
         await alice.next('update_health', () => server.command('kill Alice'), ({ health }) => health <= 0);
-        await alice.next('position', () => client.write('client_command', { payload: 0 }));
+        await alice.next('position', () => client.write('client_command', RESPAWN));
         check(Math.hypot(alice.pos.x - 30.5, alice.pos.z - 30.5) < 4, JSON.stringify(alice.pos));
     }],
-    ['commands of 1.7.10 answer', async () => {
+    ['commands answer', async () => {
         const lines = [
             ['scoreboard objectives add kills dummy', /kills/], ['scoreboard players set Alice kills 5', /5/],
             ['scoreboard objectives setdisplay sidebar kills', /Changed/], ['scoreboard teams add red', /red/],
@@ -156,7 +161,7 @@ const play = [
             check(!/Unknown command|Usage|Something went wrong/i.test(got ?? ''), `${line}: ${got}`);
         }
 
-        await alice.next('position', () => client.write('client_command', { payload: 0 }));
+        await alice.next('position', () => client.write('client_command', RESPAWN));
         const heard = alice.log.some(([name, data]) => name === 'chat' && data.message.includes('psst'));
         check(heard, 'tellraw arrives');
         check(alice.last('scoreboard_objective') && alice.last('scoreboard_team'), 'the scoreboard shows');

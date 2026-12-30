@@ -1,4 +1,5 @@
-# Which Minecraft version players need: 1.8 to 1.8.9, 1.7.6 to 1.7.10 or 1.7.2 to 1.7.5.
+# Which Minecraft version players need: 1.8 to 1.8.9, 1.7.6 to 1.7.10, 1.7.2 to 1.7.5,
+# 1.6.4, 1.6.2 or 1.6.1.
 # Use one world folder per version, an older version can not read a newer world.
 version = "1.8.9"
 

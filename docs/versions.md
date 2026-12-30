@@ -2,7 +2,9 @@
 
 The game code never asks which version is running. It asks for a rule, like `rules().spectators`, or it uses `wire()` to talk to the client. A version is only the list of its answers, so adding one should not touch the rest of the game.
 
-`src/version/v1_7_10` is a complete example, and `src/version/v1_7_5.rs` shows how small a version can be when it is close to another one.
+`src/version/v1_7_10` is a complete example, and `src/version/v1_7_5.rs` and `src/version/v1_6_1.rs` show how small a version can be when it is close to another one.
+
+Versions build on each other: 1.6 only lists what differs from 1.7, and 1.7 only what differs from 1.8.
 
 ## The parts of a version
 
@@ -28,14 +30,16 @@ The game code never asks which version is running. It asks for a rule, like `rul
    ```
 
    `Data`, `Ground` and `Rooms` work the same way.
-3. Implement `Wire` for the packets that differ. Every function already has the 1.8 packet as its default.
+3. Implement `Wire` for the packets that differ. `based_on` names the version it builds on, and every function that is not written down goes there. Inside a packet call other packets with `wire()`, not `self`, or a version that builds on yours gets the wrong one.
 4. Add the JSON files that changed to `data/`, and point the rest at an existing version.
 5. If the game does something no rule covers yet, add a field to `Rules` and give every version its value. Do not compare version names in game code.
+
+Commands a version does not have are hidden from players and command blocks. The console may still use all of them.
 
 ## Checking it
 
 - `GRAVEL_VERSION=1.x cargo test` runs the unit tests as that version.
-- `tests/old.mjs` and `tests/old_play.mjs` play 1.7.10 with a small client. Copy the parts you need for the new version.
+- `tests/old.mjs` and `tests/old_play.mjs` play 1.7 and 1.6 with a small client, `tests/old_client.mjs` speaks the 1.6 packets. Copy the parts you need for the new version.
 - `src/world/generator/reference.rs` compares generated worlds with worlds made by a real server. Put those in a folder and run:
 
   ```sh
@@ -43,5 +47,7 @@ The game code never asks which version is running. It asks for a rule, like `rul
   ```
 
   It prints every kind of block that differs, and every chest with other loot.
+
+Open a Gravel world with a real server of that version, and the other way round. Old versions refuse a whole chunk when one number is saved with another type, which is what `exact_numbers` and `block_to_saved` are for.
 
 Find out how the original behaves by watching it, and write your own code for it. Do not copy code from the original game.

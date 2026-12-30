@@ -4,7 +4,7 @@ use super::entity::Thrown;
 use super::placing::{BUCKET_CONTENTS, horizontal};
 use super::plugins::hooks::Action;
 use super::plugins::wire::{Spot, strings_tag};
-use crate::data::blocks::{self, BlockState};
+use crate::data::blocks::{self, BlockState, POTTED};
 use crate::data::items;
 use crate::data::special;
 use crate::item::{ItemStack, Slot};
@@ -226,6 +226,7 @@ impl Game {
             blocks::NOTEBLOCK => self.tune(dimension, pos),
             blocks::JUKEBOX => return self.use_jukebox(id, pos, state),
             blocks::CAULDRON => return self.use_cauldron(id, pos, state),
+            blocks::FLOWER_POT if rules().pots_are_numbered => return self.fill_numbered_pot(id, pos, state),
             blocks::FLOWER_POT => return self.fill_pot(id, pos),
             blocks::DRAGON_EGG => self.move_dragon_egg(dimension, pos),
             blocks::UNPOWERED_REPEATER | blocks::POWERED_REPEATER => {
@@ -390,6 +391,24 @@ impl Game {
         dyed
     }
 
+    fn fill_numbered_pot(&mut self, id: i32, pos: BlockPos, state: BlockState) -> bool {
+        let player = &self.players[&id];
+        let dimension = player.body.dimension;
+        let held = player.inventory.held_item().as_ref();
+        let number = held.and_then(|stack| {
+            let plant = BlockState::new(stack.id as u16, stack.damage as u8);
+            POTTED.iter().position(|known| *known == plant)
+        });
+        let Some(number) = number.filter(|_| state.meta() == 0) else {
+            return false;
+        };
+
+        self.change_block(dimension, pos, state.with_meta(number as u8 + 1));
+        self.players.get_mut(&id).unwrap().use_up_held();
+
+        true
+    }
+
     fn fill_pot(&mut self, id: i32, pos: BlockPos) -> bool {
         let player = &self.players[&id];
         let dimension = player.body.dimension;
@@ -406,7 +425,7 @@ impl Game {
                 | blocks::RED_MUSHROOM
                 | blocks::SAPLING
                 | blocks::DEAD_BUSH
-        );
+        ) || (stack.id as u16, stack.damage) == (blocks::TALL_GRASS, 2);
         let Some(entity) = self.world_mut(dimension).block_entity_mut(pos) else {
             return false;
         };

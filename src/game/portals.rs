@@ -2,11 +2,16 @@ use super::Game;
 use super::plugins::wire::{Place, spots_tag};
 use crate::data::blocks::{self, BlockState};
 use crate::nbt::Tag;
+use crate::version::rules;
 use crate::world::position::{BlockPos, ChunkPos, FACES, Face, Vec3};
 use crate::world::{Dimension, World};
 use crate::{fire, refused};
 
 const SEARCH: i32 = 32;
+
+fn portal(side: u8) -> BlockState {
+    BlockState::new(blocks::PORTAL, [0, side][rules().portals_know_their_side as usize])
+}
 
 impl World {
     fn frame_bottom(&self, pos: BlockPos, along: Face) -> Option<(BlockPos, i32, i32)> {
@@ -32,7 +37,10 @@ impl World {
         let sides = (0..height).all(|up| solid(step(-1, up)) && solid(step(width, up)));
         let top = (0..width).all(|across| solid(step(across, height)));
 
-        (sides && top && (2..=21).contains(&width) && (3..=21).contains(&height)).then_some((corner, width, height))
+        let [widest, tallest] = rules().biggest_portal;
+
+        (sides && top && (2..=widest).contains(&width) && (3..=tallest).contains(&height))
+            .then_some((corner, width, height))
     }
 }
 
@@ -56,7 +64,7 @@ impl Game {
             }
 
             for spot in cells {
-                self.set_quietly(dimension, spot, BlockState::new(blocks::PORTAL, meta));
+                self.set_quietly(dimension, spot, portal(meta));
             }
 
             return true;
@@ -67,7 +75,12 @@ impl Game {
 
     pub fn portal_holds(&self, dimension: Dimension, pos: BlockPos) -> bool {
         let world = self.world(dimension);
-        let along = [Face::East, Face::South][(world.block(pos).meta() == 2) as usize];
+        let beyond = |face: Face| world.block(pos.side(face)).id() == blocks::PORTAL;
+        let turned = match world.block(pos).meta() {
+            0 => beyond(Face::North) || beyond(Face::South),
+            meta => meta == 2,
+        };
+        let along = [Face::East, Face::South][turned as usize];
         let fits = |face: &Face| {
             let beside = world.block(pos.side(*face)).id();
             let in_plane = matches!(face, Face::Up | Face::Down) || *face == along || *face == along.opposite();
@@ -202,7 +215,7 @@ impl Game {
             let frame = across == -1 || across == 2 || up == -1 || up == 3;
             let state = match frame {
                 true => BlockState::new(blocks::OBSIDIAN, 0),
-                false => BlockState::new(blocks::PORTAL, 1),
+                false => portal(1),
             };
             self.set_quietly(dimension, base.offset(across, up, 0), state);
         }

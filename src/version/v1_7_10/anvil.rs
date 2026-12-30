@@ -168,12 +168,17 @@ mod tests {
 
     #[test]
     fn prices_match_the_real_game() {
-        crate::version::select(crate::version::find("1.7.10").unwrap());
+        let exists = |id: i16| enchantments::all().iter().any(|enchantment| enchantment.id == id);
+        let known = |stack: ItemStack| enchantments_of(&stack).iter().all(|(id, _)| exists(*id));
         for line in include_str!("anvil_samples.txt").lines() {
             let parts: Vec<&str> = line.split_whitespace().collect();
             let [creative, item, other, name, cost, material, result] = parts[..] else {
                 panic!("odd sample {line}");
             };
+            if ![item, other].into_iter().filter_map(named).all(known) {
+                continue;
+            }
+
             let (creative, cost) = (creative == "1", cost.parse::<i32>().unwrap());
             let work = work_on(&named(item).unwrap(), named(other).as_ref(), Some(name.trim_matches('"')), creative);
             let work = work.filter(|work| creative || work.cost < TOO_EXPENSIVE);

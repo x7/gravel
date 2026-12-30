@@ -1,7 +1,7 @@
 use std::sync::LazyLock;
 
 use super::biome::{self, *};
-use super::noise::Simplex;
+use super::noise::{Lattice, Perlin, Simplex};
 use crate::data::blocks::{self, BlockState};
 use crate::random::JavaRandom;
 use crate::version::rules;
@@ -28,8 +28,30 @@ const BANDS: usize = 64;
 
 pub static GRASS_NOISE: LazyLock<Simplex> = LazyLock::new(|| Simplex::new(&mut JavaRandom::new(2345), 1));
 
+pub enum Grain {
+    Rough(Perlin),
+    Smooth(Simplex),
+}
+
+impl Grain {
+    fn patch(&self, left: i32, back: i32) -> [f64; 256] {
+        const SCALE: f64 = 0.0625;
+
+        let noise = match self {
+            Grain::Smooth(noise) => return noise.patch(left, back, SCALE),
+            Grain::Rough(noise) => noise.sample(Lattice {
+                start: [left, back, 0],
+                size: [16, 16, 1],
+                scale: [SCALE; 3],
+            }),
+        };
+
+        std::array::from_fn(|idx| noise[(idx & 15) * 16 + (idx >> 4)])
+    }
+}
+
 pub struct Surface {
-    grain: Simplex,
+    grain: Grain,
     warmth: Simplex,
     band_shift: Simplex,
     bands: [BlockState; BANDS],
@@ -64,6 +86,7 @@ pub fn materials(biome: u8) -> (BlockState, BlockState) {
 
 fn varied_materials(biome: u8, noise: f64) -> (BlockState, BlockState) {
     match biome {
+        _ if rules().ground.classic => materials(biome),
         131 | 162 if !(-1.0..=2.0).contains(&noise) => {
             let gravel = BlockState::new(blocks::GRAVEL, 0);
             (gravel, gravel)
@@ -121,7 +144,7 @@ fn mesa_bands(random: &mut JavaRandom) -> [BlockState; BANDS] {
 }
 
 impl Surface {
-    pub fn new(seed: i64, grain: Simplex) -> Self {
+    pub fn new(seed: i64, grain: Grain) -> Self {
         let mut banded = JavaRandom::new(seed);
         let band_shift = Simplex::new(&mut banded, 1);
         let bands = mesa_bands(&mut banded);
@@ -139,7 +162,7 @@ impl Surface {
 
     pub fn warmth(&self, biome: u8, x: i32, y: i32, z: i32) -> f32 {
         let base = biome::shape_of(biome).warmth;
-        if y <= 64 {
+        if y <= 64 || rules().ground.classic {
             return base;
         }
 
@@ -150,7 +173,7 @@ impl Surface {
 
     pub fn paint(&self, chunk: &mut Chunk, random: &mut JavaRandom) {
         let (left, back) = (chunk.pos.x * 16, chunk.pos.z * 16);
-        let grain = self.grain.patch(left, back, 0.0625);
+        let grain = self.grain.patch(left, back);
         for idx in 0..256usize {
             let (x, z) = (idx & 15, idx >> 4);
             let column = Column {
@@ -194,7 +217,8 @@ impl Surface {
         let (mut top, mut filler) = (surface, soil);
         let thickness = (noise / 3.0 + 3.0 + random.double() * 0.25) as i32;
         let mut depth = -1;
-        for y in (0..256).rev() {
+        let classic = rules().ground.classic;
+        for y in (0..rules().ground.ceiling).rev() {
             if y <= random.below(5) {
                 chunk.set_block(x, y, z, BlockState::new(blocks::BEDROCK, 0));
                 continue;
@@ -210,7 +234,7 @@ impl Surface {
                 depth -= 1;
                 chunk.set_block(x, y, z, filler);
                 if depth == 0 && filler.id() == blocks::SAND {
-                    depth = random.below(4) + (y - SEA_LEVEL).max(0);
+                    depth = random.below(4) + [(y - SEA_LEVEL).max(0), 0][classic as usize];
                     filler = BlockState::new(sandstone_under(filler), 0);
                 }
 
@@ -240,7 +264,7 @@ impl Surface {
                 continue;
             }
 
-            if y >= SEA_LEVEL - 7 - thickness {
+            if classic || y >= SEA_LEVEL - 7 - thickness {
                 chunk.set_block(x, y, z, filler);
                 continue;
             }

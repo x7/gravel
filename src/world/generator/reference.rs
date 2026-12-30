@@ -248,7 +248,11 @@ fn grade_tiles(ours: &HashMap<ChunkPos, Chunk>, known: &HashMap<ChunkPos, &Chunk
             }
         }
 
-        let dry = |state: &BlockState| !state.is_liquid() && state.id() != blocks::OBSIDIAN;
+        let dry = |state: &BlockState| {
+            let moves = matches!(state.id(), blocks::SAND | blocks::GRAVEL | blocks::OBSIDIAN);
+
+            !state.is_liquid() && !moves
+        };
         let real: usize = kinds.iter().filter(|(pair, _)| dry(&pair.0) && dry(&pair.1)).map(|(_, spot)| spot.0).sum();
         if ores < 20 && real > 5 {
             let mut lost: Vec<_> = kinds.iter().filter(|(pair, _)| dry(&pair.0) && dry(&pair.1)).collect();

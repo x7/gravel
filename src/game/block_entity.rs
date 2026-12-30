@@ -155,7 +155,7 @@ impl BlockEntity {
             blocks::BEACON => other("Beacon"),
             blocks::MOB_SPAWNER => other("MobSpawner"),
             blocks::SKULL => other("Skull"),
-            blocks::FLOWER_POT => other("FlowerPot"),
+            blocks::FLOWER_POT if !rules().pots_are_numbered => other("FlowerPot"),
             blocks::JUKEBOX => other("RecordPlayer"),
             blocks::NOTEBLOCK => other("Music"),
             blocks::STANDING_BANNER | blocks::WALL_BANNER => other("Banner"),

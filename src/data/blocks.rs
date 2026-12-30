@@ -67,6 +67,20 @@ static LIGHT: LazyLock<[(u8, u8); 256]> = LazyLock::new(|| {
     ret
 });
 
+pub const POTTED: [BlockState; 11] = [
+    BlockState::new(RED_FLOWER, 0),
+    BlockState::new(YELLOW_FLOWER, 0),
+    BlockState::new(SAPLING, 0),
+    BlockState::new(SAPLING, 1),
+    BlockState::new(SAPLING, 2),
+    BlockState::new(SAPLING, 3),
+    BlockState::new(RED_MUSHROOM, 0),
+    BlockState::new(BROWN_MUSHROOM, 0),
+    BlockState::new(CACTUS, 0),
+    BlockState::new(DEAD_BUSH, 0),
+    BlockState::new(TALL_GRASS, 2),
+];
+
 impl BlockState {
     pub const AIR: BlockState = BlockState(0);
 

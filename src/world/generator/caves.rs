@@ -94,10 +94,11 @@ impl Digger<'_> {
     }
 
     fn caves(&mut self, origin: ChunkPos, random: &mut JavaRandom) {
-        let limit = random.below(15) + 1;
+        let (most, chance) = [(15, 7), (40, 15)][rules().ground.classic as usize];
+        let limit = random.below(most) + 1;
         let limit = random.below(limit) + 1;
         let count = random.below(limit);
-        let count = [0, count][(random.below(7) == 0) as usize];
+        let count = [0, count][(random.below(chance) == 0) as usize];
         for _ in 0..count {
             let x = (origin.x * 16 + random.below(16)) as f64;
             let depth = random.below(120) + 8;
@@ -191,7 +192,7 @@ impl Digger<'_> {
     fn grow_ribs(&mut self, random: &mut JavaRandom) {
         let mut rib = 1.0;
         self.ribs.clear();
-        for y in 0..256 {
+        for y in 0..rules().ground.ceiling {
             if y == 0 || random.below(3) == 0 {
                 rib = 1.0 + random.float() * random.float();
             }
@@ -308,7 +309,8 @@ impl Digger<'_> {
             (from.max(low), to.min(high))
         };
         let (x0, x1) = range(spot[0], wide, 0, 16, left);
-        let (y0, y1) = range(spot[1], tall, 1, [248, 120][(kind == Kind::NetherCave) as usize], 0);
+        let roof = [rules().ground.ceiling, 128][(kind == Kind::NetherCave) as usize] - 8;
+        let (y0, y1) = range(spot[1], tall, 1, roof, 0);
         let (z0, z1) = range(spot[2], wide, 0, 16, back);
         if self.floods(kind, [x0, y0, z0], [x1, y1, z1]) {
             return false;

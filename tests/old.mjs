@@ -4,14 +4,17 @@ import { gunzipSync, inflateSync } from 'node:zlib';
 import protocol from 'minecraft-protocol';
 import nbt from 'prismarine-nbt';
 import { Server, check, near, run, sleep, until } from './harness.mjs';
+import { PROTOCOLS, pingOld } from './old_client.mjs';
 import { OldBot, at, hold, speakLike, stack, stand } from './old_bot.mjs';
 
 const REFUSED = /Unknown command|There is no|not a mob|cannot/i;
 
 const version = process.argv[2] ?? '1.7.10';
-const byName = version === '1.7.5';
+const byName = version !== '1.7.10';
+const ancient = Boolean(PROTOCOLS[version]);
 const options = { top: { version, gamemode: 'survival' } };
-const server = new Server(`old ${version}`, 25680 + byName, options);
+const server = new Server(`old ${version}`, 25680 + ['1.7.10', '1.7.5', '1.6.4', '1.6.2', '1.6.1'].indexOf(version), options);
+server.speaks = ancient ? version : '1.7';
 speakLike(version);
 await server.start();
 const alice = await new OldBot(server, 'Alice').join();
@@ -32,10 +35,16 @@ const scenarios = [
         check(!alice.last('error'), 'no broken packets');
     }],
     ['lists its version and refuses others', async () => {
-        const status = await protocol.ping({ host: '127.0.0.1', port: server.port, version: '1.7' });
-        check(status.version.protocol === [5, 4][Number(byName)] && status.version.name.includes(version), JSON.stringify(status.version));
-        const wrong = new OldBot(server, 'Carl', '1.8.8');
-        const kick = await until(() => wrong.last('disconnect'), 'kick');
+        const [, number, name, , online] = await pingOld(server.port);
+        const wanted = PROTOCOLS[version] ?? [5, 4][Number(byName)];
+        check(Number(number) === wanted && name.includes(version) && online === '2', `${number} ${name} ${online}`);
+        const status = ancient || await protocol.ping({ host: '127.0.0.1', port: server.port, version: '1.7' });
+        check(ancient || status.version.protocol === wanted && status.version.name.includes(version), JSON.stringify(status));
+        const other = version === '1.6.2' ? '1.6.4' : '1.6.2';
+        const wrong = new OldBot(server, 'Carl', ancient ? other : '1.8.8');
+        const kick = await until(() => wrong.last('disconnect') ?? wrong.last('kick_disconnect'), 'kick');
+        const older = new OldBot(server, 'Cleo', other);
+        await until(() => older.last('kick_disconnect')?.reason.includes(version), 'kick for an old game');
         check(kick.reason.includes(version), kick.reason);
     }],
     ['chat reaches others', async () => {
@@ -77,7 +86,8 @@ const scenarios = [
     }],
     ['writes signs', async () => {
         await hold(server, alice, 'sign', stack(323));
-        await alice.next('open_sign_entity', () => alice.use(4, 3, 7, 1, stack(323)));
+        const [opened, wanted] = version === '1.6.1' ? ['block_change', data => at(data, 4, 4, 7)] : ['open_sign_entity'];
+        await alice.next(opened, () => alice.use(4, 3, 7, 1, stack(323)), wanted);
         const lines = { text1: 'one', text2: '"two"', text3: '', text4: '{four}' };
         const seen = await bob.next('update_sign', () => {
             alice.client.write('update_sign', { location: { x: 4, y: 4, z: 7 }, ...lines });
@@ -170,9 +180,17 @@ const scenarios = [
         check(Boolean(ExtraType) === byName, 'the right kind of owner');
     }],
     ['has nothing newer', async () => {
-        for(const line of ['fill 0 9 0 1 9 1 stone', 'title Alice title "hi"', 'give Alice slime', 'summon Rabbit 0 5 0']) {
-            await server.command(line, REFUSED);
+        const lines = ['fill 0 9 0 1 9 1 stone', 'title Alice title "hi"', 'give Alice slime', 'give Alice 165'];
+        if(ancient) {
+            lines.push('setblock 0 9 0 stone', 'summon Pig 0 5 0', 'give Alice 95:3', 'give Alice 175', 'give Alice packed_ice');
         }
+
+        await server.command('op Alice');
+        for(const line of lines) {
+            await alice.next('chat', () => alice.say(`/${line}`), ({ message }) => REFUSED.test(message));
+        }
+
+        await server.command('deop Alice');
 
         await server.command('gamemode 1 Alice');
         alice.client.write('set_creative_slot', { slot: 40, item: stack(165) });
@@ -180,6 +198,86 @@ const scenarios = [
         await sleep(300);
         await server.command('clear Alice 1', /Removed 1 /);
         await server.command('gamemode 0 Alice');
+    }],
+    ['counts what the client asks for', async () => {
+        if(!ancient) {
+            return;
+        }
+
+        const MINED_WOOD = 0x500001;
+        await server.command('clear Alice');
+        await stand(server, alice, 0.5, 4, 0.5);
+        const counted = ({ statistic }) => statistic === MINED_WOOD;
+        await alice.next('statistics', () => server.command('summon Item 0.5 6 0.5 {Item:{id:17,Count:1b,Damage:0}}'), counted);
+    }],
+    ['fills a flower pot and turns a skull', async () => {
+        await stand(server, alice, 2.5, 4, 14.5);
+        await server.command('setblock 2 4 16 flower_pot');
+        await hold(server, alice, 'red_mushroom', stack(40));
+        const [name, filled] = ancient
+            ? ['block_change', data => at(data, 2, 4, 16) && data.metadata === 7]
+            : ['tile_entity_data', data => at(data, 2, 4, 16) && Boolean(data.nbtData.value.Item)];
+        await alice.next(name, () => alice.use(2, 4, 16, 1, stack(40)), filled);
+        await hold(server, alice, 'skull', stack(397));
+        const skull = data => at(data, 3, 4, 16);
+        const { nbtData } = await alice.next('tile_entity_data', () => alice.use(3, 3, 16, 1, stack(397)), skull);
+        check(nbtData.value.Rot.value === 0, `turned ${nbtData.value.Rot.value}`);
+    }],
+    ['renames in an anvil', async () => {
+        await server.command('setblock 6 4 16 anvil');
+        await server.command('xp 30L Alice');
+        await stand(server, alice, 6.5, 4, 14.5);
+        await hold(server, alice, 'diamond_sword', stack(276));
+        await alice.next('open_window', () => alice.use(6, 4, 16, 1, stack(276)));
+        await alice.click(30, stack(276));
+        await alice.click(0);
+        alice.client.write('custom_payload', { channel: 'MC|ItemName', data: Buffer.from('Bob') });
+        await sleep(200);
+        await alice.click(2, stack(276), 0, 1);
+        alice.close();
+        await sleep(200);
+        const got = JSON.stringify(Object.values(alice.slots).filter(item => item.blockId === 276));
+        check(got.includes('Bob'), got);
+        await server.command('clear Alice');
+    }],
+    ['edits a command block', async () => {
+        await server.command('setblock 4 4 16 command_block');
+        await server.command('op Alice');
+        await server.command('gamemode 1 Alice');
+        const line = 'say from a block';
+        const text = ancient
+            ? Buffer.concat([Buffer.from([0, line.length]), Buffer.from(line, 'utf16le').swap16()])
+            : Buffer.concat([Buffer.from([line.length]), Buffer.from(line)]);
+        const spot = Buffer.alloc(12);
+        [4, 4, 16].forEach((value, idx) => spot.writeInt32BE(value, idx * 4));
+        const data = Buffer.concat(ancient ? [spot, text] : [Buffer.from([0]), spot, text]);
+        alice.client.write('custom_payload', { channel: 'MC|AdvCdm', data });
+        const power = () => server.command('setblock 4 5 16 redstone_block');
+        await alice.next('chat', power, ({ message }) => message.includes('from a block'));
+        await server.command('gamemode 0 Alice');
+        await server.command('deop Alice');
+    }],
+    ['lights only the portals it knows', async () => {
+        const build = async (x, width) => {
+            const lines = [`setblock ${x} 4 40 obsidian`, `setblock ${x + width + 1} 4 40 obsidian`];
+            for(let up = 0; up < 5; up++) {
+                lines.push(`setblock ${x} ${4 + up} 40 obsidian`, `setblock ${x + width + 1} ${4 + up} 40 obsidian`);
+            }
+
+            for(let across = 1; across <= width; across++) {
+                lines.push(`setblock ${x + across} 4 40 obsidian`, `setblock ${x + across} 8 40 obsidian`);
+            }
+
+            for(const line of [...lines, `setblock ${x + 1} 5 40 fire`]) {
+                await server.command(line);
+            }
+
+            return server.command(`testforblock ${x + 1} 6 40 portal`, /block|There is|Found|not/i);
+        };
+        const isLit = answer => /Found|Successfully|is there/i.test(answer);
+        await stand(server, alice, 6.5, 4, 35.5);
+        check(isLit(await build(2, 2)), 'the usual portal lights');
+        check(isLit(await build(10, 3)) === !ancient, 'a wide portal');
     }],
     ['goes to the nether and back', async () => {
         await server.command('gamemode 1 Alice');

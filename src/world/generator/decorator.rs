@@ -42,6 +42,32 @@ const USUAL: Recipe = Recipe {
     gravel: 1,
 };
 
+fn classic_recipe(biome: u8) -> Recipe {
+    match biome {
+        PLAINS | DESERT | DESERT_HILLS | FOREST | FOREST_HILLS | MUSHROOM_ISLAND | MUSHROOM_SHORE | BEACH => {
+            recipe(biome)
+        }
+        JUNGLE | JUNGLE_HILLS => recipe(biome),
+        TAIGA | TAIGA_HILLS => Recipe { trees: 10, ..USUAL },
+        SWAMP => Recipe {
+            flowers: -999,
+            grass: 1,
+            sand: 3,
+            gravel: 1,
+            ..recipe(biome)
+        },
+        _ => USUAL,
+    }
+}
+
+fn classic_tree(biome: u8, random: &mut JavaRandom) -> TreeKind {
+    match biome {
+        FOREST | FOREST_HILLS if random.below(5) == 0 => TreeKind::Birch,
+        TAIGA | TAIGA_HILLS | SWAMP | JUNGLE | JUNGLE_HILLS => tree(biome, random),
+        _ => [TreeKind::Oak, TreeKind::BigOak][(random.below(10) == 0) as usize],
+    }
+}
+
 fn recipe(biome: u8) -> Recipe {
     let sparse = Recipe { trees: -999, ..USUAL };
     match biome {
@@ -206,15 +232,18 @@ struct Decorator<'a> {
     random: &'a mut JavaRandom,
     biome: u8,
     seed: i64,
+    classic: bool,
 }
 
 pub fn decorate(canvas: &mut Canvas, biome: u8, seed: i64, random: &mut JavaRandom) {
-    let mut recipe = recipe(biome);
+    let classic = rules().ground.classic;
+    let mut recipe = [recipe, classic_recipe][classic as usize](biome);
     let mut decorator = Decorator {
         canvas,
         random,
         biome,
         seed,
+        classic,
     };
     decorator.before(&mut recipe);
     decorator.ores();
@@ -230,7 +259,7 @@ impl Decorator<'_> {
     }
 
     fn tree(&mut self) -> TreeKind {
-        match tree(self.biome, self.random) {
+        match [tree, classic_tree][self.classic as usize](self.biome, self.random) {
             TreeKind::BigOak if rules().ground.big_oaks_share_size => {
                 let size = trees::big_oak_size(&mut JavaRandom::new(self.seed + self.biome as i64));
                 TreeKind::SizedOak(size)
@@ -245,7 +274,27 @@ impl Decorator<'_> {
         self.canvas.on_ground(x, z)
     }
 
+    fn anywhere(&mut self) -> BlockPos {
+        let (dx, y) = (self.random.below(16) + 8, self.random.below(rules().ground.ceiling));
+
+        self.canvas.corner.offset(dx, y, self.random.below(16) + 8)
+    }
+
+    fn column(&mut self) -> Option<BlockPos> {
+        if !self.classic {
+            return self.wherever();
+        }
+
+        let (x, z) = self.spot();
+
+        Some(BlockPos::new(x, self.random.below(rules().ground.ceiling), z))
+    }
+
     fn somewhere(&mut self, stretch: impl Fn(i32) -> i32) -> Option<BlockPos> {
+        if self.classic {
+            return Some(self.anywhere());
+        }
+
         let top = self.ground();
         let limit = stretch(top.y);
 
@@ -284,7 +333,11 @@ impl Decorator<'_> {
     fn plants(&mut self, recipe: &Recipe) {
         self.shores(recipe.sand, blocks::SAND, 7);
         self.shores(1, blocks::CLAY, 4);
-        self.shores(recipe.gravel, blocks::GRAVEL, 6);
+        match self.classic {
+            true => self.shores(recipe.gravel, blocks::SAND, 7),
+            false => self.shores(recipe.gravel, blocks::GRAVEL, 6),
+        }
+
         let extra = (self.random.below(10) == 0) as i32;
         for _ in 0..recipe.trees + extra {
             let (x, z) = self.spot();
@@ -297,7 +350,11 @@ impl Decorator<'_> {
             self.giant_mushroom(pos);
         }
 
-        for _ in 0..recipe.flowers {
+        for _ in 0..[0, recipe.flowers][self.classic as usize] {
+            self.classic_flowers();
+        }
+
+        for _ in 0..[recipe.flowers, 0][self.classic as usize] {
             if let Some(pos) = self.somewhere(|top| top + 32) {
                 let flower = flower(self.biome, pos, self.random);
                 features::flowers(self.canvas, pos, flower, self.random);
@@ -315,22 +372,35 @@ impl Decorator<'_> {
         }
     }
 
+    fn classic_flowers(&mut self) {
+        let pos = self.anywhere();
+        features::flowers(self.canvas, pos, DANDELION, self.random);
+        if self.random.below(4) == 0 {
+            let pos = self.anywhere();
+            features::flowers(self.canvas, pos, POPPY, self.random);
+        }
+    }
+
+    fn wherever(&mut self) -> Option<BlockPos> {
+        self.somewhere(|top| top * 2)
+    }
+
     fn cover(&mut self, recipe: &Recipe) {
         for _ in 0..recipe.grass {
-            if let Some(pos) = self.somewhere(|top| top * 2) {
+            if let Some(pos) = self.wherever() {
                 let plant = BlockState::new(blocks::TALL_GRASS, self.grass_kind());
                 features::grass(self.canvas, pos, plant, self.random);
             }
         }
 
         for _ in 0..recipe.dead_bushes {
-            if let Some(pos) = self.somewhere(|top| top * 2) {
+            if let Some(pos) = self.wherever() {
                 features::grass(self.canvas, pos, BlockState::new(blocks::DEAD_BUSH, 0), self.random);
             }
         }
 
         for _ in 0..recipe.lilies {
-            if let Some(pos) = self.somewhere(|top| top * 2) {
+            if let Some(pos) = self.column() {
                 features::lilies(self.canvas, pos, self.random);
             }
         }
@@ -341,7 +411,11 @@ impl Decorator<'_> {
                 features::mushrooms(self.canvas, pos, blocks::BROWN_MUSHROOM, self.random);
             }
 
-            self.mushrooms(8, blocks::RED_MUSHROOM);
+            if self.random.below(8) == 0
+                && let Some(pos) = self.column()
+            {
+                features::mushrooms(self.canvas, pos, blocks::RED_MUSHROOM, self.random);
+            }
         }
 
         self.mushrooms(4, blocks::BROWN_MUSHROOM);
@@ -353,26 +427,27 @@ impl Decorator<'_> {
             return;
         }
 
-        if let Some(pos) = self.somewhere(|top| top * 2) {
+        if let Some(pos) = self.wherever() {
             features::mushrooms(self.canvas, pos, mushroom, self.random);
         }
     }
 
     fn water_plants(&mut self, recipe: &Recipe) {
-        for _ in 0..recipe.reeds + 10 {
-            if let Some(pos) = self.somewhere(|top| top * 2) {
+        for idx in 0..recipe.reeds + 10 {
+            let place = [Self::wherever, Self::column][(idx < recipe.reeds) as usize](self);
+            if let Some(pos) = place {
                 features::reeds(self.canvas, pos, self.random);
             }
         }
 
         if self.random.below(32) == 0
-            && let Some(pos) = self.somewhere(|top| top * 2)
+            && let Some(pos) = self.wherever()
         {
             features::pumpkins(self.canvas, pos, self.random);
         }
 
         for _ in 0..recipe.cacti {
-            if let Some(pos) = self.somewhere(|top| top * 2) {
+            if let Some(pos) = self.wherever() {
                 features::cacti(self.canvas, pos, self.random);
             }
         }
@@ -380,10 +455,11 @@ impl Decorator<'_> {
 
     fn spring(&mut self, liquid: u16) {
         let dx = self.random.below(16) + 8;
+        let ceiling = rules().ground.ceiling;
         let limit = match liquid {
-            blocks::FLOWING_WATER => self.random.below(248) + 8,
+            blocks::FLOWING_WATER => self.random.below(ceiling - 8) + 8,
             _ => {
-                let limit = self.random.below(240) + 8;
+                let limit = self.random.below(ceiling - 16) + 8;
                 self.random.below(limit) + 8
             }
         };
@@ -394,7 +470,7 @@ impl Decorator<'_> {
 
     fn grass_kind(&mut self) -> u8 {
         let fern = match biome::family(self.biome) {
-            TAIGA => self.random.below(5) > 0,
+            TAIGA if !self.classic => self.random.below(5) > 0,
             JUNGLE => self.random.below(4) == 0,
             _ => false,
         };
@@ -403,7 +479,8 @@ impl Decorator<'_> {
     }
 
     fn giant_mushroom(&mut self, pos: BlockPos) {
-        let kind = [TreeKind::RedMushroom, TreeKind::BrownMushroom][self.random.bool() as usize];
+        let brown = self.random.bool() != self.classic;
+        let kind = [TreeKind::RedMushroom, TreeKind::BrownMushroom][brown as usize];
         grow(self.canvas, pos, kind, self.random);
     }
 
@@ -418,6 +495,7 @@ impl Decorator<'_> {
     fn before(&mut self, recipe: &mut Recipe) {
         let corner = self.canvas.corner;
         match self.biome {
+            _ if self.classic => {}
             PLAINS | SUNFLOWER_PLAINS => {
                 let noise = GRASS_NOISE.at((corner.x + 8) as f64 / 200.0, (corner.z + 8) as f64 / 200.0);
                 if noise < -0.8 {
@@ -490,8 +568,14 @@ impl Decorator<'_> {
                 features::desert_well(self.canvas, pos.up());
             }
             EXTREME_HILLS | EXTREME_HILLS_EDGE | EXTREME_HILLS_WOODS | 131 | 162 => self.mountain_ores(),
+            JUNGLE | JUNGLE_HILLS if self.classic => {
+                for _ in 0..50 {
+                    let (x, z) = self.spot();
+                    features::vines(self.canvas, BlockPos::new(x, 64, z), self.random);
+                }
+            }
             JUNGLE | JUNGLE_HILLS | JUNGLE_EDGE => {
-                if let Some(pos) = self.somewhere(|top| top * 2) {
+                if let Some(pos) = self.wherever() {
                     features::melons(self.canvas, pos, self.random);
                 }
             }

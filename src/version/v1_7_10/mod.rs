@@ -1,5 +1,5 @@
 mod anvil;
-mod incoming;
+pub mod incoming;
 mod loot;
 mod trades;
 pub mod wire;
@@ -8,7 +8,7 @@ use super::{Data, Ground, Rooms, Rules, Vein, Version, v1_8_9};
 use crate::data::blocks::{self, BlockState};
 use crate::game::mob::MobKind;
 use crate::game::trading::Market;
-use crate::world::generator::structures::paint;
+use crate::world::generator::structures::{loot::rich_book, paint};
 use crate::world::position::Face;
 
 fn level_cost(level: i32) -> i32 {
@@ -60,13 +60,21 @@ pub const RULES: Rules = Rules {
     tnt_blast_height: 0.49,
     charged_creepers_behead: false,
     numbered_saves: true,
+    exact_numbers: false,
     plain_texts: true,
     hooks_saved_in_wall: true,
     people_by_name: false,
+    clients_keep_stats: false,
+    only_fish_bite: false,
+    pots_are_numbered: false,
+    biggest_portal: [21, 21],
+    portals_know_their_side: true,
     level_cost,
     anvil: anvil::work_on,
     trades: Market::Luck(&trades::JOBS),
     ground: Ground {
+        classic: false,
+        ceiling: 256,
         veins: VEINS,
         veins_reach_their_end: true,
         red_sandstone: false,
@@ -97,8 +105,10 @@ pub const RULES: Rules = Rules {
         chest_facing: paint::away_from_walls,
         furnaces_face_the_room: true,
         torches_find_walls: true,
+        enchant_book: rich_book,
         temple_trim: blocks::WOOL,
         unturned: 0,
+        wells_never_sandy: false,
         hut_pot: 7,
     },
 };

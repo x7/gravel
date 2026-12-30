@@ -3,6 +3,7 @@ use crate::data::blocks::{self, *};
 use crate::data::items;
 use crate::item::ItemStack;
 use crate::random::Random;
+use crate::version::rules;
 
 pub struct Tool<'a> {
     pub stack: Option<&'a ItemStack>,
@@ -182,7 +183,12 @@ fn plain_drops(state: BlockState, random: &mut Random) -> Vec<ItemStack> {
         UNPOWERED_COMPARATOR | POWERED_COMPARATOR => item(items::COMPARATOR, 1, 0),
         BREWING_STAND => item(items::BREWING_STAND, 1, 0),
         CAULDRON => item(items::CAULDRON, 1, 0),
-        FLOWER_POT => item(items::FLOWER_POT, 1, 0),
+        FLOWER_POT => {
+            let plant = POTTED.get((meta as usize).wrapping_sub(1)).filter(|_| rules().pots_are_numbered);
+            let plant = plant.map(|plant| ItemStack::new(plant.id() as i16, 1, plant.meta() as i16));
+
+            item(items::FLOWER_POT, 1, 0).into_iter().chain(plant).collect()
+        }
         TRIPWIRE => item(items::STRING, 1, 0),
         LIT_FURNACE => item(FURNACE as i16, 1, 0),
         LIT_REDSTONE_LAMP => item(REDSTONE_LAMP as i16, 1, 0),

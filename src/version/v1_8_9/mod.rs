@@ -1,14 +1,12 @@
+mod incoming;
+pub mod wire;
+
 use super::{Data, Ground, Rooms, Rules, Vein, Version};
 use crate::data::blocks::{self, BlockState};
 use crate::game::anvil;
 use crate::game::trading::Market;
-use crate::net::packets::Wire;
 use crate::world::generator::structures::{loot, paint};
 use crate::world::position::Face;
-
-struct Packets;
-
-impl Wire for Packets {}
 
 fn level_cost(level: i32) -> i32 {
     match level {
@@ -42,13 +40,21 @@ pub const RULES: Rules = Rules {
     tnt_blast_height: 0.061_25,
     charged_creepers_behead: true,
     numbered_saves: false,
+    exact_numbers: false,
     plain_texts: false,
     hooks_saved_in_wall: false,
     people_by_name: false,
+    clients_keep_stats: false,
+    only_fish_bite: false,
+    pots_are_numbered: false,
+    biggest_portal: [21, 21],
+    portals_know_their_side: true,
     level_cost,
     anvil: anvil::work_on,
     trades: Market::Careers,
     ground: Ground {
+        classic: false,
+        ceiling: 256,
         veins: VEINS,
         veins_reach_their_end: false,
         red_sandstone: true,
@@ -80,20 +86,22 @@ pub const RULES: Rules = Rules {
         chest_facing: paint::chest_facing,
         furnaces_face_the_room: false,
         torches_find_walls: false,
+        enchant_book: loot::rich_book,
         temple_trim: blocks::STAINED_CLAY,
         unturned: 3,
+        wells_never_sandy: false,
         hut_pot: 0,
     },
 };
 
 pub const DATA: Data = Data {
-    blocks: include_str!("../../data/1.8.9/blocks.json"),
-    items: include_str!("../../data/1.8.9/items.json"),
-    foods: include_str!("../../data/1.8.9/foods.json"),
-    materials: include_str!("../../data/1.8.9/materials.json"),
-    shapes: include_str!("../../data/1.8.9/blockCollisionShapes.json"),
-    recipes: include_str!("../../data/1.8.9/recipes.json"),
-    enchantments: include_str!("../../data/1.8.9/enchantments.json"),
+    blocks: include_str!("../../../data/1.8.9/blocks.json"),
+    items: include_str!("../../../data/1.8.9/items.json"),
+    foods: include_str!("../../../data/1.8.9/foods.json"),
+    materials: include_str!("../../../data/1.8.9/materials.json"),
+    shapes: include_str!("../../../data/1.8.9/blockCollisionShapes.json"),
+    recipes: include_str!("../../../data/1.8.9/recipes.json"),
+    enchantments: include_str!("../../../data/1.8.9/enchantments.json"),
 };
 
 pub static VERSION: Version = Version {
@@ -103,7 +111,7 @@ pub static VERSION: Version = Version {
     ],
     protocol: 47,
     api: "1.8.8",
-    wire: &Packets,
+    wire: &wire::Packets,
     data: DATA,
     rules: RULES,
 };

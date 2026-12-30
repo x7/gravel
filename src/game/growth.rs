@@ -601,7 +601,7 @@ impl Game {
                 }
             }
             blocks::GRASS => self.sprinkle(dimension, pos.up()),
-            blocks::TALL_GRASS if state.meta() > 0 => {
+            blocks::TALL_GRASS if state.meta() > 0 && blocks::exists(blocks::DOUBLE_PLANT) => {
                 let tall = BlockState::new(blocks::DOUBLE_PLANT, state.meta() + 1);
                 if !self.world(dimension).block(pos.up()).is_air() {
                     return false;

@@ -5,7 +5,7 @@ use super::entity::{Body, Entity, EntityKind, Thrown};
 use super::hanging::ARTS;
 use super::player::Player;
 use crate::item::Slot;
-use crate::net::packets::{Metadata, Placed, angle, fixed};
+use crate::net::packets::{Attribute, Metadata, Placed, angle, fixed};
 use crate::version::wire;
 use crate::world::position::{ChunkPos, Vec3};
 
@@ -83,7 +83,16 @@ fn spawn_entity(entity: &Entity, shown: &Shown) -> Vec<Bytes> {
         EntityKind::Tnt { .. } => object(50, 1),
         EntityKind::Falling { state } => object(70, state.id() as i32 | (state.meta() as i32) << 12),
         EntityKind::Mob(mob) => {
-            vec![wire().spawn_mob(id, mob.info().id, &placed(&entity.body), &shown.metadata)]
+            let health = Attribute {
+                name: "generic.maxHealth",
+                base: entity.living.as_ref().map_or(mob.max_health(), |living| living.max_health) as f64,
+                modifiers: Vec::new(),
+            };
+
+            vec![
+                wire().spawn_mob(id, mob.info().id, &placed(&entity.body), &shown.metadata),
+                wire().attributes(id, &[health]),
+            ]
         }
         EntityKind::Thrown { kind, stack } => match kind {
             Thrown::Snowball => object(61, 0),

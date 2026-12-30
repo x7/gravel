@@ -38,7 +38,7 @@ const HELP: &str = "Gravel, a Minecraft server
 
 Usage: gravel [options]
 
-  --version <version>   Minecraft version to run, from 1.7.2 to 1.8.9
+  --version <version>   Minecraft version to run, from 1.6.1 to 1.8.9
   --port <port>         Port to listen on
   --world <folder>      World folder
   --offline             Let anyone join without checking their account

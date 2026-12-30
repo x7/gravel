@@ -24,11 +24,13 @@ use crate::net::packets::{
 use crate::net::serverbound::Serverbound;
 use crate::net::{Profile, Property, format_uuid};
 use crate::text;
+use crate::version::{v1_8_9, wire};
 use crate::world::chunk::{BIOMES, Chunk};
+use crate::world::level::Border;
 use crate::world::position::{BlockPos, ChunkPos, Vec3};
 
 const EYES: f64 = 1.62;
-const CHUNK: u8 = 0x21;
+const CHUNK: i32 = 0x21;
 const CHUNK_HEADER: usize = 14;
 const SIGN_LINE: usize = 15;
 const LISTED_NAME: usize = 16;
@@ -58,19 +60,19 @@ pub struct Packets {
     pub sends_skins: bool,
 }
 
-fn wall(facing: i32) -> (i32, i32) {
+pub fn wall(facing: i32) -> (i32, i32) {
     [(0, 1), (-1, 0), (0, -1), (1, 0)][facing as usize & 3]
 }
 
-fn write_block(writer: PacketWriter, pos: BlockPos) -> PacketWriter {
+pub fn write_block(writer: PacketWriter, pos: BlockPos) -> PacketWriter {
     writer.i32(pos.x).u8(pos.y as u8).i32(pos.z)
 }
 
-fn write_wide(writer: PacketWriter, pos: BlockPos) -> PacketWriter {
+pub fn write_wide(writer: PacketWriter, pos: BlockPos) -> PacketWriter {
     writer.i32(pos.x).i32(pos.y).i32(pos.z)
 }
 
-fn write_tall(writer: PacketWriter, pos: BlockPos) -> PacketWriter {
+pub fn write_tall(writer: PacketWriter, pos: BlockPos) -> PacketWriter {
     writer.i32(pos.x).i16(pos.y as i16).i32(pos.z)
 }
 
@@ -85,8 +87,27 @@ fn window(id: u8, kind: &str, title: &str, slots: u8) -> PacketWriter {
     }
 }
 
-fn shortened(text: &str, limit: usize) -> String {
+pub fn shortened(text: &str, limit: usize) -> String {
     text.chars().take(limit).collect()
+}
+
+pub fn map_parts(scale: u8, icons: &[Icon], pixels: Option<(u8, u8, Vec<u8>)>) -> Vec<Vec<u8>> {
+    const PIXELS: u8 = 0;
+    const ICONS: u8 = 1;
+    const SCALE: u8 = 2;
+
+    let marks = icons.iter().flat_map(|icon| [icon.turn << 4 | icon.kind, icon.x as u8, icon.z as u8]);
+    let mut ret = vec![vec![SCALE, scale], std::iter::once(ICONS).chain(marks).collect()];
+    let Some((first, columns, pixels)) = pixels else {
+        return ret;
+    };
+
+    ret.extend((0..columns).map(|column| {
+        let colors = pixels.iter().skip(column as usize).step_by(columns as usize).copied();
+        [PIXELS, first + column, 0].into_iter().chain(colors).collect()
+    }));
+
+    ret
 }
 
 fn listed(name: &str, online: bool, ping: i32) -> Bytes {
@@ -107,6 +128,10 @@ fn squeezed(data: &[u8]) -> Vec<u8> {
 }
 
 impl Wire for Packets {
+    fn based_on(&self) -> &dyn Wire {
+        &v1_8_9::wire::Packets
+    }
+
     fn compresses(&self) -> bool {
         false
     }
@@ -122,13 +147,13 @@ impl Wire for Packets {
         writer.i16(bytes.len() as i16).raw(bytes)
     }
 
-    fn read_key<'a>(&self, packet: &mut PacketReader<'a>) -> Decoded<&'a [u8]> {
+    fn read_key(&self, packet: &mut PacketReader) -> Decoded<Vec<u8>> {
         let len = packet.i16()?;
         if !(0..=256).contains(&len) {
             return Err(BadPacket("array is too long"));
         }
 
-        packet.bytes(len as usize)
+        packet.bytes(len as usize).map(<[u8]>::to_vec)
     }
 
     fn write_tag(&self, out: &mut Vec<u8>, tag: Option<&Compound>) {
@@ -197,7 +222,7 @@ impl Wire for Packets {
     }
 
     fn seal(&self, packet: Bytes) -> Bytes {
-        if packet.first() != Some(&CHUNK) {
+        if packet.first() != Some(&wire().packet_id(CHUNK)) {
             return packet;
         }
 
@@ -221,13 +246,13 @@ impl Wire for Packets {
         sections().for_each(|section| data.extend(section.block_light));
         sections().filter(|_| chunk.has_sky).for_each(|section| data.extend(section.sky_light));
         data.extend(chunk.biomes);
-        let writer = PacketWriter::new(CHUNK as i32).i32(chunk.pos.x).i32(chunk.pos.z).bool(true);
+        let writer = PacketWriter::new(CHUNK).i32(chunk.pos.x).i32(chunk.pos.z).bool(true);
 
         writer.u16(chunk.mask()).u16(0).raw(&data).finish()
     }
 
     fn unload_chunk(&self, pos: ChunkPos) -> Bytes {
-        let writer = PacketWriter::new(CHUNK as i32).i32(pos.x).i32(pos.z).bool(true);
+        let writer = PacketWriter::new(CHUNK).i32(pos.x).i32(pos.z).bool(true);
 
         writer.u16(0).u16(0).raw(&[0; BIOMES]).finish()
     }
@@ -236,7 +261,7 @@ impl Wire for Packets {
         let writer = PacketWriter::new(0).i32(window as i32).u8(offers.len() as u8);
         let list = writer.each(offers, write_trade).finish();
 
-        self.plugin_message("MC|TrList", &list[1..])
+        wire().plugin_message("MC|TrList", &list[1..])
     }
 
     fn keep_alive(&self, id: i32) -> Bytes {
@@ -281,7 +306,7 @@ impl Wire for Packets {
     }
 
     fn spawn_player(&self, entity: i32, profile: &Profile, placed: &Placed, held: i16, metadata: &Metadata) -> Bytes {
-        let id = self.player_id(profile.uuid);
+        let id = wire().player_id(profile.uuid);
         let mut writer = PacketWriter::new(0x0c).varint(entity).string(&id).string(&profile.name);
         let write = |writer: PacketWriter, property: &Property| {
             let signature = property.signature.as_deref().unwrap_or("");
@@ -477,12 +502,12 @@ impl Wire for Packets {
     }
 
     fn list_pings(&self, players: &[Listed]) -> Vec<Bytes> {
-        players.iter().map(|player| self.list_add(player)).collect()
+        players.iter().map(|player| wire().list_add(player)).collect()
     }
 
     fn list_name(&self, old: &Listed, name: Option<&str>) -> Vec<Bytes> {
         vec![
-            self.list_remove(old),
+            wire().list_remove(old),
             listed(name.unwrap_or(&old.profile.name), true, old.ping),
         ]
     }
@@ -499,6 +524,10 @@ impl Wire for Packets {
         PacketWriter::new(0x3f).string(channel).i16(data.len() as i16).raw(data).finish()
     }
 
+    fn brand(&self, name: &str) -> Bytes {
+        wire().plugin_message("MC|Brand", name.as_bytes())
+    }
+
     fn difficulty(&self, _difficulty: u8) -> Bytes {
         Bytes::new()
     }
@@ -508,32 +537,18 @@ impl Wire for Packets {
     }
 
     fn resource_pack(&self, url: &str, _hash: &str) -> Bytes {
-        self.plugin_message("MC|RPack", url.as_bytes())
+        wire().plugin_message("MC|RPack", url.as_bytes())
     }
 
-    fn border(&self, _border: &crate::world::level::Border) -> Bytes {
+    fn border(&self, _border: &Border) -> Bytes {
         Bytes::new()
     }
 
     fn map(&self, id: i16, scale: u8, icons: &[Icon], pixels: Option<(u8, u8, Vec<u8>)>) -> Vec<Bytes> {
-        const PIXELS: u8 = 0;
-        const ICONS: u8 = 1;
-        const SCALE: u8 = 2;
+        let write =
+            |part: Vec<u8>| PacketWriter::new(0x34).varint(id as i32).i16(part.len() as i16).raw(&part).finish();
 
-        let packet = |data: &[u8]| PacketWriter::new(0x34).varint(id as i32).i16(data.len() as i16).raw(data).finish();
-        let marks = icons.iter().flat_map(|icon| [icon.turn << 4 | icon.kind, icon.x as u8, icon.z as u8]);
-        let marks: Vec<u8> = std::iter::once(ICONS).chain(marks).collect();
-        let mut ret = vec![packet(&[SCALE, scale]), packet(&marks)];
-        let Some((first, columns, pixels)) = pixels else {
-            return ret;
-        };
-
-        ret.extend((0..columns).map(|column| {
-            let colors = pixels.iter().skip(column as usize).step_by(columns as usize).copied();
-            packet(&[PIXELS, first + column, 0].into_iter().chain(colors).collect::<Vec<u8>>())
-        }));
-
-        ret
+        map_parts(scale, icons, pixels).into_iter().map(write).collect()
     }
 
     fn title_json(&self, _action: i32, _json: &str) -> Bytes {

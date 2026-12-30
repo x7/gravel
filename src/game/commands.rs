@@ -43,6 +43,12 @@ pub struct Source {
     pub block: Option<BlockPos>,
 }
 
+impl Source {
+    fn is_console(&self) -> bool {
+        self.entity.is_none() && self.block.is_none()
+    }
+}
+
 struct Call<'a> {
     source: &'a Source,
     line: &'a str,
@@ -137,12 +143,12 @@ const ALL: &[Command] = &[
     command(&["stop"], "", true, stop),
 ];
 
-fn commands() -> impl Iterator<Item = &'static Command> {
-    ALL.iter().filter(|command| !rules().missing_commands.contains(&command.names[0]))
+fn commands(console: bool) -> impl Iterator<Item = &'static Command> {
+    ALL.iter().filter(move |command| console || !rules().missing_commands.contains(&command.names[0]))
 }
 
-fn find(name: &str) -> Option<&'static Command> {
-    commands().find(|command| command.names.iter().any(|known| known.eq_ignore_ascii_case(name)))
+fn find(name: &str, console: bool) -> Option<&'static Command> {
+    commands(console).find(|command| command.names.iter().any(|known| known.eq_ignore_ascii_case(name)))
 }
 
 fn own_name(typed: &str) -> &str {
@@ -334,7 +340,8 @@ impl Game {
         }
 
         let name = line.split_whitespace().next().unwrap_or("").trim_start_matches('/');
-        let shared = find(name).is_some_and(|command| command.operator) && self.level.rule("logAdminCommands");
+        let shared =
+            find(name, sender.is_none()).is_some_and(|command| command.operator) && self.level.rule("logAdminCommands");
         let others =
             self.players.values().filter(|player| Some(player.id()) != sender && self.is_operator(player.id()));
         let note = format!("§7§o[{}: {}]", source.name, message.lines().next().unwrap_or(""));
@@ -342,7 +349,8 @@ impl Game {
     }
 
     pub fn run_own_command(&mut self, sender: Option<i32>, line: &str) -> bool {
-        let known = line.split_whitespace().next().is_some_and(|name| find(own_name(name)).is_some());
+        let name = line.split_whitespace().next();
+        let known = name.is_some_and(|name| find(own_name(name), sender.is_none()).is_some());
         if known {
             self.run_built_in(sender, line);
         }
@@ -353,7 +361,7 @@ impl Game {
     pub fn run_as(&mut self, source: &Source, line: &str) -> Outcome {
         let mut words = line.split_whitespace();
         let name = words.next().unwrap_or("");
-        let command = find(own_name(name));
+        let command = find(own_name(name), source.is_console());
         let command = command.ok_or("Unknown command. Type /help for a list.")?;
         let trusted = source.trusted || self.has_permission(source.entity, command.names[0]);
         if command.operator && !trusted {
@@ -421,11 +429,11 @@ pub fn completions(game: &Game, id: i32, typed: &str) -> Vec<String> {
     let operator = game.is_operator(id);
     let owned = |list: &[&str]| list.iter().map(|word| word.to_string()).collect::<Vec<String>>();
     if words.len() == 1 {
-        let allowed = commands().filter(|command| operator || !command.operator);
+        let allowed = commands(false).filter(|command| operator || !command.operator);
         return allowed.map(|command| format!("/{}", command.names[0])).collect();
     }
 
-    let name = find(words[0]).map_or("", |command| command.names[0]);
+    let name = find(words[0], false).map_or("", |command| command.names[0]);
     match (name, words.len()) {
         ("give" | "clear", 3) => items::all_names().map(str::to_string).collect(),
         ("gamemode" | "defaultgamemode", 2) => {
@@ -457,7 +465,7 @@ fn help(game: &mut Game, call: &Call) -> Outcome {
     const PER_PAGE: usize = 8;
 
     let operator = call.source.trusted;
-    let allowed = commands().filter(|command| operator || !command.operator);
+    let allowed = commands(call.source.is_console()).filter(|command| operator || !command.operator);
     let mut lines: Vec<String> =
         allowed.map(|command| format!("§e/{} §7{}", command.names[0], command.usage)).collect();
     let added = game.plugin_commands(call.source.entity.unwrap_or(CONSOLE));

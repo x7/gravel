@@ -1,6 +1,7 @@
 use crate::net::codec::{BadPacket, Decoded, PacketReader};
 use crate::net::serverbound::{EntityUse, Serverbound, finish_move, read_place, read_shared};
 use crate::text;
+use crate::version::wire;
 use crate::world::position::{BlockPos, Vec3};
 
 const RIDING: f64 = -999.0;
@@ -60,19 +61,33 @@ fn read_settings(packet: &mut PacketReader) -> Decoded<Serverbound> {
 }
 
 fn read_message(packet: &mut PacketReader) -> Decoded<Serverbound> {
+    const TRACKED: u8 = 1;
+
     let channel = packet.string(20)?;
     let len = packet.i16()?.max(0) as usize;
+    let mut data = packet.bytes(len)?.to_vec();
+    match channel.as_str() {
+        "MC|ItemName" => {
+            let name = String::from_utf8_lossy(&data).into_owned();
+            data.clear();
+            wire().write_text(&mut data, &name);
+        }
+        "MC|AdvCdm" => data.push(TRACKED),
+        _ => {}
+    }
 
-    Ok(Serverbound::PluginMessage {
-        channel,
-        data: packet.bytes(len)?.to_vec(),
-    })
+    Ok(Serverbound::PluginMessage { channel, data })
 }
 
 pub fn read(data: &[u8]) -> Decoded<Serverbound> {
     let mut packet = PacketReader::new(data);
-    let packet = &mut packet;
-    let ret = match packet.varint()? {
+    let id = packet.u8()? as i32;
+
+    read_packet(id, &mut packet)
+}
+
+pub fn read_packet(id: i32, packet: &mut PacketReader) -> Decoded<Serverbound> {
+    let ret = match id {
         0x00 => Serverbound::KeepAlive(packet.i32()?),
         0x02 => read_use(packet)?,
         0x03 => read_move(packet, false, false)?,

@@ -58,7 +58,7 @@ fn cost(random: &mut Random, option: i32, shelves: i32) -> i32 {
     [cost, 0][(cost < option + 1) as usize]
 }
 
-fn pick<'a>(random: &mut impl Dice, options: &[(&'a Enchantment, i16)]) -> Option<(&'a Enchantment, i16)> {
+fn pick<'a>(random: &mut (impl Dice + ?Sized), options: &[(&'a Enchantment, i16)]) -> Option<(&'a Enchantment, i16)> {
     let total: i32 = options.iter().map(|(enchantment, _)| enchantment.weight).sum();
     if total == 0 {
         return None;
@@ -79,7 +79,7 @@ fn shelf_order(count: usize) -> impl Fn(&(&Enchantment, i16)) -> i16 {
     move |(enchantment, _)| enchantment.id & (shelves - 1)
 }
 
-pub fn choose(random: &mut impl Dice, item: i16, cost: i32) -> Vec<(i16, i16)> {
+pub fn choose(random: &mut (impl Dice + ?Sized), item: i16, cost: i32) -> Vec<(i16, i16)> {
     let quarter = items::enchantability(item) / 4 + 1;
     let level = cost + 1 + random.below(quarter) + random.below(quarter);
     let luck = 1.0 + (random.float() + random.float() - 1.0) * 0.15;

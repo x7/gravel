@@ -12,7 +12,7 @@ use tokio::net::TcpStream;
 use tokio::sync::{mpsc, oneshot};
 use tokio::time::timeout;
 
-use super::codec::{BadPacket, PacketReader, PacketWriter};
+use super::codec::{BadPacket, PacketReader, PacketWriter, old_kick};
 use super::connection::{FrameReader, FrameWriter, packet_queue};
 use super::crypto::{ciphers, session_hash};
 use super::{Gate, Joined, Profile, Property, Question, Status, parse_uuid};
@@ -21,6 +21,8 @@ use crate::version::{self, wire};
 const LOGIN_TIMEOUT: Duration = Duration::from_secs(30);
 const IDLE_TIMEOUT: Duration = Duration::from_secs(30);
 const PACKET_BACKLOG: usize = 1024;
+const OLD_HANDSHAKE: u8 = 0x02;
+const OLD_PING: u8 = 0xfe;
 
 struct Session {
     reader: FrameReader,
@@ -33,6 +35,14 @@ struct Handshake {
     protocol: i32,
     host: String,
     next_state: i32,
+    name: Option<String>,
+}
+
+pub struct KeyExchange {
+    pub server_id: String,
+    pub request: i32,
+    pub response: u8,
+    pub confirmed: bool,
 }
 
 enum Failure {
@@ -76,11 +86,19 @@ pub async fn handle(socket: TcpStream, address: SocketAddr, gate: Arc<Gate>) {
 impl Session {
     async fn greet(&mut self) -> io::Result<Option<(Profile, String)>> {
         self.reader.fill().await?;
-        if self.reader.first_byte() == Some(0xfe) {
-            return Ok(None);
-        }
-
-        let Ok(handshake) = self.handshake().await else {
+        let handshake = match self.reader.first_byte() {
+            Some(OLD_PING) => {
+                self.old_status().await?;
+                return Ok(None);
+            }
+            Some(OLD_HANDSHAKE) if !wire().greets_with_name() => {
+                self.writer.send_raw(&old_kick(&wrong_version())).await?;
+                return Ok(None);
+            }
+            Some(OLD_HANDSHAKE) => self.old_handshake().await,
+            _ => self.handshake().await,
+        };
+        let Ok(handshake) = handshake else {
             return Ok(None);
         };
 
@@ -93,8 +111,7 @@ impl Session {
             Ok(profile) => Ok(Some((profile, handshake.host))),
             Err(Failure::Closed) => Ok(None),
             Err(Failure::Kick(message)) => {
-                let reason = json!({ "text": message }).to_string();
-                self.send(PacketWriter::new(0).string(&reason).finish()).await?;
+                self.send(wire().refuse(&message)).await?;
                 Ok(None)
             }
         }
@@ -119,7 +136,41 @@ impl Session {
             protocol,
             host,
             next_state: packet.varint()?,
+            name: None,
         })
+    }
+
+    async fn old_handshake(&mut self) -> Result<Handshake, Failure> {
+        let frame = self.reader.next().await?;
+        let mut packet = PacketReader::new(&frame[1..]);
+
+        Ok(Handshake {
+            protocol: packet.u8()? as i32,
+            name: Some(packet.string(64)?),
+            host: packet.string(8192)?,
+            next_state: 2,
+        })
+    }
+
+    async fn old_status(&mut self) -> io::Result<()> {
+        let status = self.current_status().await;
+        let version = version::current();
+        let answer = format!(
+            "§1\0{}\0Gravel {}\0{}\0{}\0{}",
+            version.protocol, version.name, status.motd, status.online, status.max_players
+        );
+
+        self.writer.send_raw(&old_kick(&answer)).await
+    }
+
+    async fn read_name(&mut self) -> Result<String, Failure> {
+        let frame = self.reader.next().await?;
+        let mut packet = PacketReader::new(&frame);
+        if packet.varint()? != 0 {
+            return Err(Failure::Closed);
+        }
+
+        Ok(packet.string(16)?)
     }
 
     async fn status(&mut self) -> io::Result<()> {
@@ -161,16 +212,13 @@ impl Session {
         }
 
         if handshake.protocol != version::current().protocol {
-            return kick(&format!("This server runs Minecraft {}", version::current().name));
+            return kick(&wrong_version());
         }
 
-        let frame = self.reader.next().await?;
-        let mut packet = PacketReader::new(&frame);
-        if packet.varint()? != 0 {
-            return Err(Failure::Closed);
-        }
-
-        let name = packet.string(16)?;
+        let name = match &handshake.name {
+            Some(name) => name.clone(),
+            None => self.read_name().await?,
+        };
         if !is_valid_name(&name) {
             return kick("Your name has characters that are not allowed");
         }
@@ -193,8 +241,7 @@ impl Session {
             self.reader.compress();
         }
 
-        let success = PacketWriter::new(2).string(&wire().player_id(profile.uuid)).string(&profile.name);
-        self.send(success.finish()).await?;
+        self.send(wire().accept(&profile)).await?;
 
         Ok(profile)
     }
@@ -204,8 +251,13 @@ impl Session {
             return self.forwarded(name, &handshake.host);
         }
 
-        if self.gate.online_mode {
-            return self.authenticate(name).await;
+        let online = self.gate.online_mode;
+        let hash = match wire().key_exchange(online) {
+            Some(exchange) => self.exchange_keys(exchange).await?,
+            None => String::new(),
+        };
+        if online {
+            return verify(name, hash).await;
         }
 
         Ok(Profile {
@@ -235,36 +287,36 @@ impl Session {
         })
     }
 
-    async fn authenticate(&mut self, name: String) -> Result<Profile, Failure> {
+    async fn exchange_keys(&mut self, exchange: KeyExchange) -> Result<String, Failure> {
         let gate = self.gate.clone();
         let token: [u8; 4] = rand::thread_rng().r#gen();
-        let request = wire().key(PacketWriter::new(1).string(""), &gate.key.public_der);
+        let request = PacketWriter::new(exchange.request).string(&exchange.server_id);
+        let request = wire().key(request, &gate.key.public_der);
         self.send(wire().key(request, &token).finish()).await?;
 
         let frame = self.reader.next().await?;
         let mut packet = PacketReader::new(&frame);
-        if packet.varint()? != 1 {
+        if packet.u8()? != exchange.response {
             return Err(Failure::Closed);
         }
 
-        let secret = gate.key.decrypt(wire().read_key(&mut packet)?);
-        let answer = gate.key.decrypt(wire().read_key(&mut packet)?);
+        let secret = gate.key.decrypt(&wire().read_key(&mut packet)?);
+        let answer = gate.key.decrypt(&wire().read_key(&mut packet)?);
         let secret: Option<[u8; 16]> = secret.and_then(|secret| secret.try_into().ok());
         let Some(secret) = secret.filter(|_| answer.as_deref() == Some(&token)) else {
             return Err(Failure::Closed);
         };
 
+        if exchange.confirmed {
+            let answer = wire().key(PacketWriter::new(exchange.response as i32), &[]);
+            self.send(wire().key(answer, &[]).finish()).await?;
+        }
+
         let (encryptor, decryptor) = ciphers(&secret);
         self.writer.encrypt(encryptor);
         self.reader.encrypt(decryptor);
 
-        let hash = session_hash(&[&secret, &gate.key.public_der]);
-        let lookup = tokio::task::spawn_blocking(move || ask_mojang(&name, &hash));
-        match lookup.await {
-            Ok(Lookup::Found(profile)) => Ok(profile),
-            Ok(Lookup::Unknown) => kick("Failed to verify your account, restart your game"),
-            _ => kick("The login servers are down, try again later"),
-        }
+        Ok(session_hash(&[exchange.server_id.as_bytes(), &secret, &gate.key.public_der]))
     }
 
     async fn play(self, profile: Profile, host: String) {
@@ -292,6 +344,20 @@ impl Session {
         drop(incoming);
         let _ = timeout(Duration::from_secs(5), writer).await;
     }
+}
+
+async fn verify(name: String, hash: String) -> Result<Profile, Failure> {
+    let lookup = tokio::task::spawn_blocking(move || ask_mojang(&name, &hash));
+
+    match lookup.await {
+        Ok(Lookup::Found(profile)) => Ok(profile),
+        Ok(Lookup::Unknown) => kick("Failed to verify your account, restart your game"),
+        _ => kick("The login servers are down, try again later"),
+    }
+}
+
+fn wrong_version() -> String {
+    format!("This server runs Minecraft {}", version::current().name)
 }
 
 fn status_json(status: Status) -> String {
@@ -328,12 +394,32 @@ fn ask_mojang(name: &str, hash: &str) -> Lookup {
     };
 
     if response.status() != 200 {
-        return Lookup::Unknown;
+        return ask_old_service(name, hash);
     }
 
     let body: Value = response.into_json().unwrap_or(Value::Null);
 
     read_profile(&body).map_or(Lookup::Unknown, Lookup::Found)
+}
+
+fn ask_old_service(name: &str, hash: &str) -> Lookup {
+    if !wire().greets_with_name() {
+        return Lookup::Unknown;
+    }
+
+    let request = ureq::get("http://session.minecraft.net/game/checkserver.jsp")
+        .timeout(Duration::from_secs(10))
+        .query("user", name)
+        .query("serverId", hash);
+    let Ok(answer) = request.call().map_err(io::Error::other).and_then(|response| response.into_string()) else {
+        return Lookup::Down;
+    };
+
+    if answer.trim() != "YES" {
+        return Lookup::Unknown;
+    }
+
+    skin_of(name).map_or(Lookup::Down, Lookup::Found)
 }
 
 fn read_profile(body: &Value) -> Option<Profile> {

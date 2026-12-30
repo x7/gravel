@@ -11,7 +11,7 @@ use crate::item::ItemStack;
 use crate::nbt::Tag;
 use crate::net::packets;
 use crate::random::Random;
-use crate::version::wire;
+use crate::version::{rules, wire};
 use crate::world::level::double_list;
 use crate::world::position::{BlockPos, Vec3};
 use crate::world::shapes::RayHit;
@@ -162,7 +162,7 @@ impl Game {
         let kind = EntityKind::Hook {
             caught: None,
             bite: 0,
-            wait: (100 + self.random.below(500) - lure * 100).max(20),
+            wait: self.next_bite(lure),
         };
         let shot = Shot {
             speed: 1.5,
@@ -175,6 +175,18 @@ impl Game {
             self.entities.get_mut(&hook).unwrap().body.removed = true;
             self.players.get_mut(&id).unwrap().hook = None;
         }
+    }
+
+    fn next_bite(&mut self, lure: i32) -> i32 {
+        const USUAL: f64 = 500.0;
+        const IN_RAIN: f64 = 300.0;
+
+        if rules().only_fish_bite {
+            let ticks = [USUAL, IN_RAIN][self.level.raining as usize];
+            return (-self.random.double().max(f64::MIN_POSITIVE).ln() * ticks) as i32 + 1;
+        }
+
+        (100 + self.random.below(500) - lure * 100).max(20)
     }
 
     fn reel_in(&mut self, id: i32, hook: i32) {
@@ -229,6 +241,10 @@ impl Game {
     }
 
     fn catch(&mut self, luck: i32, lure: i32) -> (ItemStack, &'static str) {
+        if rules().only_fish_bite {
+            return (ItemStack::new(items::FISH, 1, 0), "stat.fishCaught");
+        }
+
         let junk = (100 - luck * 25 - lure * 10).max(0);
         let treasure = (50 + luck * 10 - lure * 10).max(0);
         let roll = self.random.below(1000);
@@ -449,7 +465,9 @@ impl Game {
     }
 
     fn float_hook(&mut self, id: i32, wet: bool) {
-        let raining = self.level.raining as i32;
+        let old = rules().only_fish_bite;
+        let raining = (self.level.raining && !old) as i32;
+        let next = old.then(|| (self.next_bite(0), self.random.between(10, 39)));
         let (entity, world) = self.entity_and_world(id);
         super::physics::slide(world, entity, 0.0);
         let drag = [0.92, 0.5][entity.body.on_ground as usize];
@@ -474,8 +492,7 @@ impl Game {
             return;
         }
 
-        *wait = 300 + (pos.x.to_bits() as i32 & 255);
-        *bite = 20;
+        (*wait, *bite) = next.unwrap_or((300 + (pos.x.to_bits() as i32 & 255), 20));
         entity.body.motion.y -= 0.2;
         self.sound(dimension, pos, "random.splash", 0.25, 1.0);
         let splash = wire().particles(4, pos.raised(0.2), Vec3::new(0.25, 0.0, 0.25), 0.2, 10, &[]);

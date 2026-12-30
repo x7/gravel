@@ -113,13 +113,12 @@ impl<'a> PacketReader<'a> {
     }
 
     pub fn string(&mut self, max_chars: usize) -> Decoded<String> {
-        let bytes = self.byte_array(max_chars * 4)?;
-        let text = std::str::from_utf8(bytes).map_err(|_| BadPacket("string is not utf-8"))?;
+        let text = wire().read_text(self, max_chars)?;
         if text.chars().count() > max_chars {
             return Err(BadPacket("string is too long"));
         }
 
-        Ok(text.to_string())
+        Ok(text)
     }
 
     pub fn position(&mut self) -> Decoded<BlockPos> {
@@ -163,7 +162,9 @@ macro_rules! write_numbers {
 
 impl PacketWriter {
     pub fn new(id: i32) -> Self {
-        PacketWriter { data: Vec::new() }.varint(id)
+        PacketWriter {
+            data: vec![wire().packet_id(id)],
+        }
     }
 
     write_numbers! {
@@ -183,7 +184,7 @@ impl PacketWriter {
     }
 
     pub fn varint(mut self, value: i32) -> Self {
-        push_varint(&mut self.data, value);
+        wire().write_number(&mut self.data, value);
 
         self
     }
@@ -200,8 +201,10 @@ impl PacketWriter {
         self
     }
 
-    pub fn string(self, text: &str) -> Self {
-        self.byte_array(text.as_bytes())
+    pub fn string(mut self, text: &str) -> Self {
+        wire().write_text(&mut self.data, text);
+
+        self
     }
 
     pub fn byte_array(self, bytes: &[u8]) -> Self {
@@ -256,6 +259,21 @@ pub fn push_varint(out: &mut Vec<u8>, value: i32) {
     }
 
     out.push(rest as u8);
+}
+
+pub fn push_wide(out: &mut Vec<u8>, text: &str) {
+    let units: Vec<u16> = text.encode_utf16().collect();
+    out.extend((units.len() as i16).to_be_bytes());
+    out.extend(units.iter().flat_map(|unit| unit.to_be_bytes()));
+}
+
+pub fn old_kick(reason: &str) -> Bytes {
+    const KICK: u8 = 0xff;
+
+    let mut ret = vec![KICK];
+    push_wide(&mut ret, reason);
+
+    ret.into()
 }
 
 #[cfg(test)]

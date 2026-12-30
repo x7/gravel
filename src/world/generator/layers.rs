@@ -1,5 +1,6 @@
 use super::biome::*;
 use crate::random::JavaRandom;
+use crate::version::rules;
 
 const FACTOR: i64 = 6364136223846793005;
 const BUMP: i64 = 1442695040888963407;
@@ -43,6 +44,13 @@ enum Step {
     Smooth,
     MixRivers,
     Voronoi,
+    OldLand,
+    OldClimate,
+    OldBiomes,
+    OldRiverSeeds,
+    OldHills,
+    OldShores,
+    Streams,
 }
 
 struct Layer {
@@ -117,7 +125,60 @@ impl Layers {
             layers: Vec::new(),
             coarse: 0,
         };
-        let mut tip = ret.add(seed, Step::Continents, 1, [0; 2]);
+        let (land, rivers) = match rules().ground.classic {
+            true => ret.classic(seed),
+            false => ret.modern(seed),
+        };
+        ret.coarse = ret.add(seed, Step::MixRivers, 100, [land, rivers]);
+        ret.add(seed, Step::Voronoi, 10, [ret.coarse; 2]);
+
+        ret
+    }
+
+    fn classic(&mut self, seed: i64) -> (usize, usize) {
+        let start = self.add(seed, Step::Continents, 1, [0; 2]);
+        let world = [
+            (Step::FuzzyZoom, 2000),
+            (Step::OldLand, 1),
+            (Step::Zoom, 2001),
+            (Step::OldLand, 2),
+            (Step::OldClimate, 2),
+            (Step::Zoom, 2002),
+            (Step::OldLand, 3),
+            (Step::Zoom, 2003),
+            (Step::OldLand, 4),
+            (Step::Mushroom, 5),
+        ];
+        let tip = self.chain(seed, start, &world);
+        let seeds = self.add(seed, Step::OldRiverSeeds, 100, [tip; 2]);
+        let base = self.chain(seed, tip, &[(Step::OldBiomes, 200), (Step::Zoom, 1000), (Step::Zoom, 1001)]);
+        let hills = self.add(seed, Step::OldHills, 1000, [base; 2]);
+        let details = [
+            (Step::Zoom, 1000),
+            (Step::OldLand, 3),
+            (Step::Zoom, 1001),
+            (Step::OldShores, 1000),
+            (Step::Streams, 1000),
+            (Step::Zoom, 1002),
+            (Step::Zoom, 1003),
+            (Step::Smooth, 1000),
+        ];
+        let streams = [
+            (Step::Zoom, 1000),
+            (Step::Zoom, 1001),
+            (Step::Zoom, 1002),
+            (Step::Zoom, 1003),
+            (Step::Zoom, 1004),
+            (Step::Zoom, 1005),
+            (Step::Rivers, 1),
+            (Step::Smooth, 1000),
+        ];
+
+        (self.chain(seed, hills, &details), self.chain(seed, seeds, &streams))
+    }
+
+    fn modern(&mut self, seed: i64) -> (usize, usize) {
+        let mut tip = self.add(seed, Step::Continents, 1, [0; 2]);
         for (step, salt) in [
             (Step::FuzzyZoom, 2000),
             (Step::Land, 1),
@@ -137,19 +198,19 @@ impl Layers {
             (Step::Mushroom, 5),
             (Step::DeepOcean, 4),
         ] {
-            tip = ret.add(seed, step, salt, [tip; 2]);
+            tip = self.add(seed, step, salt, [tip; 2]);
         }
 
-        let seeds = ret.add(seed, Step::RiverSeeds, 100, [tip; 2]);
-        let hill_seeds = ret.chain(seed, seeds, &[(Step::Zoom, 0), (Step::Zoom, 0)]);
+        let seeds = self.add(seed, Step::RiverSeeds, 100, [tip; 2]);
+        let hill_seeds = self.chain(seed, seeds, &[(Step::Zoom, 0), (Step::Zoom, 0)]);
         let base = [
             (Step::Biomes, 200),
             (Step::Zoom, 1000),
             (Step::Zoom, 1001),
             (Step::Edges, 1000),
         ];
-        let base = ret.chain(seed, tip, &base);
-        let hills = ret.add(seed, Step::Hills, 1000, [base, hill_seeds]);
+        let base = self.chain(seed, tip, &base);
+        let hills = self.add(seed, Step::Hills, 1000, [base, hill_seeds]);
         let details = [
             (Step::Sunflowers, 1001),
             (Step::Zoom, 1000),
@@ -160,7 +221,7 @@ impl Layers {
             (Step::Zoom, 1003),
             (Step::Smooth, 1000),
         ];
-        let land = ret.chain(seed, hills, &details);
+        let land = self.chain(seed, hills, &details);
         let streams = [
             (Step::Zoom, 1000),
             (Step::Zoom, 1001),
@@ -171,11 +232,9 @@ impl Layers {
             (Step::Rivers, 1),
             (Step::Smooth, 1000),
         ];
-        let rivers = ret.chain(seed, seeds, &streams);
-        ret.coarse = ret.add(seed, Step::MixRivers, 100, [land, rivers]);
-        ret.add(seed, Step::Voronoi, 10, [ret.coarse; 2]);
+        let rivers = self.chain(seed, seeds, &streams);
 
-        ret
+        (land, rivers)
     }
 
     fn chain(&mut self, seed: i64, from: usize, steps: &[(Step, i64)]) -> usize {
@@ -243,7 +302,14 @@ impl Layers {
             Step::Continents => continents(layer, area),
             Step::FuzzyZoom | Step::Zoom => self.zoom(layer, area),
             Step::Voronoi => self.voronoi(layer, area),
-            Step::Special | Step::Biomes | Step::RiverSeeds | Step::Sunflowers => {
+            Step::Special
+            | Step::Biomes
+            | Step::RiverSeeds
+            | Step::Sunflowers
+            | Step::OldBiomes
+            | Step::OldRiverSeeds
+            | Step::OldClimate
+            | Step::Streams => {
                 let mut ret = self.grid(parent, area);
                 for (cell, (x, z)) in ret.iter_mut().zip(area.cells()) {
                     *cell = change(layer.step, *cell, || layer.dice(x, z));
@@ -280,6 +346,8 @@ impl Layers {
             let dice = || layer.dice(x, z);
             match step {
                 Step::Land => land(&around, dice),
+                Step::OldLand => old_land(&around, dice),
+                Step::OldHills => old_hills(&around, dice),
                 Step::Hills => hills(&around, seeds[middle], dice()),
                 Step::Smooth => smooth(&around, dice),
                 Step::Islands => match around.at(0, 0) == 0 && around.sides() == [0; 4] {
@@ -436,6 +504,17 @@ fn change(step: Step, cell: i32, dice: impl Fn() -> Dice) -> i32 {
             [PLAINS, SUNFLOWER_PLAINS][(dice().below(57) == 0) as usize] as i32
         }
         Step::Biomes => pick_biome(cell, dice),
+        Step::OldBiomes => pick_old_biome(cell, dice),
+        Step::OldRiverSeeds if cell > 0 => dice().below(2) + 2,
+        Step::OldClimate if cell != 0 => [PLAINS, ICE_PLAINS][(dice().below(5) == 0) as usize] as i32,
+        Step::Streams => {
+            let chance = match cell as u8 {
+                SWAMP => 6,
+                JUNGLE | JUNGLE_HILLS => 8,
+                _ => return cell,
+            };
+            [cell, RIVER as i32][(dice().below(chance) == 0) as usize]
+        }
         _ => cell,
     }
 }
@@ -461,6 +540,77 @@ fn pick_biome(cell: i32, dice: impl Fn() -> Dice) -> i32 {
     choices[dice().below(choices.len() as i64) as usize] as i32
 }
 
+fn pick_old_biome(cell: i32, dice: impl Fn() -> Dice) -> i32 {
+    if [OCEAN, MUSHROOM_ISLAND].contains(&(cell as u8)) {
+        return cell;
+    }
+
+    let found = [DESERT, FOREST, EXTREME_HILLS, SWAMP, PLAINS, TAIGA, JUNGLE][dice().below(7) as usize];
+    let frozen = cell != PLAINS as i32 && found != TAIGA;
+
+    [found, ICE_PLAINS][frozen as usize] as i32
+}
+
+fn sunken(cell: i32) -> i32 {
+    [OCEAN, FROZEN_OCEAN][(cell == ICE_PLAINS as i32) as usize] as i32
+}
+
+fn old_land(around: &Around, dice: impl Fn() -> Dice) -> i32 {
+    let cell = around.at(0, 0);
+    let corners = around.corners();
+    if cell != 0 {
+        let shrinks = corners.contains(&0) && dice().below(5) == 0;
+        return [cell, sunken(cell)][shrinks as usize];
+    }
+
+    if corners == [0; 4] {
+        return 0;
+    }
+
+    let mut dice = dice();
+    let ret = grown(corners, &mut dice);
+
+    [sunken(ret), ret][(dice.below(3) == 0) as usize]
+}
+
+fn grown(corners: [i32; 4], dice: &mut Dice) -> i32 {
+    let (mut count, mut ret) = (0, 1);
+    for corner in corners.into_iter().filter(|corner| *corner != 0) {
+        count += 1;
+        if dice.below(count) == 0 {
+            ret = corner;
+        }
+    }
+
+    ret
+}
+
+fn old_hills(around: &Around, dice: impl Fn() -> Dice) -> i32 {
+    let cell = around.at(0, 0);
+    let hill = match cell as u8 {
+        DESERT => DESERT_HILLS,
+        FOREST => FOREST_HILLS,
+        TAIGA => TAIGA_HILLS,
+        PLAINS => FOREST,
+        ICE_PLAINS => ICE_MOUNTAINS,
+        JUNGLE => JUNGLE_HILLS,
+        _ => return cell,
+    };
+    let rises = dice().below(3) == 0 && around.sides() == [cell; 4];
+
+    [cell, hill as i32][rises as usize]
+}
+
+fn old_shore(cell: u8, sides: [u8; 4]) -> u8 {
+    let coastal = sides.contains(&OCEAN);
+    match cell {
+        MUSHROOM_ISLAND => [MUSHROOM_ISLAND, MUSHROOM_SHORE][coastal as usize],
+        EXTREME_HILLS => [EXTREME_HILLS_EDGE, EXTREME_HILLS][(sides == [cell; 4]) as usize],
+        OCEAN | RIVER | SWAMP => cell,
+        _ => [cell, BEACH][coastal as usize],
+    }
+}
+
 fn land(around: &Around, dice: impl Fn() -> Dice) -> i32 {
     let cell = around.at(0, 0);
     let corners = around.corners();
@@ -474,13 +624,7 @@ fn land(around: &Around, dice: impl Fn() -> Dice) -> i32 {
     }
 
     let mut dice = dice();
-    let (mut count, mut ret) = (0, 1);
-    for corner in corners.into_iter().filter(|corner| *corner != 0) {
-        count += 1;
-        if dice.below(count) == 0 {
-            ret = corner;
-        }
-    }
+    let ret = grown(corners, &mut dice);
 
     [0, ret][(dice.below(3) == 0 || ret == FREEZING) as usize]
 }
@@ -494,9 +638,11 @@ fn settle(around: &Around, step: Step) -> i32 {
         Step::DeepOcean if cell == 0 && sides == [0; 4] => DEEP_OCEAN as i32,
         Step::Edges => edge(cell as u8, sides.map(|side| side as u8)) as i32,
         Step::Shores => shore(cell as u8, sides.map(|side| side as u8)) as i32,
+        Step::OldShores => old_shore(cell as u8, sides.map(|side| side as u8)) as i32,
         Step::Rivers => {
             let kind = |seed: i32| [seed, 2 + (seed & 1)][(seed >= 2) as usize];
-            [RIVER as i32, -1][sides.iter().all(|side| kind(*side) == kind(cell)) as usize]
+            let dry = cell != 0 || !rules().ground.classic;
+            [RIVER as i32, -1][(dry && sides.iter().all(|side| kind(*side) == kind(cell))) as usize]
         }
         _ => cell,
     }
@@ -587,7 +733,8 @@ fn hill_form(biome: u8, dice: &mut Dice) -> u8 {
 
 fn with_river(land: i32, river: i32) -> i32 {
     let biome = land as u8;
-    if river != RIVER as i32 || is_ocean(biome) {
+    let sea = biome == OCEAN || is_ocean(biome) && !rules().ground.classic;
+    if river != RIVER as i32 || sea {
         return land;
     }
 

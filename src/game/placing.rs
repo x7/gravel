@@ -194,7 +194,7 @@ impl Game {
         let player = &self.players[&id];
         let pos = placement.pos;
         let dimension = player.body.dimension;
-        let near = player.eyes().distance_squared(pos.center()) < REACH_SQUARED;
+        let near = player.body.pos.distance_squared(pos.center()) < REACH_SQUARED;
         let ready = player.teleporting.is_none() && player.sleeping.is_none();
         let active = near && ready && !player.is_spectator();
         let answer = self.click_block(id, pos, face, active);
@@ -632,7 +632,8 @@ fn fill_data(data: &mut Compound, state: BlockState, stack: &ItemStack, aim: &Ai
     match state.id() {
         blocks::SKULL => {
             data.set("SkullType", stack.damage as i8);
-            data.set("Rot", [0, aim.rotation() as i8][(state.meta() == 1) as usize]);
+            let turned = (aim.rotation() + 8) & 15;
+            data.set("Rot", [0, turned as i8][(state.meta() == 1) as usize]);
             if let Some(owner) = stack.tag.as_ref().and_then(|tag| tag.get("SkullOwner")) {
                 set_owner(data, owner);
             }

@@ -1,3 +1,5 @@
+use crate::version::rules;
+
 pub const OCEAN: u8 = 0;
 pub const PLAINS: u8 = 1;
 pub const DESERT: u8 = 2;
@@ -96,6 +98,32 @@ const COMMON: [Shape; 40] = [
     shape(1.5, 0.025, 2.0),
 ];
 
+const CLASSIC: [Shape; 23] = [
+    shape(-1.0, 0.4, 0.5),
+    shape(0.1, 0.3, 0.8),
+    shape(0.1, 0.2, 2.0),
+    shape(0.3, 1.5, 0.2),
+    shape(0.1, 0.3, 0.7),
+    shape(0.1, 0.4, 0.05),
+    shape(-0.2, 0.1, 0.8),
+    shape(-0.5, 0.0, 0.5),
+    shape(0.1, 0.3, 2.0),
+    shape(0.1, 0.3, 0.5),
+    shape(-1.0, 0.5, 0.0),
+    shape(-0.5, 0.0, 0.0),
+    shape(0.1, 0.3, 0.0),
+    shape(0.3, 1.3, 0.0),
+    shape(0.2, 1.0, 0.9),
+    shape(-1.0, 0.1, 0.9),
+    shape(0.0, 0.1, 0.8),
+    shape(0.3, 0.8, 2.0),
+    shape(0.3, 0.7, 0.7),
+    shape(0.3, 0.8, 0.05),
+    shape(0.2, 0.8, 0.2),
+    shape(0.2, 0.4, 1.2),
+    shape(1.8, 0.5, 1.2),
+];
+
 const RARE: [(u8, Shape); 21] = [
     (1, shape(0.125, 0.05, 0.8)),
     (2, shape(0.225, 0.25, 2.0)),
@@ -137,6 +165,10 @@ pub fn climate(biome: u8) -> (f32, f32) {
 }
 
 pub fn shape_of(biome: u8) -> &'static Shape {
+    if rules().ground.classic {
+        return CLASSIC.get(biome as usize).unwrap_or(&CLASSIC[PLAINS as usize]);
+    }
+
     let rare = RARE.iter().find(|(normal, _)| biome >= 128 && *normal == biome - 128);
 
     match rare {

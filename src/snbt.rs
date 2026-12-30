@@ -1,4 +1,5 @@
 use crate::nbt::{Compound, Tag};
+use crate::version::rules;
 
 struct Parser<'a> {
     text: &'a [u8],
@@ -50,6 +51,41 @@ fn plain(text: &str) -> Tag {
         "false" => Tag::Byte(0),
         _ => Tag::String(text.to_string()),
     })
+}
+
+fn exact(name: &str, tag: Tag) -> Tag {
+    let Tag::Int(value) = tag else {
+        return tag;
+    };
+
+    match name {
+        _ if !rules().exact_numbers => tag,
+        "Count" | "Slot" | "Flight" | "Flicker" | "Trail" | "Type" | "Id" | "Amplifier" | "Ambient" | "SkullType"
+        | "Rot" | "note" => Tag::Byte(value as i8),
+        "id"
+        | "lvl"
+        | "Damage"
+        | "Delay"
+        | "MinSpawnDelay"
+        | "MaxSpawnDelay"
+        | "SpawnCount"
+        | "SpawnRange"
+        | "MaxNearbyEntities"
+        | "RequiredPlayerRange"
+        | "BurnTime"
+        | "CookTime"
+        | "BrewTime" => Tag::Short(value as i16),
+        _ => tag,
+    }
+}
+
+fn as_ints(tags: &[Tag]) -> Option<Vec<i32>> {
+    let whole = |tag: &Tag| match tag {
+        Tag::Int(value) => Some(*value),
+        _ => None,
+    };
+
+    tags.iter().map(whole).collect::<Option<_>>().filter(|_| !tags.is_empty())
 }
 
 impl Parser<'_> {
@@ -133,7 +169,7 @@ impl Parser<'_> {
                 return Err(self.problem("expected a name and a colon"));
             }
 
-            let value = self.value()?;
+            let value = exact(&name, self.value()?);
             ret.set(&name, value);
             if !self.eat(b',') && self.peek() != b'}' {
                 return Err(self.problem("expected , or }"));
@@ -167,7 +203,7 @@ impl Parser<'_> {
             return Err(self.problem("a list can only hold one kind of value"));
         }
 
-        Ok(Tag::List(ret))
+        Ok(as_ints(&ret).map_or(Tag::List(ret), Tag::IntArray))
     }
 }
 
@@ -215,6 +251,9 @@ mod tests {
         let deep = tag.compound("deep").unwrap();
         assert_eq!(deep.number("x"), Some(-2.5));
         assert_eq!(deep.string("word"), Some("minecraft:stone"));
+        assert_eq!(parse("{colors:[255,-1]}").unwrap().get("colors"), Some(&Tag::IntArray(vec![255, -1])));
+        let enchant = parse("{lvl:3}").unwrap();
+        assert_eq!(enchant.get("lvl"), Some(&[Tag::Int(3), Tag::Short(3)][rules().exact_numbers as usize]));
         assert!(parse("{a:1").is_err() && parse("{a}").is_err() && parse("[1,2]").is_err());
     }
 

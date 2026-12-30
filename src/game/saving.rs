@@ -334,10 +334,14 @@ fn save_kind(entity: &Entity) -> Option<Compound> {
         EntityKind::Orb { value, .. } => ret.with("Value", *value as i16).with("Age", entity.body.age as i16),
         EntityKind::Arrow(arrow) => {
             let (pos, state) = arrow.stuck_in.unwrap_or((entity.body.block(), BlockState::AIR));
+            let stuck = match rules().numbered_saves {
+                true => Tag::Byte(state.id() as i8),
+                false => items::to_saved(state.id() as i16),
+            };
             ret.with("xTile", pos.x as i16)
                 .with("yTile", pos.y as i16)
                 .with("zTile", pos.z as i16)
-                .with("inTile", items::to_saved(state.id() as i16))
+                .with("inTile", stuck)
                 .with("inData", state.meta() as i8)
                 .with("inGround", arrow.stuck_in.is_some())
                 .with("life", arrow.stuck_ticks as i16)
@@ -469,7 +473,7 @@ fn save_horse(ret: Compound, horse: &Horse) -> Compound {
 
 fn block_named(compound: &Compound, names: [&str; 2], data: &str) -> Option<BlockState> {
     let named = compound.string(names[0]).and_then(blocks::find);
-    let id = named.or(compound.int(names[1]).map(|id| id as u16)).filter(|id| blocks::exists(*id))?;
+    let id = named.or(compound.int(names[1]).map(|id| id as u16 & 255)).filter(|id| blocks::exists(*id))?;
 
     Some(BlockState::new(id, compound.int_or(data, 0) as u8))
 }

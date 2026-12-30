@@ -1,3 +1,6 @@
+mod v1_6_1;
+mod v1_6_2;
+mod v1_6_4;
 mod v1_7_10;
 mod v1_7_5;
 mod v1_8_9;
@@ -10,6 +13,7 @@ use crate::game::mob::MobKind;
 use crate::game::trading::Market;
 use crate::item::ItemStack;
 use crate::net::packets::Wire;
+use crate::random::Dice;
 use crate::world::generator::canvas::Canvas;
 use crate::world::generator::structures::loot::{Entry, Loot};
 use crate::world::position::{BlockPos, Face};
@@ -34,7 +38,14 @@ pub struct Version {
     pub rules: Rules,
 }
 
-pub static ALL: [&Version; 3] = [&v1_7_5::VERSION, &v1_7_10::VERSION, &v1_8_9::VERSION];
+pub static ALL: [&Version; 6] = [
+    &v1_6_1::VERSION,
+    &v1_6_2::VERSION,
+    &v1_6_4::VERSION,
+    &v1_7_5::VERSION,
+    &v1_7_10::VERSION,
+    &v1_8_9::VERSION,
+];
 static CURRENT: OnceLock<&Version> = OnceLock::new();
 
 pub fn find(name: &str) -> Option<&'static Version> {
@@ -66,6 +77,8 @@ pub fn rules() -> &'static Rules {
 pub type Vein = (BlockState, i32, i32, i32);
 
 pub struct Ground {
+    pub classic: bool,
+    pub ceiling: i32,
     pub veins: &'static [Vein],
     pub veins_reach_their_end: bool,
     pub red_sandstone: bool,
@@ -87,8 +100,10 @@ pub struct Rooms {
     pub chest_facing: fn(&Canvas, BlockPos) -> Face,
     pub furnaces_face_the_room: bool,
     pub torches_find_walls: bool,
+    pub enchant_book: fn(&mut dyn Dice) -> Vec<(i16, i16)>,
     pub temple_trim: u16,
     pub unturned: u8,
+    pub wells_never_sandy: bool,
     pub hut_pot: u8,
 }
 
@@ -103,9 +118,15 @@ pub struct Rules {
     pub tnt_blast_height: f64,
     pub charged_creepers_behead: bool,
     pub numbered_saves: bool,
+    pub exact_numbers: bool,
     pub plain_texts: bool,
     pub hooks_saved_in_wall: bool,
     pub people_by_name: bool,
+    pub clients_keep_stats: bool,
+    pub only_fish_bite: bool,
+    pub pots_are_numbered: bool,
+    pub biggest_portal: [i32; 2],
+    pub portals_know_their_side: bool,
     pub level_cost: fn(i32) -> i32,
     pub anvil: fn(&ItemStack, Option<&ItemStack>, Option<&str>, bool) -> Option<Work>,
     pub trades: Market,

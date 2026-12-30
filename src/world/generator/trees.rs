@@ -150,9 +150,13 @@ fn is_brush(state: BlockState) -> bool {
 }
 
 fn is_growable(state: BlockState) -> bool {
-    let plant = matches!(state.id(), blocks::GRASS | blocks::DIRT | blocks::SAPLING | blocks::VINE);
+    let plant = matches!(state.id(), blocks::SAPLING | blocks::VINE) && !rules().ground.classic;
 
-    is_open(state) || plant || state.is_log()
+    is_open(state) || plant || matches!(state.id(), blocks::GRASS | blocks::DIRT) || state.is_log()
+}
+
+fn lets_trees_in(state: BlockState) -> bool {
+    [is_growable, is_open][rules().ground.classic as usize](state)
 }
 
 fn is_solid(state: BlockState) -> bool {
@@ -318,7 +322,7 @@ fn birch(ground: &mut impl Ground, pos: BlockPos, kind: TreeKind, random: &mut J
         height += random.below(7);
     }
 
-    if !has_room(ground, pos, height, widening(height, 2), is_growable) || !is_soil(ground, pos.down()) {
+    if !has_room(ground, pos, height, widening(height, 2), lets_trees_in) || !is_soil(ground, pos.down()) {
         return false;
     }
 
@@ -334,7 +338,7 @@ fn pine(ground: &mut impl Ground, pos: BlockPos, random: &mut JavaRandom) -> boo
     let bare = height - random.below(2) - 3;
     let widest = 1 + random.below(height - bare + 1);
     let room = |up: i32| [widest, 0][(up < bare) as usize];
-    if !has_room(ground, pos, height, room, is_growable) || !is_soil(ground, pos.down()) {
+    if !has_room(ground, pos, height, room, lets_trees_in) || !is_soil(ground, pos.down()) {
         return false;
     }
 
@@ -594,14 +598,21 @@ fn round_disc(ground: &mut impl Ground, middle: BlockPos, radius: i32, leaf: Blo
 
 fn giant_jungle(ground: &mut impl Ground, pos: BlockPos, random: &mut JavaRandom) -> bool {
     let kind = TreeKind::GiantJungle;
-    let height = random.below(3) + 10 + random.below(20);
+    let classic = rules().ground.classic;
+    let height = match classic {
+        true => random.below(20) + 10 + random.below(3),
+        false => random.below(3) + 10 + random.below(20),
+    };
     if !is_giant_spot(ground, pos, height) {
         return false;
     }
 
     CORNERS.iter().for_each(|(dx, dz)| ground.set(pos.offset(*dx, -1, *dz), DIRT));
-    for down in -2..=0 {
-        wide_disc(ground, pos.offset(0, height + down, 0), 3 - down, kind.leaves());
+    match classic {
+        true => ragged_canopy(ground, pos.offset(0, height, 0), 2, random),
+        false => (-2..=0).for_each(|down| {
+            wide_disc(ground, pos.offset(0, height + down, 0), 3 - down, kind.leaves());
+        }),
     }
 
     let mut up = height - 2 - random.below(4);
@@ -629,13 +640,36 @@ fn giant_jungle(ground: &mut impl Ground, pos: BlockPos, random: &mut JavaRandom
     true
 }
 
+fn ragged_canopy(ground: &mut impl Ground, top: BlockPos, size: i32, random: &mut JavaRandom) {
+    for down in (0..=2).rev() {
+        let radius = size + 1 + down;
+        for (dx, dz) in ring(-radius, radius + 1) {
+            let gap = dx * dx + dz * dz;
+            let near = (dx >= 0 || dz >= 0 || gap <= radius * radius)
+                && (dx <= 0 && dz <= 0 || gap <= (radius + 1) * (radius + 1));
+            if near && (random.below(4) != 0 || gap <= (radius - 1) * (radius - 1)) {
+                put_leaf(ground, top.offset(dx, -down, dz), TreeKind::GiantJungle.leaves());
+            }
+        }
+    }
+}
+
 fn giant_branch(ground: &mut impl Ground, joint: BlockPos, random: &mut JavaRandom) {
     let angle = random.float() * std::f32::consts::PI * 2.0;
+    if rules().ground.classic {
+        let tip = joint.offset((0.5 + cos(angle) * 4.0) as i32, 0, (0.5 + sin(angle) * 4.0) as i32);
+        ragged_canopy(ground, tip, 0, random);
+    }
+
     let mut tip = joint;
     for step in 0..5 {
         let (dx, dz) = ((1.5 + cos(angle) * step as f32) as i32, (1.5 + sin(angle) * step as f32) as i32);
         tip = joint.offset(dx, 0, dz);
         ground.set(tip.offset(0, step / 2 - 3, 0), TreeKind::GiantJungle.log());
+    }
+
+    if rules().ground.classic {
+        return;
     }
 
     for down in (0..=1 + random.below(2)).rev() {
@@ -713,7 +747,7 @@ fn line(from: BlockPos, to: BlockPos) -> impl Iterator<Item = BlockPos> {
 }
 
 fn blocked_at(ground: &impl Ground, from: BlockPos, to: BlockPos) -> Option<i32> {
-    line(from, to).position(|pos| !is_growable(ground.block(pos))).map(|idx| idx as i32)
+    line(from, to).position(|pos| !lets_trees_in(ground.block(pos))).map(|idx| idx as i32)
 }
 
 fn limb(ground: &mut impl Ground, from: BlockPos, to: BlockPos) {

@@ -431,9 +431,10 @@ fn lamp(painter: &mut Painter) {
 
 pub fn part(building: Building, desert: bool) -> Part {
     let Building { kind, rolls, .. } = building;
+    let sandy = desert && !(kind == Kind::Well && rules().rooms.wells_never_sandy);
 
     Part::new(building.bounds, building.facing, false, move |painter| {
-        painter.desert = desert;
+        painter.desert = sandy;
         match kind {
             Kind::Well => well(painter),
             Kind::Road => road(painter),

@@ -9,15 +9,15 @@ use super::layers::{Area, Layers};
 use super::noise::{Lattice, Perlin, Simplex, mix, spread};
 use super::stages::{Stages, Terrain};
 use super::structures::{OVERWORLD, Site, Structures};
-use super::surface::{SEA_LEVEL, Surface};
+use super::surface::{Grain, SEA_LEVEL, Surface};
 use super::trees::Ground;
 use crate::data::blocks::{self, BlockState};
 use crate::random::JavaRandom;
+use crate::version::rules;
 use crate::world::chunk::Chunk;
 use crate::world::position::{BlockPos, ChunkPos};
 
 const SCALE: f64 = 684.412;
-const LEVELS: usize = 33;
 
 static WEIGHTS: LazyLock<[f32; 25]> = LazyLock::new(|| {
     std::array::from_fn(|idx| {
@@ -75,7 +75,10 @@ impl Overworld {
         let low = Perlin::new(&mut random, 16);
         let high = Perlin::new(&mut random, 16);
         let blend = Perlin::new(&mut random, 8);
-        let grain = Simplex::new(&mut random, 4);
+        let grain = match rules().ground.classic {
+            true => Grain::Rough(Perlin::new(&mut random, 4)),
+            false => Grain::Smooth(Simplex::new(&mut random, 4)),
+        };
         Perlin::new(&mut random, 10);
 
         Overworld {
@@ -115,9 +118,11 @@ impl Overworld {
 
     fn density(&self, pos: ChunkPos) -> Vec<f64> {
         let (x, z) = (pos.x * 4, pos.z * 4);
+        let ceiling = rules().ground.ceiling;
+        let levels = ceiling as usize / 8 + 1;
         let lattice = |scale: [f64; 3]| Lattice {
             start: [x, 0, z],
-            size: [5, LEVELS, 5],
+            size: [5, levels, 5],
             scale,
         };
         let biomes = self.layers.coarse(Area {
@@ -135,15 +140,15 @@ impl Overworld {
         let high = self.high.sample(lattice([SCALE; 3]));
         let mut ret = Vec::with_capacity(low.len());
         for idx in 0..low.len() {
-            let (column, level) = (idx / LEVELS, idx % LEVELS);
+            let (column, level) = (idx / levels, idx % levels);
             let (bumps, height) = land_shape(&biomes, column / 5, column % 5);
             let height = (height + lift(depth[column]) * 0.2) * 8.5 / 8.0;
-            let gap = (level as f64 - (8.5 + height * 4.0)) * 12.0 * 128.0 / 256.0 / bumps;
+            let gap = (level as f64 - (8.5 + height * 4.0)) * 12.0 * 128.0 / ceiling as f64 / bumps;
             let gap = [gap, gap * 4.0][(gap < 0.0) as usize];
             let amount = ((blend[idx] / 10.0 + 1.0) / 2.0).clamp(0.0, 1.0);
             let density = mix(amount, low[idx] / 512.0, high[idx] / 512.0) - gap;
-            let ceiling = ((level as f64 - 29.0) / 3.0).max(0.0);
-            ret.push(density * (1.0 - ceiling) - 10.0 * ceiling);
+            let fading = ((level as f64 - (levels - 4) as f64) / 3.0).max(0.0);
+            ret.push(density * (1.0 - fading) - 10.0 * fading);
         }
 
         ret
@@ -182,7 +187,7 @@ impl Terrain for Overworld {
 
     fn shape(&self, pos: ChunkPos) -> Chunk {
         let mut chunk = Chunk::empty(pos, true);
-        spread(&self.density(pos), [4, 32, 4], [4, 8, 4], |[x, y, z], density| {
+        spread(&self.density(pos), [4, rules().ground.ceiling as usize / 8, 4], [4, 8, 4], |[x, y, z], density| {
             let y = y as i32;
             if density > 0.0 {
                 return chunk.set_block(x, y, z, BlockState::new(blocks::STONE, 0));
@@ -213,15 +218,16 @@ impl Terrain for Overworld {
 
     fn decorate(&self, canvas: &mut Canvas, random: &mut JavaRandom, village: bool) {
         let corner = canvas.corner;
+        let ceiling = rules().ground.ceiling;
         let biome = canvas.biome(corner.x + 16, corner.z + 16);
         if !features::is_dry(biome) && !village && random.below(4) == 0 {
-            let (dx, dy, dz) = (random.below(16) + 8, random.below(256), random.below(16) + 8);
+            let (dx, dy, dz) = (random.below(16) + 8, random.below(ceiling), random.below(16) + 8);
             features::lake(canvas, corner.offset(dx, dy, dz), blocks::WATER, random);
         }
 
         if !village && random.below(8) == 0 {
             let dx = random.below(16) + 8;
-            let limit = random.below(248) + 8;
+            let limit = random.below(ceiling - 8) + 8;
             let (dy, dz) = (random.below(limit), random.below(16) + 8);
             if dy < SEA_LEVEL || random.below(10) == 0 {
                 features::lake(canvas, corner.offset(dx, dy, dz), blocks::LAVA, random);
@@ -229,7 +235,7 @@ impl Terrain for Overworld {
         }
 
         for _ in 0..8 {
-            let (dx, dy, dz) = (random.below(16) + 8, random.below(256), random.below(16) + 8);
+            let (dx, dy, dz) = (random.below(16) + 8, random.below(ceiling), random.below(16) + 8);
             features::dungeon(canvas, corner.offset(dx, dy, dz), random);
         }
 
@@ -289,12 +295,15 @@ mod tests {
 
     #[test]
     fn spawn_is_where_the_real_game_puts_it() {
-        let known = [
-            (12, -128, 252),
-            (-4530634556500121041, 236, 224),
-            (2151901553968352745, -156, 244),
-            (8091867987493326313, 20, -124),
-        ];
+        let known = match rules().ground.classic {
+            true => [(12, -157, 235), (1, 188, 252), (20261, -76, 248), (77, 16, 84)],
+            false => [
+                (12, -128, 252),
+                (-4530634556500121041, 236, 224),
+                (2151901553968352745, -156, 244),
+                (8091867987493326313, 20, -124),
+            ],
+        };
         for (seed, x, z) in known {
             let spawn = Overworld::new(seed, true).find_spawn();
             assert_eq!((spawn.x, spawn.z), (x, z), "seed {seed}");
@@ -311,6 +320,7 @@ mod tests {
             checksum(&EndIsland::new(12, false).shape(ChunkPos::new(1, 2))),
         ];
         let expected = match current().name {
+            "1.6.1" | "1.6.2" | "1.6.4" => [2706880960, 3763902487, 2422478976, 1267684256],
             "1.7.5" | "1.7.10" => [4148638112, 3050225444, 2422478976, 1267684256],
             _ => [1399721392, 2076323292, 2422478976, 1267684256],
         };

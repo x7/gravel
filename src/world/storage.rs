@@ -203,7 +203,7 @@ fn write_tick(tick: &(BlockPos, u16, i64)) -> Tag {
 
     Tag::Compound(
         Compound::new()
-            .with("i", items::to_saved(*block as i16))
+            .with("i", items::block_to_saved(*block))
             .with("x", pos.x)
             .with("y", pos.y)
             .with("z", pos.z)

@@ -1,4 +1,4 @@
-use crate::data::{blocks, items};
+use crate::data::{blocks, enchantments, items};
 use crate::game::enchanting::{choose, enchanted};
 use crate::item::{ItemStack, Slot};
 use crate::random::Dice;
@@ -176,12 +176,27 @@ pub struct Order {
     count: i32,
 }
 
+pub fn rich_book(random: &mut dyn Dice) -> Vec<(i16, i16)> {
+    choose(random, items::BOOK, 30)
+}
+
+pub fn plain_book(random: &mut dyn Dice) -> Vec<(i16, i16)> {
+    let list = enchantments::all();
+    let found = &list[random.below(list.len() as i32) as usize];
+    let extra = match found.max_level {
+        1 => 0,
+        max => random.below(max as i32),
+    };
+
+    vec![(found.id, 1 + extra as i16)]
+}
+
 impl Order {
     pub fn roll(loot: Loot, low: i32, range: i32, random: &mut impl Dice) -> Self {
         let list = (rules().rooms.loot)(loot);
         let has_book = list.iter().any(|entry| entry.0 == items::ENCHANTED_BOOK);
         let blank = ItemStack::new(items::BOOK, 1, 0);
-        let book = has_book.then(|| enchanted(&blank, &choose(random, items::BOOK, 30)));
+        let book = has_book.then(|| enchanted(&blank, &(rules().rooms.enchant_book)(random)));
         let extra = match range {
             0 => 0,
             _ => random.below(range),

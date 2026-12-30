@@ -1,11 +1,12 @@
 import minecraftData from 'minecraft-data';
 import protocol from 'minecraft-protocol';
 import { sleep, until } from './harness.mjs';
+import { OldClient, PROTOCOLS } from './old_client.mjs';
 
 const EMPTY = { blockId: -1 };
 
 export function speakLike(version) {
-    if(version === '1.7.10') {
+    if(version === '1.7.10' || PROTOCOLS[version]) {
         return;
     }
 
@@ -19,13 +20,14 @@ export const stack = (blockId, itemCount = 1, itemDamage = 0) => ({ blockId, ite
 export const at = ({ location }, x, y, z) => location.x === x && location.y === y && location.z === z;
 
 export class OldBot {
-    constructor(server, username, version = '1.7') {
+    constructor(server, username, version = server.speaks ?? '1.7') {
         this.username = username;
         this.log = [];
         this.clicks = 0;
         this.window = 0;
         this.slots = {};
-        this.client = protocol.createClient({ host: '127.0.0.1', port: server.port, username, version, auth: 'offline' });
+        const options = { host: '127.0.0.1', port: server.port, username, version, auth: 'offline' };
+        this.client = PROTOCOLS[version] ? new OldClient(options) : protocol.createClient(options);
         this.client.on('packet', (data, meta) => this.read(meta.name, data));
         this.client.on('error', error => this.log.push(['error', error.message]));
     }

@@ -35,7 +35,7 @@ fn invalid(message: &str) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, message)
 }
 
-fn peek_varint(data: &[u8], max_bytes: usize) -> io::Result<Option<(usize, usize)>> {
+pub fn peek_varint(data: &[u8], max_bytes: usize) -> io::Result<Option<(usize, usize)>> {
     let mut ret = 0usize;
     for (idx, byte) in data.iter().take(max_bytes).enumerate() {
         ret |= ((byte & 0x7f) as usize) << (idx * 7);
@@ -103,7 +103,8 @@ impl FrameReader {
     }
 
     fn take_frame(&mut self) -> io::Result<Option<Vec<u8>>> {
-        let Some((len, header)) = peek_varint(&self.buffer, 3)? else {
+        let split = wire().split(&self.buffer).map_err(|error| invalid(error.0))?;
+        let Some((header, len)) = split else {
             return Ok(None);
         };
 
@@ -162,7 +163,7 @@ impl FrameWriter {
 
     pub async fn send(&mut self, packets: &[Bytes]) -> io::Result<()> {
         let mut out = Vec::with_capacity(packets.iter().map(|packet| packet.len() + 8).sum());
-        for packet in packets {
+        for packet in packets.iter().filter(|packet| !packet.is_empty()) {
             self.frame(&mut out, &wire().seal(packet.clone()))?;
         }
 
@@ -173,9 +174,13 @@ impl FrameWriter {
         self.socket.write_all(&out).await
     }
 
+    pub async fn send_raw(&mut self, data: &[u8]) -> io::Result<()> {
+        self.socket.write_all(data).await
+    }
+
     fn frame(&self, out: &mut Vec<u8>, packet: &[u8]) -> io::Result<()> {
         let Some(threshold) = self.threshold else {
-            push_varint(out, packet.len() as i32);
+            wire().write_length(out, packet.len());
             out.extend(packet);
             return Ok(());
         };

@@ -5,6 +5,7 @@ use super::plan::{Bounds, Spot};
 use crate::data::blocks::{self, BlockState};
 use crate::item::slots_to_nbt;
 use crate::nbt::Compound;
+use crate::version::rules;
 use crate::world::generator::trees::Ground;
 use crate::world::position::Face;
 
@@ -72,6 +73,11 @@ fn tunnel(painter: &mut Painter, rails: bool, spiders: bool) {
 
         for spot in [[1, 2, z - 1], [1, 2, z + 1]] {
             let lit = painter.random.float() < 0.05;
+            if lit && rules().rooms.torches_find_walls {
+                painter.loose_torches(&[spot]);
+                continue;
+            }
+
             if lit && is_full(painter.canvas.block(painter.at(spot).side(Face::West))) {
                 painter.lay(spot, TORCH);
             }

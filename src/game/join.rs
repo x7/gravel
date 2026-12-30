@@ -12,7 +12,6 @@ use crate::game::people;
 use crate::item::{slots_from_nbt, slots_to_nbt};
 use crate::log;
 use crate::nbt::{Compound, Tag};
-use crate::net::codec::PacketWriter;
 use crate::net::packets::{JoinGame, Listed};
 use crate::net::{self, Joined, PacketSender, Profile, Question, Status, format_uuid};
 use crate::text;
@@ -185,8 +184,7 @@ impl Game {
             level_type: self.level_type(),
             reduced_debug: self.level.rule("reducedDebugInfo"),
         }));
-        let brand = PacketWriter::new(0).string("Gravel").finish();
-        player.send(wire().plugin_message("MC|Brand", &brand[1..]));
+        player.send(wire().brand("Gravel"));
         player.send(wire().difficulty(self.difficulty));
         player.send_abilities();
         player.send(wire().held_slot(player.inventory.held));

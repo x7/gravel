@@ -28,6 +28,8 @@ jobs:
           cargo test --release --locked
           GRAVEL_VERSION=1.7.10 cargo test --release --locked
           GRAVEL_VERSION=1.7.5 cargo test --release --locked
+          GRAVEL_VERSION=1.6.4 cargo test --release --locked
+          GRAVEL_VERSION=1.6.1 cargo test --release --locked
 
       - name: Build for Linux
         if: runner.os == 'Linux'

@@ -1,7 +1,7 @@
 pub mod codec;
 pub mod connection;
 pub mod crypto;
-mod login;
+pub mod login;
 pub mod packets;
 pub mod serverbound;
 

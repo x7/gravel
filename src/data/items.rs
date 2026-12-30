@@ -111,6 +111,13 @@ pub fn to_saved(id: i16) -> Tag {
     }
 }
 
+pub fn block_to_saved(id: u16) -> Tag {
+    match to_saved(id as i16) {
+        Tag::Short(id) => Tag::Int(id as i32),
+        name => name,
+    }
+}
+
 pub fn from_saved(saved: &Tag) -> Option<i16> {
     match saved {
         Tag::String(name) => find(name),

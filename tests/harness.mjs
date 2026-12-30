@@ -48,12 +48,13 @@ export class Server {
 
     async start() {
         const binary = process.env.GRAVEL ?? join(ROOT, 'target/release/gravel');
+        const from = this.lines.length;
         this.process = spawn(binary, { cwd: this.folder });
         const read = data => this.lines.push(...String(data).split('\n').filter(Boolean));
         this.process.stdout.on('data', read);
         this.process.stderr.on('data', read);
         this.exit = new Promise(done => this.process.on('exit', code => done(code)));
-        await until(() => this.lines.some(line => line.includes('Ready in')), 'server start', 15000);
+        await until(() => this.lines.slice(from).some(line => line.includes('Ready in')), 'server start', 15000);
     }
 
     async command(line, answer) {
