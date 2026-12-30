@@ -11,6 +11,7 @@ use crate::fire;
 use crate::item::ItemStack;
 use crate::nbt::{Compound, Tag};
 use crate::net::serverbound::Placement;
+use crate::version::rules;
 use crate::version::wire;
 use crate::world::aabb::Aabb;
 use crate::world::position::{BlockPos, Face, SIDES, Vec3};
@@ -633,7 +634,7 @@ fn fill_data(data: &mut Compound, state: BlockState, stack: &ItemStack, aim: &Ai
             data.set("SkullType", stack.damage as i8);
             data.set("Rot", [0, aim.rotation() as i8][(state.meta() == 1) as usize]);
             if let Some(owner) = stack.tag.as_ref().and_then(|tag| tag.get("SkullOwner")) {
-                data.set("Owner", owner_tag(owner));
+                set_owner(data, owner);
             }
         }
         blocks::STANDING_BANNER | blocks::WALL_BANNER => {
@@ -647,10 +648,16 @@ fn fill_data(data: &mut Compound, state: BlockState, stack: &ItemStack, aim: &Ai
     }
 }
 
-fn owner_tag(owner: &Tag) -> Tag {
-    match owner {
-        Tag::String(name) => Tag::Compound(Compound::new().with("Name", name.as_str())),
-        other => other.clone(),
+fn set_owner(data: &mut Compound, owner: &Tag) {
+    let name = match owner {
+        Tag::String(name) => Some(name.as_str()),
+        other => other.as_compound().and_then(|owner| owner.string("Name")),
+    };
+
+    match (rules().people_by_name, owner) {
+        (true, _) => data.set("ExtraType", name.unwrap_or("")),
+        (false, Tag::String(name)) => data.set("Owner", Compound::new().with("Name", name.as_str())),
+        (false, owner) => data.set("Owner", owner.clone()),
     }
 }
 

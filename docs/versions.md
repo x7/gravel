@@ -2,7 +2,7 @@
 
 The game code never asks which version is running. It asks for a rule, like `rules().spectators`, or it uses `wire()` to talk to the client. A version is only the list of its answers, so adding one should not touch the rest of the game.
 
-`src/version/v1_7_10` is a complete example.
+`src/version/v1_7_10` is a complete example, and `src/version/v1_7_5.rs` shows how small a version can be when it is close to another one.
 
 ## The parts of a version
 

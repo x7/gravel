@@ -3,8 +3,8 @@ use super::trading::Trades;
 use crate::data::blocks::{self, BlockState};
 use crate::data::items;
 use crate::data::smelting;
+use crate::game::people;
 use crate::item::{ItemStack, Slot};
-use crate::net::format_uuid;
 use crate::net::packets::{Field, Meta, Metadata};
 use crate::random::Random;
 use crate::version::rules;
@@ -223,7 +223,7 @@ impl Horse {
 }
 
 fn owner_text(owner: Option<u128>) -> String {
-    owner.map_or(String::new(), format_uuid)
+    owner.map_or(String::new(), people::label)
 }
 
 fn first_variant(kind: MobKind, random: &mut Random) -> i32 {

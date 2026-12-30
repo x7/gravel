@@ -5,7 +5,7 @@ use bytes::Bytes;
 
 use super::codec::{Decoded, PacketReader, PacketWriter};
 use super::serverbound::{self, Serverbound};
-use super::{Profile, Property};
+use super::{Profile, Property, format_uuid};
 use crate::data::blocks::BlockState;
 use crate::data::effects::Effect;
 use crate::game::maps::Icon;
@@ -235,6 +235,10 @@ pub fn write_trade(writer: PacketWriter, trade: &Trade) -> PacketWriter {
 pub trait Wire: Sync {
     fn compresses(&self) -> bool {
         true
+    }
+
+    fn player_id(&self, uuid: u128) -> String {
+        format_uuid(uuid)
     }
 
     fn key(&self, writer: PacketWriter, bytes: &[u8]) -> PacketWriter {

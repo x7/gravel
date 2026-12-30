@@ -54,7 +54,9 @@ const WINDOWS: [&str; 12] = [
     "EntityHorse",
 ];
 
-pub struct Packets;
+pub struct Packets {
+    pub sends_skins: bool,
+}
 
 fn wall(facing: i32) -> (i32, i32) {
     [(0, 1), (-1, 0), (0, -1), (1, 0)][facing as usize & 3]
@@ -107,6 +109,13 @@ fn squeezed(data: &[u8]) -> Vec<u8> {
 impl Wire for Packets {
     fn compresses(&self) -> bool {
         false
+    }
+
+    fn player_id(&self, uuid: u128) -> String {
+        match self.sends_skins {
+            true => format_uuid(uuid),
+            false => format!("{uuid:032x}"),
+        }
     }
 
     fn key(&self, writer: PacketWriter, bytes: &[u8]) -> PacketWriter {
@@ -272,12 +281,16 @@ impl Wire for Packets {
     }
 
     fn spawn_player(&self, entity: i32, profile: &Profile, placed: &Placed, held: i16, metadata: &Metadata) -> Bytes {
-        let writer = PacketWriter::new(0x0c).varint(entity).string(&format_uuid(profile.uuid)).string(&profile.name);
+        let id = self.player_id(profile.uuid);
+        let mut writer = PacketWriter::new(0x0c).varint(entity).string(&id).string(&profile.name);
         let write = |writer: PacketWriter, property: &Property| {
             let signature = property.signature.as_deref().unwrap_or("");
             writer.string(&property.name).string(&property.value).string(signature)
         };
-        let writer = writer.varint(profile.properties.len() as i32).each(&profile.properties, write);
+        if self.sends_skins {
+            writer = writer.varint(profile.properties.len() as i32).each(&profile.properties, write);
+        }
+
         let writer = write_spot(writer, placed.spot).i8(angle(placed.yaw)).i8(angle(placed.pitch)).i16(held);
 
         write_metadata(writer, metadata).finish()

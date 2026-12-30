@@ -4,12 +4,13 @@ use crate::data::effects::from_potion;
 use crate::data::{enchantments, items};
 use crate::game::Game;
 use crate::game::access::{Access, Entry, List};
+use crate::game::people;
 use crate::game::player::GameMode;
 use crate::game::saving::write_effects;
 use crate::nbt::{Compound, Tag};
 use crate::net::{Profile, format_uuid, offline_uuid, parse_uuid};
 use crate::world::generator::climate;
-use crate::world::level::read_player;
+use crate::world::level::{players, read_player};
 use crate::{log, snbt, text};
 
 pub const CALLS: Calls = &[
@@ -77,8 +78,9 @@ fn uuids(entries: &[Entry]) -> Tag {
 }
 
 fn known_players(game: &Game) -> Tag {
-    let files = std::fs::read_dir(game.folder.join("playerdata")).into_iter().flatten().flatten();
-    let names = files.filter_map(|file| Some(file.file_name().to_str()?.strip_suffix(".dat")?.to_string()));
+    let files = std::fs::read_dir(players(&game.folder)).into_iter().flatten().flatten();
+    let names =
+        files.filter_map(|file| people::identify(file.file_name().to_str()?.strip_suffix(".dat")?).map(format_uuid));
 
     strings_tag(names)
 }
@@ -161,8 +163,7 @@ fn ban(game: &mut Game, args: &Args) -> Value {
 
 fn find_player(game: &mut Game, args: &Args) -> Value {
     let name = args.text(0);
-    let known = game.names.iter().find(|(_, known)| known.eq_ignore_ascii_case(name));
-    let known = known.map(|(uuid, name)| (*uuid, name.clone()));
+    let known = people::id_of(name).and_then(|uuid| Some((uuid, people::name_of(uuid)?)));
     let looked_up = || game.entry(name, "").ok().map(|entry| (entry.uuid, entry.name));
     let (uuid, name) = known.or_else(looked_up).unwrap_or_else(|| (offline_uuid(name), name.to_string()));
 
@@ -190,10 +191,10 @@ fn offline_part(game: &mut Game, args: &Args) -> Value {
     }
 
     if key == "name" {
-        return game.names.get(&uuid).cloned().pack();
+        return people::name_of(uuid).pack();
     }
 
-    let saved = read_player(&game.folder, &format_uuid(uuid))?;
+    let saved = read_player(&game.folder, uuid)?;
     let played = saved.compound("bukkit");
     match key {
         "first" => played.and_then(|played| played.int("firstPlayed")).pack(),

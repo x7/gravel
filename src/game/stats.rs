@@ -11,8 +11,8 @@ use super::player::Player;
 use super::window::WindowKind;
 use crate::data::blocks;
 use crate::data::items::{self, Tier, ToolKind};
+use crate::game::people;
 use crate::log;
-use crate::net::format_uuid;
 use crate::refused;
 use crate::version::{rules, wire};
 use crate::world::Dimension;
@@ -114,7 +114,7 @@ pub fn is_stat(name: &str) -> bool {
 
 impl Game {
     fn stats_file(&self, player: &Player) -> PathBuf {
-        self.folder.join("stats").join(format!("{}.json", format_uuid(player.profile.uuid)))
+        self.folder.join("stats").join(format!("{}.json", people::label(player.profile.uuid)))
     }
 
     pub fn load_stats(&self, player: &Player) -> BTreeMap<String, i32> {

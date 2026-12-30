@@ -4,6 +4,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use super::position::BlockPos;
+use crate::game::people;
 use crate::nbt::{self, Compound, Tag};
 use crate::version::rules;
 
@@ -197,14 +198,18 @@ pub fn write_safely(path: &Path, data: &[u8]) -> io::Result<()> {
     fs::rename(temporary, path)
 }
 
-pub fn read_player(folder: &Path, uuid: &str) -> Option<Compound> {
-    let data = fs::read(folder.join("playerdata").join(format!("{uuid}.dat"))).ok()?;
+pub fn players(folder: &Path) -> PathBuf {
+    folder.join(["playerdata", "players"][rules().people_by_name as usize])
+}
+
+pub fn read_player(folder: &Path, uuid: u128) -> Option<Compound> {
+    let data = fs::read(players(folder).join(format!("{}.dat", people::label(uuid)))).ok()?;
 
     nbt::read_gzip(&data).ok()
 }
 
-pub fn write_player(folder: &Path, uuid: &str, root: &Compound) -> io::Result<()> {
-    write_safely(&folder.join("playerdata").join(format!("{uuid}.dat")), &nbt::write_gzip(root)?)
+pub fn write_player(folder: &Path, uuid: u128, root: &Compound) -> io::Result<()> {
+    write_safely(&players(folder).join(format!("{}.dat", people::label(uuid))), &nbt::write_gzip(root)?)
 }
 
 pub fn double_list(values: &[f64]) -> Tag {

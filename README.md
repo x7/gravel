@@ -1,11 +1,11 @@
 # Gravel
 
-A Minecraft server written from scratch in Rust. You pick the version, 1.8.9 or 1.7.10. One file, and Java only if you want plugins.
+A Minecraft server written from scratch in Rust. You pick the version, any 1.8 or 1.7. One file, and Java only if you want plugins.
 
 > [!WARNING]
 > **Gravel is experimental.** There will be bugs, and it is not ready for proper use. Do not run a real server on it yet, and keep a backup of any world you open with it.
 >
-> Only **Minecraft 1.8.9** and **1.7.10** are supported right now. Other versions are coming soon.
+> Only **Minecraft 1.7.2 to 1.7.10** and **1.8 to 1.8.9** are supported right now. Other versions are coming soon.
 
 It starts in under a second and works with the normal client of the version you picked.
 
@@ -25,9 +25,17 @@ Type `op <your name>` in the console to use commands in game, and `stop` to save
 
 ## Pick a version
 
-Set `version` in `gravel.toml` to `1.8.9` or `1.7.10`, or start with `gravel --version 1.7.10`. Players need that same version. Gravel then plays like it: the blocks, items, recipes, trades, commands and the world it generates.
+Set `version` in `gravel.toml`, or start with `gravel --version 1.7.10`. Players need a game that fits:
 
-Use one world folder per version.
+| `version` | Who can join |
+| --- | --- |
+| `1.8` to `1.8.9` | Everyone from 1.8 to 1.8.9 |
+| `1.7.6` to `1.7.10` | Everyone from 1.7.6 to 1.7.10 |
+| `1.7.2` to `1.7.5` | Everyone from 1.7.2 to 1.7.5 |
+
+Gravel then plays like it: the blocks, items, recipes, trades, commands and the world it generates.
+
+Use one world folder per row.
 
 ## Options
 
@@ -50,7 +58,7 @@ gravel --offline          skip the account check, for testing only
 - Scoreboards, teams, titles, achievements and statistics
 - Almost all commands with target selectors, a whitelist, bans, operators, BungeeCord forwarding
 
-In 1.7.10 everything that came with 1.8 is gone, like slime blocks, armor stands, rabbits, ocean monuments, spectators and `/title`.
+In 1.7 everything that came with 1.8 is gone, like slime blocks, armor stands, rabbits, ocean monuments, spectators and `/title`.
 
 ## Plugins
 
@@ -58,7 +66,7 @@ Gravel runs Spigot plugins made for 1.8. Put them in the `plugins` folder and in
 
 The first start with plugins downloads the Spigot API and the libraries it needs. Set `java` in `gravel.toml` if Java 8 is not found on its own.
 
-EssentialsX and Vault work. Plugins that reach into the original server's own code (`net.minecraft.server`) mostly do not. Extra worlds and custom world generators are not supported either. On 1.7.10 plugins still see the 1.8 API, and this has been tested much less.
+EssentialsX and Vault work. Plugins that reach into the original server's own code (`net.minecraft.server`) mostly do not. Extra worlds and custom world generators are not supported either. On 1.7 plugins still see the 1.8 API, and this has been tested much less.
 
 ## Worlds
 
@@ -79,6 +87,7 @@ Found a bug? [Open an issue](https://github.com/x7/gravel/issues) and say which 
 ```sh
 cargo test
 GRAVEL_VERSION=1.7.10 cargo test
+GRAVEL_VERSION=1.7.5 cargo test
 cd tests && npm install && cd ..
 tests/all.sh
 ```

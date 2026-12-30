@@ -332,7 +332,9 @@ impl Game {
         match state.id() {
             blocks::SKULL => {
                 let mut stack = ItemStack::new(items::SKULL, 1, data.int_or("SkullType", 0) as i16);
-                if let Some(owner) = data.compound("Owner") {
+                let owner =
+                    data.get("Owner").or_else(|| data.get("ExtraType").filter(|name| name.as_str() != Some("")));
+                if let Some(owner) = owner {
                     let tag = crate::nbt::Compound::new().with("SkullOwner", owner.clone());
                     stack.tag = Some(tag.into());
                 }

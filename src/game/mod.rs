@@ -29,6 +29,7 @@ mod mobs;
 mod movement;
 mod objects;
 mod paths;
+pub mod people;
 mod pets;
 mod physics;
 mod pistons;
@@ -133,7 +134,6 @@ pub struct Game {
     boxes: BTreeMap<i32, Vec<Slot>>,
     last_box: i32,
     limits: [i32; 4],
-    names: BTreeMap<u128, String>,
     skins: Skins,
     plugins: Option<Plugins>,
 }
@@ -175,7 +175,6 @@ impl Game {
             boxes: BTreeMap::new(),
             last_box: 0,
             limits: [70, 12, 5, 12],
-            names: access::read_names(),
             skins: Skins::default(),
             plugins: None,
         }

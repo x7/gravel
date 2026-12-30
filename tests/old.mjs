@@ -4,12 +4,15 @@ import { gunzipSync, inflateSync } from 'node:zlib';
 import protocol from 'minecraft-protocol';
 import nbt from 'prismarine-nbt';
 import { Server, check, near, run, sleep, until } from './harness.mjs';
-import { OldBot, at, hold, stack, stand } from './old_bot.mjs';
+import { OldBot, at, hold, speakLike, stack, stand } from './old_bot.mjs';
 
 const REFUSED = /Unknown command|There is no|not a mob|cannot/i;
 
-const options = { top: { version: '1.7.10', gamemode: 'survival' } };
-const server = new Server('old', 25680, options);
+const version = process.argv[2] ?? '1.7.10';
+const byName = version === '1.7.5';
+const options = { top: { version, gamemode: 'survival' } };
+const server = new Server(`old ${version}`, 25680 + byName, options);
+speakLike(version);
 await server.start();
 const alice = await new OldBot(server, 'Alice').join();
 const bob = await new OldBot(server, 'Bob').join();
@@ -30,10 +33,10 @@ const scenarios = [
     }],
     ['lists its version and refuses others', async () => {
         const status = await protocol.ping({ host: '127.0.0.1', port: server.port, version: '1.7' });
-        check(status.version.protocol === 5 && status.version.name.includes('1.7.10'), JSON.stringify(status.version));
+        check(status.version.protocol === [5, 4][Number(byName)] && status.version.name.includes(version), JSON.stringify(status.version));
         const wrong = new OldBot(server, 'Carl', '1.8.8');
         const kick = await until(() => wrong.last('disconnect'), 'kick');
-        check(kick.reason.includes('1.7.10'), kick.reason);
+        check(kick.reason.includes(version), kick.reason);
     }],
     ['chat reaches others', async () => {
         const said = await bob.next('chat', () => alice.say('hi there'), data => data.message.includes('hi there'));
@@ -145,6 +148,27 @@ const scenarios = [
         await server.command('clear Alice 388', /no items to remove/);
         await server.command('clear Alice 297', /Removed 3 /);
     }],
+    ['tames a wolf and places a head', async () => {
+        await stand(server, alice, 13.5, 4, 4.5);
+        await hold(server, alice, 'bone 64', stack(352));
+        const wolf = await alice.next('spawn_entity_living', () => server.command('summon Wolf 13.5 4 6.5'));
+        const mine = ({ entityId, metadata }) => {
+            const owner = metadata.find(({ key }) => key === 17)?.value;
+            return entityId === wolf.entityId && owner?.length > 0 && (owner === 'Alice') === byName;
+        };
+        await alice.next('entity_metadata', async () => {
+            for(let idx = 0; idx < 40 && !alice.log.some(([name, data]) => name === 'entity_metadata' && mine(data)); idx++) {
+                alice.touch(wolf.entityId);
+                await sleep(100);
+            }
+        }, mine);
+        await server.command('clear Alice');
+        await server.command('give Alice skull 1 3 {SkullOwner:"Notch"}');
+        const head = await alice.next('tile_entity_data', () => alice.use(12, 3, 5, 1, stack(397, 1, 3)), data => at(data, 12, 4, 5));
+        const { ExtraType, Owner } = head.nbtData.value;
+        check((ExtraType ?? Owner.value.Name).value === 'Notch', JSON.stringify(head.nbtData.value));
+        check(Boolean(ExtraType) === byName, 'the right kind of owner');
+    }],
     ['has nothing newer', async () => {
         for(const line of ['fill 0 9 0 1 9 1 stone', 'title Alice title "hi"', 'give Alice slime', 'summon Rabbit 0 5 0']) {
             await server.command(line, REFUSED);
@@ -194,7 +218,12 @@ const scenarios = [
         check(sign.Text1 === 'one' && sign.Text4 === '{four}', JSON.stringify(sign));
         const frame = Entities.find(({ id }) => id === 'ItemFrame');
         check([frame.Direction, frame.TileZ, frame.ItemRotation].join() === '2,6,1', JSON.stringify(frame));
-        check(existsSync(join(server.folder, 'world/level.dat')), 'level.dat');
+        const wolf = Entities.find(({ id }) => id === 'Wolf');
+        const people = ['world/playerdata', 'world/players'][Number(byName)];
+        check(byName ? wolf.Owner === 'Alice' : wolf.OwnerUUID?.length === 36, JSON.stringify(wolf));
+        check(existsSync(join(server.folder, people)) && existsSync(join(server.folder, 'world/level.dat')), people);
+        check(!byName || existsSync(join(server.folder, people, 'Alice.dat')), 'Alice.dat');
+        check(!byName || existsSync(join(server.folder, 'world/stats/Alice.json')), 'Alice.json');
         nbt.parseUncompressed(gunzipSync(readFileSync(join(server.folder, 'world/level.dat'))));
     }],
     ['reads them back', async () => {
@@ -209,4 +238,4 @@ const scenarios = [
     }]
 ];
 
-process.exit(await run('old', scenarios));
+process.exit(await run(`old ${version}`, scenarios));

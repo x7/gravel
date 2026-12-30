@@ -44,6 +44,7 @@ pub const RULES: Rules = Rules {
     numbered_saves: false,
     plain_texts: false,
     hooks_saved_in_wall: false,
+    people_by_name: false,
     level_cost,
     anvil: anvil::work_on,
     trades: Market::Careers,
@@ -97,7 +98,9 @@ pub const DATA: Data = Data {
 
 pub static VERSION: Version = Version {
     name: "1.8.9",
-    also: &["1.8", "1.8.8"],
+    also: &[
+        "1.8", "1.8.1", "1.8.2", "1.8.3", "1.8.4", "1.8.5", "1.8.6", "1.8.7", "1.8.8",
+    ],
     protocol: 47,
     api: "1.8.8",
     wire: &Packets,

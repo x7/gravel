@@ -1,7 +1,19 @@
+import minecraftData from 'minecraft-data';
 import protocol from 'minecraft-protocol';
 import { sleep, until } from './harness.mjs';
 
 const EMPTY = { blockId: -1 };
+
+export function speakLike(version) {
+    if(version === '1.7.10') {
+        return;
+    }
+
+    const data = minecraftData('1.7');
+    const spawn = data.protocol.play.toClient.types.packet_named_entity_spawn;
+    data.version.version = 4;
+    spawn[1] = spawn[1].filter(({ name }) => name !== 'data');
+}
 
 export const stack = (blockId, itemCount = 1, itemDamage = 0) => ({ blockId, itemCount, itemDamage });
 export const at = ({ location }, x, y, z) => location.x === x && location.y === y && location.z === z;

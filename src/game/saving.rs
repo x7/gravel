@@ -8,10 +8,10 @@ use super::trading::Trades;
 use crate::data::blocks::{self, BlockState};
 use crate::data::effects::Effect;
 use crate::data::items;
+use crate::game::people;
 use crate::item::{ItemStack, Slot, slots_from_nbt, slots_to_nbt};
 use crate::log;
 use crate::nbt::{Compound, Tag};
-use crate::net::{format_uuid, parse_uuid};
 use crate::random::Random;
 use crate::version::{rules, wire};
 use crate::world::Dimension;
@@ -415,7 +415,12 @@ fn save_mob(mob: &Mob, living: &Living) -> Compound {
     }
 
     if let Some(owner) = mob.owner {
-        ret.set("OwnerUUID", format_uuid(owner));
+        let horse = mob.kind == MobKind::Horse;
+        let key = match rules().people_by_name {
+            true => ["Owner", "OwnerName"][horse as usize],
+            false => "OwnerUUID",
+        };
+        ret.set(key, people::label(owner));
     }
 
     match mob.kind {
@@ -565,7 +570,8 @@ fn load_mob(kind: MobKind, compound: &Compound, random: &mut Random) -> Mob {
     mob.frozen = flag("NoAI");
     mob.saddled = flag("Saddle");
     mob.sitting = flag("Sitting");
-    mob.owner = compound.string("OwnerUUID").and_then(parse_uuid);
+    let owner = ["OwnerUUID", "Owner", "OwnerName"].into_iter().find_map(|key| compound.string(key));
+    mob.owner = owner.and_then(people::identify);
     mob.pace = attribute(compound, "generic.movementSpeed");
     mob.strength = attribute(compound, "generic.attackDamage");
     let (name, fallback) = match kind {

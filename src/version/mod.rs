@@ -1,4 +1,5 @@
 mod v1_7_10;
+mod v1_7_5;
 mod v1_8_9;
 
 use std::sync::OnceLock;
@@ -33,7 +34,7 @@ pub struct Version {
     pub rules: Rules,
 }
 
-pub static ALL: [&Version; 2] = [&v1_7_10::VERSION, &v1_8_9::VERSION];
+pub static ALL: [&Version; 3] = [&v1_7_5::VERSION, &v1_7_10::VERSION, &v1_8_9::VERSION];
 static CURRENT: OnceLock<&Version> = OnceLock::new();
 
 pub fn find(name: &str) -> Option<&'static Version> {
@@ -104,6 +105,7 @@ pub struct Rules {
     pub numbered_saves: bool,
     pub plain_texts: bool,
     pub hooks_saved_in_wall: bool,
+    pub people_by_name: bool,
     pub level_cost: fn(i32) -> i32,
     pub anvil: fn(&ItemStack, Option<&ItemStack>, Option<&str>, bool) -> Option<Work>,
     pub trades: Market,

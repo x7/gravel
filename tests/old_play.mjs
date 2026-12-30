@@ -1,9 +1,11 @@
 import { Server, check, run, sleep, until } from './harness.mjs';
-import { OldBot, at, hold, stack, stand } from './old_bot.mjs';
+import { OldBot, at, hold, speakLike, stack, stand } from './old_bot.mjs';
 
 const part = Number(process.argv[2] ?? 0);
-const top = { version: '1.7.10', gamemode: 'survival', difficulty: 'normal' };
+const version = ['1.7.10', '1.7.5'][Math.floor(part / 2)];
+const top = { version, gamemode: 'survival', difficulty: 'normal' };
 const server = new Server(`old_play${part}`, 25683 + part, { top });
+speakLike(version);
 await server.start();
 const alice = await new OldBot(server, 'Alice').join();
 const { client } = alice;
@@ -275,7 +277,7 @@ const living = [
     }]
 ];
 
-const failed = await run('old play', [play, living][part]);
+const failed = await run(`old play ${version}`, [play, living][part % 2]);
 const broken = alice.log.filter(([name]) => name === 'error' || name === 'kick_disconnect');
 check(broken.length === 0, JSON.stringify(broken));
 alice.leave();

@@ -8,6 +8,7 @@ use super::entity::EntityKind;
 use super::player::{GameMode, Player};
 use super::saving::{attribute, read_effects, write_effects};
 use crate::fire;
+use crate::game::people;
 use crate::item::{slots_from_nbt, slots_to_nbt};
 use crate::log;
 use crate::nbt::{Compound, Tag};
@@ -64,14 +65,6 @@ impl Game {
         }
 
         status
-    }
-
-    fn remember_name(&mut self, id: i32) {
-        let profile = &self.players[&id].profile;
-        let old = self.names.insert(profile.uuid, profile.name.clone());
-        if old.as_ref() != Some(&profile.name) {
-            access::write_names(&self.names);
-        }
     }
 
     pub fn skin_of(&self, name: &str) -> Option<Profile> {
@@ -141,7 +134,8 @@ impl Game {
         let mode = GameMode::parse(&self.config.gamemode).unwrap_or(GameMode::Survival);
         let spawn = self.spawn_spot();
         let mut player = Player::new(id, joined, spawn, mode, self.config.view_distance);
-        if let Some(saved) = read_player(&self.folder, &format_uuid(player.profile.uuid)) {
+        people::remember(player.profile.uuid, &player.profile.name);
+        if let Some(saved) = read_player(&self.folder, player.profile.uuid) {
             load(&mut player, &saved);
         }
 
@@ -153,7 +147,6 @@ impl Game {
             return turn_away(player.name(), &player.outgoing, &reason);
         }
 
-        self.remember_name(id);
         let player = &self.players[&id];
         log::info(&format!("{} joined from {} with entity id {id}", player.name(), player.address));
         self.choose_spot(id);
@@ -304,8 +297,7 @@ impl Game {
     }
 
     pub fn save_player(&self, player: &Player) {
-        let uuid = format_uuid(player.profile.uuid);
-        if let Err(error) = write_player(&self.folder, &uuid, &save(player)) {
+        if let Err(error) = write_player(&self.folder, player.profile.uuid, &save(player)) {
             log::error(&format!("Could not save {}: {error}", player.name()));
         }
 

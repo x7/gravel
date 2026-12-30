@@ -29,7 +29,7 @@ const VEINS: &[Vein] = &[
     (BlockState::new(blocks::DIAMOND_ORE, 0), 8, 1, 16),
 ];
 
-const RULES: Rules = Rules {
+pub const RULES: Rules = Rules {
     spectators: false,
     picks_entities: false,
     lifts_whole_heights: true,
@@ -62,6 +62,7 @@ const RULES: Rules = Rules {
     numbered_saves: true,
     plain_texts: true,
     hooks_saved_in_wall: true,
+    people_by_name: false,
     level_cost,
     anvil: anvil::work_on,
     trades: Market::Luck(&trades::JOBS),
@@ -102,19 +103,21 @@ const RULES: Rules = Rules {
     },
 };
 
+pub const DATA: Data = Data {
+    blocks: include_str!("../../../data/1.7.10/blocks.json"),
+    items: include_str!("../../../data/1.7.10/items.json"),
+    foods: include_str!("../../../data/1.7.10/foods.json"),
+    recipes: include_str!("../../../data/1.7.10/recipes.json"),
+    enchantments: include_str!("../../../data/1.7.10/enchantments.json"),
+    ..v1_8_9::DATA
+};
+
 pub static VERSION: Version = Version {
     name: "1.7.10",
-    also: &["1.7.6", "1.7.7", "1.7.8", "1.7.9"],
+    also: &["1.7", "1.7.6", "1.7.7", "1.7.8", "1.7.9"],
     protocol: 5,
     api: "1.7.10",
-    wire: &wire::Packets,
-    data: Data {
-        blocks: include_str!("../../../data/1.7.10/blocks.json"),
-        items: include_str!("../../../data/1.7.10/items.json"),
-        foods: include_str!("../../../data/1.7.10/foods.json"),
-        recipes: include_str!("../../../data/1.7.10/recipes.json"),
-        enchantments: include_str!("../../../data/1.7.10/enchantments.json"),
-        ..v1_8_9::DATA
-    },
+    wire: &wire::Packets { sends_skins: true },
+    data: DATA,
     rules: RULES,
 };

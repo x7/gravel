@@ -15,7 +15,7 @@ use tokio::time::timeout;
 use super::codec::{BadPacket, PacketReader, PacketWriter};
 use super::connection::{FrameReader, FrameWriter, packet_queue};
 use super::crypto::{ciphers, session_hash};
-use super::{Gate, Joined, Profile, Property, Question, Status, format_uuid, parse_uuid};
+use super::{Gate, Joined, Profile, Property, Question, Status, parse_uuid};
 use crate::version::{self, wire};
 
 const LOGIN_TIMEOUT: Duration = Duration::from_secs(30);
@@ -193,7 +193,7 @@ impl Session {
             self.reader.compress();
         }
 
-        let success = PacketWriter::new(2).string(&format_uuid(profile.uuid)).string(&profile.name);
+        let success = PacketWriter::new(2).string(&wire().player_id(profile.uuid)).string(&profile.name);
         self.send(success.finish()).await?;
 
         Ok(profile)
@@ -295,7 +295,7 @@ impl Session {
 }
 
 fn status_json(status: Status) -> String {
-    let sample = status.sample.iter().map(|(name, uuid)| json!({ "name": name, "id": format_uuid(*uuid) }));
+    let sample = status.sample.iter().map(|(name, uuid)| json!({ "name": name, "id": wire().player_id(*uuid) }));
     let mut ret = json!({
         "version": { "name": format!("Gravel {}", version::current().name), "protocol": version::current().protocol },
         "players": {
@@ -398,6 +398,7 @@ pub fn offline_uuid(name: &str) -> u128 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::net::format_uuid;
 
     #[test]
     fn offline_ids_match_vanilla() {
