@@ -1,4 +1,5 @@
 use super::ids;
+use crate::version::rules;
 
 ids! { u8;
     SPEED = 1, SLOWNESS = 2, HASTE = 3, MINING_FATIGUE = 4, STRENGTH = 5, INSTANT_HEALTH = 6,
@@ -59,7 +60,7 @@ impl Effect {
 }
 
 pub fn exists(id: u8) -> bool {
-    (1..=23).contains(&id)
+    (1..=rules().last_effect).contains(&id)
 }
 
 pub fn is_instant(id: u8) -> bool {
@@ -72,7 +73,7 @@ pub fn find(name: &str) -> Option<u8> {
         return exists(id).then_some(id);
     }
 
-    NAMES.iter().position(|known| *known == name).map(|idx| idx as u8 + 1)
+    all_names().position(|known| known == name).map(|idx| idx as u8 + 1)
 }
 
 pub fn name(id: u8) -> &'static str {
@@ -80,7 +81,7 @@ pub fn name(id: u8) -> &'static str {
 }
 
 pub fn all_names() -> impl Iterator<Item = &'static str> {
-    NAMES.iter().copied()
+    NAMES.iter().copied().take(rules().last_effect as usize)
 }
 
 pub fn mixed_color(effects: impl Iterator<Item = Effect>) -> i32 {

@@ -1,7 +1,7 @@
 use super::biome;
 use super::canvas::Canvas;
 use super::caves::{cos, sin};
-use super::structures::{Loot, Order};
+
 use super::surface::materials;
 use super::trees::{COMPASS, Ground};
 use crate::data::blocks::{self, BlockState};
@@ -552,7 +552,7 @@ fn add_chest(canvas: &mut Canvas, middle: BlockPos, (wide, deep): (i32, i32), ra
 
         let chest = BlockState::new(blocks::CHEST, walls[0].opposite() as u8);
         let mut slots = vec![None; 27];
-        Order::roll(Loot::Dungeon, 8, 0, random).stock(&mut slots, random);
+        (rules().rooms.stock_dungeon)(&mut slots, random);
         canvas.set(spot, chest);
         line_up(canvas, spot, walls[0]);
         canvas.plan.container(spot, ContainerKind::Chest, slots);

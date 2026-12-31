@@ -1,5 +1,6 @@
 use super::Game;
 use super::entity::EntityKind;
+use super::fight::Strike;
 use super::inventory::{ARMOR as ARMOR_SLOTS, wear_of};
 use super::mob::MobKind;
 use super::movement::{in_water, on_ladder};
@@ -180,30 +181,28 @@ impl Game {
         let world = self.world(player.body.dimension);
         let weapon = player.inventory.held_item().clone();
         let level = |enchantment: i16| weapon.as_ref().map_or(0, |stack| stack.enchantment(enchantment)) as i32;
-        let strength = player.living.level(effects::STRENGTH) as f32;
-        let weakness = player.living.level(effects::WEAKNESS) as f32;
-        let base = 1.0 + items::attack_damage(player.inventory.held_id());
-        let mut damage = (base - weakness * 0.5).max(0.0) * (1.0 + strength * 1.3);
-        let extra = level(enchant::SHARPNESS) as f32 * 1.25
-            + (bonus & 1) as f32 * level(enchant::SMITE) as f32 * 2.5
-            + (bonus >> 1) as f32 * level(enchant::BANE) as f32 * 2.5;
-        if damage <= 0.0 && extra <= 0.0 {
-            return;
-        }
-
         let critical = player.body.fall_distance > 0.0
             && !player.body.on_ground
             && !on_ladder(world, &player.body)
             && !in_water(world, &player.body)
             && player.living.effect(effects::BLINDNESS).is_none();
-        if critical && damage > 0.0 {
-            damage *= 1.5;
-        }
-
+        let strike = Strike {
+            weapon: items::attack_damage(player.inventory.held_id()),
+            strength: player.living.level(effects::STRENGTH),
+            weakness: player.living.level(effects::WEAKNESS),
+            sharpness: level(enchant::SHARPNESS),
+            fitting: (bonus & 1) as i32 * level(enchant::SMITE) + (bonus >> 1) as i32 * level(enchant::BANE),
+            critical,
+        };
         let (from, yaw, sprinting) = (player.body.pos, player.body.yaw, player.sprinting);
         let knockback = level(enchant::KNOCKBACK) + sprinting as i32;
         let fire = level(enchant::FIRE_ASPECT);
         let before = self.body(target).map_or(Vec3::ZERO, |body| body.motion);
+        let (damage, extra) = (rules().fight.strike)(&strike, &mut self.random);
+        if damage <= 0.0 && extra <= 0.0 {
+            return;
+        }
+
         let hit = self.hurt(
             target,
             Damage {
@@ -407,7 +406,10 @@ impl Game {
             return false;
         }
 
-        let amount = self.scaled(target, &damage);
+        let amount = match rules().fight.whole_hearts {
+            true => self.scaled(target, &damage).floor(),
+            false => self.scaled(target, &damage),
+        };
         let living = self.living_mut(target).unwrap();
         let immune = damage.cause.is_fire() && living.effect(effects::FIRE_RESISTANCE).is_some();
         if living.is_dead() || immune {
@@ -529,14 +531,21 @@ impl Game {
         changed.try_into().ok().filter(|_| !gone)
     }
 
-    fn damage_parts(&mut self, target: i32, cause: Cause, amount: f32) -> [f32; 7] {
-        let (mut left, mut parts) = (amount, [0.0; 7]);
-        let mut reduce = |part: usize, result: f32| {
-            parts[part] = result - left;
-            left = result;
+    fn lessen(&mut self, target: i32, amount: f32, kept: i32) -> f32 {
+        const WHOLE: i32 = 25;
 
-            result
-        };
+        if !rules().fight.whole_hearts || kept == WHOLE {
+            return amount * (kept as f32 / WHOLE as f32);
+        }
+
+        let living = self.living_mut(target).unwrap();
+        let shares = amount as i32 * kept + living.unpaid;
+        living.unpaid = shares % WHOLE;
+
+        (shares / WHOLE) as f32
+    }
+
+    fn damage_parts(&mut self, target: i32, cause: Cause, amount: f32) -> [f32; 7] {
         let player = self.players.get(&target);
         let points = match player {
             Some(player) => player.inventory.armor_points(),
@@ -544,15 +553,26 @@ impl Game {
         };
         let pierces = cause.ignores_armor();
         let blocks = !pierces && amount > 0.0 && player.is_some_and(Player::is_blocking);
-        let left = reduce(BLOCKING, [amount, (1.0 + amount) * 0.5][blocks as usize]);
-        let left = reduce(ARMOR, left * [(25 - points) as f32 / 25.0, 1.0][pierces as usize]);
+        let blocked = match blocks {
+            true if rules().fight.whole_hearts => ((1.0 + amount) * 0.5).floor(),
+            true => (1.0 + amount) * 0.5,
+            false => amount,
+        };
+        let armored = self.lessen(target, blocked, [25 - points, 25][pierces as usize]);
         let living = self.living(target).unwrap();
         let (resistance, absorption) = (living.level(effects::RESISTANCE), living.absorption);
         let resistance = [resistance, 0][cause.is_absolute() as usize].clamp(0, 5);
-        let left = reduce(RESISTANCE, left * ((25 - resistance * 5) as f32 / 25.0));
-        let left = reduce(MAGIC, self.reduce_by_enchantments(target, cause, left));
-        reduce(ABSORPTION, left - absorption.min(left));
+        let resisted = self.lessen(target, armored, 25 - resistance * 5);
+        let kept = 25 - self.enchanted_protection(target, cause);
+        let enchanted = self.lessen(target, resisted, kept);
+
+        let mut parts = [0.0; 7];
         parts[BASE] = amount;
+        parts[BLOCKING] = blocked - amount;
+        parts[ARMOR] = armored - blocked;
+        parts[RESISTANCE] = resisted - armored;
+        parts[MAGIC] = enchanted - resisted;
+        parts[ABSORPTION] = -absorption.min(enchanted);
 
         parts
     }
@@ -617,9 +637,9 @@ impl Game {
         true
     }
 
-    fn reduce_by_enchantments(&mut self, target: i32, cause: Cause, amount: f32) -> f32 {
+    fn enchanted_protection(&mut self, target: i32, cause: Cause) -> i32 {
         let Some(player) = self.players.get(&target) else {
-            return amount;
+            return 0;
         };
 
         let worn = player.inventory.armor().iter().flatten().flat_map(|stack| stack.enchantments());
@@ -627,7 +647,7 @@ impl Game {
         let total = total.min(25);
         let factor = (total + 1) / 2 + self.random.below(total / 2 + 1);
 
-        amount * ((25 - factor.min(20)) as f32 / 25.0)
+        factor.min(20)
     }
 
     fn thorns(&mut self, wearer: i32, attacker: i32) {

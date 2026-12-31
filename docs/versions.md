@@ -4,7 +4,7 @@ The game code never asks which version is running. It asks for a rule, like `rul
 
 `src/version/v1_7_10` is a complete example, and `src/version/v1_7_5.rs` and `src/version/v1_6_1.rs` show how small a version can be when it is close to another one.
 
-Versions build on each other: 1.6 only lists what differs from 1.7, and 1.7 only what differs from 1.8.
+Versions build on each other: 1.5 only lists what differs from 1.6, 1.6 only what differs from 1.7, and 1.7 only what differs from 1.8.
 
 ## The parts of a version
 
@@ -12,7 +12,7 @@ Versions build on each other: 1.6 only lists what differs from 1.7, and 1.7 only
 | --- | --- |
 | `VERSION` | Name, other names that work too, protocol number |
 | `data/<version>/*.json` | Blocks, items, foods, recipes, enchantments |
-| `RULES` | How the game behaves: missing commands and mobs, prices, world generation |
+| `RULES` | How the game behaves: missing commands and mobs, prices, fighting, world generation |
 | `wire.rs` | Packets sent to the client, only those that differ |
 | `incoming.rs` | Packets read from the client, only those that differ, the rest goes to `read_shared` |
 
@@ -29,17 +29,21 @@ Versions build on each other: 1.6 only lists what differs from 1.7, and 1.7 only
    };
    ```
 
-   `Data`, `Ground` and `Rooms` work the same way.
+   `Data`, `Ground`, `Rooms` and `Fight` work the same way.
 3. Implement `Wire` for the packets that differ. `based_on` names the version it builds on, and every function that is not written down goes there. Inside a packet call other packets with `wire()`, not `self`, or a version that builds on yours gets the wrong one.
 4. Add the JSON files that changed to `data/`, and point the rest at an existing version.
 5. If the game does something no rule covers yet, add a field to `Rules` and give every version its value. Do not compare version names in game code.
+
+`missing_commands` and `missing_game_rules` are lists of lists. Each version has a `NEWER_COMMANDS` list with what came right after it, and an older version names those lists again and adds its own.
+
+Items a version does not have are left out of its chests on their own.
 
 Commands a version does not have are hidden from players and command blocks. The console may still use all of them.
 
 ## Checking it
 
 - `GRAVEL_VERSION=1.x cargo test` runs the unit tests as that version.
-- `tests/old.mjs` and `tests/old_play.mjs` play 1.7 and 1.6 with a small client, `tests/old_client.mjs` speaks the 1.6 packets. Copy the parts you need for the new version.
+- `tests/old.mjs` and `tests/old_play.mjs` play 1.7, 1.6 and 1.5 with a small client, `tests/old_client.mjs` speaks the packets of 1.6 and 1.5. Copy the parts you need for the new version.
 - `src/world/generator/reference.rs` compares generated worlds with worlds made by a real server. Put those in a folder and run:
 
   ```sh

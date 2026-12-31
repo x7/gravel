@@ -12,6 +12,7 @@ use crate::world::position::{BlockPos, Vec3};
 use crate::{fire, refused};
 
 const BOAT_SLOW: f64 = 0.07;
+const FULL_PUSH: f64 = 0.05;
 const BOAT_FAST: f64 = 0.35;
 const CRASH_SPEED: f64 = 0.2975;
 
@@ -54,7 +55,7 @@ impl Game {
         self.carry_rider(vehicle);
     }
 
-    fn step_off(&mut self, id: i32) {
+    pub fn step_off(&mut self, id: i32) {
         let vehicle = self.players[&id].body.vehicle;
         match vehicle.filter(|vehicle| !self.may_leave(id, *vehicle)) {
             Some(vehicle) => self.players[&id].send(wire().attach(id, Some(vehicle), false)),
@@ -153,6 +154,20 @@ impl Game {
         if leave {
             self.step_off(id);
         }
+    }
+
+    pub fn ride(&mut self, id: i32, push: [f64; 2], look: Option<(f32, f32)>) {
+        self.handle_move(id, None, look, false);
+        let yaw = self.players[&id].body.yaw;
+        let push = Vec3::new(push[0], 0.0, push[1]);
+        let part = |turn: f32| {
+            let way = Vec3::looking(yaw + turn, 0.0);
+            push.x * way.x + push.z * way.z
+        };
+        let (forward, left) = (part(0.0), part(-90.0));
+        let sharpest = forward.abs().max(left.abs()).max(FULL_PUSH);
+
+        self.steer(id, (left / sharpest) as f32, (forward / sharpest) as f32, false);
     }
 
     pub fn place_boat(&mut self, id: i32) {

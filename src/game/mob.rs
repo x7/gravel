@@ -123,6 +123,7 @@ pub struct Mob {
     pub target: Option<i32>,
     pub wander: Option<Vec3>,
     pub cooldown: i32,
+    pub watching: i32,
     pub fuse: i32,
     pub panic: i32,
     pub love: i32,
@@ -290,6 +291,7 @@ impl Mob {
             target: None,
             wander: None,
             cooldown: 0,
+            watching: 0,
             fuse: -1,
             panic: 0,
             love: 0,
@@ -406,6 +408,34 @@ impl Mob {
         (90..=101).contains(&id) && !matches!(self.kind, MobKind::IronGolem | MobKind::SnowMan | MobKind::Squid)
     }
 
+    pub fn stroll_pace(&self) -> f64 {
+        match self.kind {
+            MobKind::Creeper => 0.8,
+            MobKind::Villager | MobKind::IronGolem => 0.6,
+            _ => 1.0,
+        }
+    }
+
+    pub fn panic_pace(&self) -> f64 {
+        if let Some(speed) = rules().panic_speed {
+            return speed / self.info().speed;
+        }
+
+        match self.kind {
+            MobKind::Cow | MobKind::Mooshroom => 2.0,
+            MobKind::Chicken => 1.4,
+            _ => 1.25,
+        }
+    }
+
+    pub fn anger_speed(&self) -> f64 {
+        match self.kind {
+            MobKind::Enderman => 0.15,
+            MobKind::PigZombie => 0.05,
+            _ => 0.0,
+        }
+    }
+
     pub fn is_undead(&self) -> bool {
         matches!(self.kind, MobKind::Zombie | MobKind::Skeleton | MobKind::PigZombie | MobKind::Giant | MobKind::Wither)
     }
@@ -432,6 +462,14 @@ impl Mob {
         match self.is_baby() {
             true => (width / 2.0, height / 2.0),
             false => (width, height),
+        }
+    }
+
+    pub fn health_field(&self) -> Option<Field> {
+        match self.kind {
+            MobKind::Wolf => Some(Field::Third),
+            MobKind::Dragon | MobKind::Wither => Some(Field::BossHealth),
+            _ => None,
         }
     }
 

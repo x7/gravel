@@ -3,8 +3,9 @@ pub mod wire;
 
 use super::{Data, Ground, Rooms, Rules, Vein, Version};
 use crate::data::blocks::{self, BlockState};
-use crate::game::anvil;
+use crate::data::effects;
 use crate::game::trading::Market;
+use crate::game::{anvil, fight};
 use crate::world::generator::structures::{loot, paint};
 use crate::world::position::Face;
 
@@ -36,6 +37,7 @@ pub const RULES: Rules = Rules {
     enchanting_takes_lapis: true,
     missing_commands: &[],
     missing_game_rules: &[],
+    last_effect: effects::SATURATION,
     missing_mobs: &[],
     tnt_blast_height: 0.061_25,
     charged_creepers_behead: true,
@@ -47,11 +49,14 @@ pub const RULES: Rules = Rules {
     clients_keep_stats: false,
     only_fish_bite: false,
     pots_are_numbered: false,
+    clicks_leave_vehicles: false,
+    panic_speed: None,
     biggest_portal: [21, 21],
     portals_know_their_side: true,
     level_cost,
     anvil: anvil::work_on,
     trades: Market::Careers,
+    fight: fight::MODERN,
     ground: Ground {
         classic: false,
         ceiling: 256,
@@ -65,6 +70,7 @@ pub const RULES: Rules = Rules {
         trees_push_through: true,
         boulders_sink_last: false,
         swamp_puddles: true,
+        deserts_have_lakes: false,
         tall_plant_top: 10,
         tulips: [5, 4, 7, 6],
         pumpkin_faces: [2, 3, 0, 1],
@@ -83,6 +89,9 @@ pub const RULES: Rules = Rules {
     },
     rooms: Rooms {
         loot: loot::table,
+        fortress_chests: true,
+        never_in_chests: &[],
+        stock_dungeon: loot::stock_dungeon,
         chest_facing: paint::chest_facing,
         furnaces_face_the_room: false,
         torches_find_walls: false,

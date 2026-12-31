@@ -1,3 +1,5 @@
+mod v1_5_1;
+mod v1_5_2;
 mod v1_6_1;
 mod v1_6_2;
 mod v1_6_4;
@@ -9,9 +11,10 @@ use std::sync::OnceLock;
 
 use crate::data::blocks::BlockState;
 use crate::game::anvil::Work;
+use crate::game::fight::Fight;
 use crate::game::mob::MobKind;
 use crate::game::trading::Market;
-use crate::item::ItemStack;
+use crate::item::{ItemStack, Slot};
 use crate::net::packets::Wire;
 use crate::random::Dice;
 use crate::world::generator::canvas::Canvas;
@@ -38,7 +41,9 @@ pub struct Version {
     pub rules: Rules,
 }
 
-pub static ALL: [&Version; 6] = [
+pub static ALL: [&Version; 8] = [
+    &v1_5_1::VERSION,
+    &v1_5_2::VERSION,
     &v1_6_1::VERSION,
     &v1_6_2::VERSION,
     &v1_6_4::VERSION,
@@ -74,6 +79,10 @@ pub fn rules() -> &'static Rules {
     &current().rules
 }
 
+pub fn is_missing(lists: &[&[&str]], name: &str) -> bool {
+    lists.iter().any(|list| list.contains(&name))
+}
+
 pub type Vein = (BlockState, i32, i32, i32);
 
 pub struct Ground {
@@ -89,6 +98,7 @@ pub struct Ground {
     pub trees_push_through: bool,
     pub boulders_sink_last: bool,
     pub swamp_puddles: bool,
+    pub deserts_have_lakes: bool,
     pub tall_plant_top: u8,
     pub tulips: [u8; 4],
     pub pumpkin_faces: [u8; 4],
@@ -97,6 +107,9 @@ pub struct Ground {
 
 pub struct Rooms {
     pub loot: fn(Loot) -> &'static [Entry],
+    pub fortress_chests: bool,
+    pub never_in_chests: &'static [i16],
+    pub stock_dungeon: fn(&mut [Slot], &mut dyn Dice),
     pub chest_facing: fn(&Canvas, BlockPos) -> Face,
     pub furnaces_face_the_room: bool,
     pub torches_find_walls: bool,
@@ -112,8 +125,9 @@ pub struct Rules {
     pub picks_entities: bool,
     pub lifts_whole_heights: bool,
     pub enchanting_takes_lapis: bool,
-    pub missing_commands: &'static [&'static str],
-    pub missing_game_rules: &'static [&'static str],
+    pub missing_commands: &'static [&'static [&'static str]],
+    pub missing_game_rules: &'static [&'static [&'static str]],
+    pub last_effect: u8,
     pub missing_mobs: &'static [MobKind],
     pub tnt_blast_height: f64,
     pub charged_creepers_behead: bool,
@@ -125,11 +139,14 @@ pub struct Rules {
     pub clients_keep_stats: bool,
     pub only_fish_bite: bool,
     pub pots_are_numbered: bool,
+    pub clicks_leave_vehicles: bool,
+    pub panic_speed: Option<f64>,
     pub biggest_portal: [i32; 2],
     pub portals_know_their_side: bool,
     pub level_cost: fn(i32) -> i32,
     pub anvil: fn(&ItemStack, Option<&ItemStack>, Option<&str>, bool) -> Option<Work>,
     pub trades: Market,
+    pub fight: Fight,
     pub ground: Ground,
     pub rooms: Rooms,
 }

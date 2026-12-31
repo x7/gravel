@@ -2,7 +2,7 @@ use crate::net::codec::{BadPacket, Decoded, PacketReader};
 use crate::net::serverbound::{EntityUse, Serverbound};
 use crate::version::v1_7_10;
 
-enum Part {
+pub enum Part {
     Fixed(usize),
     Text,
     Item,
@@ -33,7 +33,7 @@ const NAMES: [(u8, i32); 19] = [
     (0xca, 0x13),
 ];
 
-fn parts(id: u8) -> Decoded<&'static [Part]> {
+pub fn parts(id: u8) -> Decoded<&'static [Part]> {
     let ret: &[Part] = match id {
         0x00 => &[Fixed(4)],
         0x02 => &[Fixed(1), Text, Text, Fixed(4)],
@@ -90,7 +90,7 @@ fn part_end(data: &[u8], pos: usize, part: &Part) -> Option<usize> {
     }
 }
 
-pub fn measure(data: &[u8]) -> Decoded<Option<usize>> {
+pub fn measure(data: &[u8], parts: fn(u8) -> Decoded<&'static [Part]>) -> Decoded<Option<usize>> {
     let Some(id) = data.first() else {
         return Ok(None);
     };

@@ -4,7 +4,7 @@ import { connect } from 'node:net';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import nbt from 'prismarine-nbt';
 
-export const PROTOCOLS = { '1.6.1': 73, '1.6.2': 74, '1.6.4': 78 };
+export const PROTOCOLS = { '1.5': 60, '1.5.1': 60, '1.5.2': 61, '1.6.1': 73, '1.6.2': 74, '1.6.4': 78 };
 
 const MOVE = 'x:double stance:double y:double z:double';
 const SIGN = 'location:tall text1:text text2:text text3:text text4:text';
@@ -82,6 +82,17 @@ const FROM_SERVER = {
     0xff: 'kick_disconnect reason:text'
 };
 
+const FROM_1_5 = {
+    ...FROM_SERVER,
+    0x08: 'update_health health:short food:short foodSaturation:float',
+    0x27: 'attach_entity entityId:int vehicleId:int',
+    0x64: 'open_window windowId:byte inventoryType:byte windowTitle:text slotCount:byte useProvidedTitle:bool',
+    0xc8: 'statistics statistic:int amount:byte',
+    0xca: 'abilities flags:byte flyingSpeed:byte walkingSpeed:byte'
+};
+delete FROM_1_5[0x2c];
+delete FROM_1_5[0x85];
+
 const TO_SERVER = {
     keep_alive: '0x00 keepAliveId:int',
     set_protocol: '0x02 protocolVersion:byte username:text serverHost:text serverPort:int',
@@ -111,14 +122,23 @@ const TO_SERVER = {
     encrypted: '0xfc sharedSecret:bytes verifyToken:bytes'
 };
 
+const TO_1_5 = {
+    ...TO_SERVER,
+    entity_action: '0x13 entityId:int actionId:byte',
+    abilities: '0xca flags:byte flyingSpeed:byte walkingSpeed:byte'
+};
+delete TO_1_5.steer_vehicle;
+
+export const isFive = version => PROTOCOLS[version] < 72;
 const fields = spec => spec.split(' ').slice(1).map(field => field.split(':'));
 const times = (count, read) => Array.from({ length: count }, read);
 
 class Reader {
-    constructor(data, modifiers) {
+    constructor(data, version) {
         this.data = data;
         this.pos = 0;
-        this.modifiers = modifiers;
+        this.modifiers = !['1.5', '1.5.1', '1.5.2', '1.6.1'].includes(version);
+        this.specs = isFive(version) ? FROM_1_5 : FROM_SERVER;
         this.known = {};
     }
 
@@ -217,7 +237,7 @@ class Reader {
 
     packet() {
         const id = this.take(1)[0];
-        const spec = FROM_SERVER[id];
+        const spec = this.specs[id];
         if(!spec) {
             throw new Error(`unknown packet 0x${id.toString(16)} after ${this.before}`);
         }
@@ -284,7 +304,7 @@ export class OldClient extends EventEmitter {
     receive(data) {
         this.buffer = Buffer.concat([this.buffer, this.decipher ? this.decipher.update(data) : data]);
         while(this.buffer.length > 0 && !this.broken) {
-            const reader = new Reader(this.buffer, this.version !== '1.6.1');
+            const reader = new Reader(this.buffer, this.version);
             reader.before = this.before;
             const packet = this.parse(reader);
             if(!packet) {
@@ -334,7 +354,7 @@ export class OldClient extends EventEmitter {
     }
 
     write(name, data) {
-        const spec = TO_SERVER[name];
+        const spec = (isFive(this.version) ? TO_1_5 : TO_SERVER)[name];
         const parts = fields(spec).map(([field, type]) => WRITERS[type](data[field] ?? 0));
         this.writeRaw(Buffer.concat([byte(Number(spec.split(' ')[0])), ...parts]));
     }

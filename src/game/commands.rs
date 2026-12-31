@@ -21,7 +21,7 @@ use crate::data::items;
 use crate::net::{offline_uuid, parse_uuid};
 use crate::text;
 use crate::values;
-use crate::version::{self, rules, wire};
+use crate::version::{self, is_missing, rules, wire};
 use crate::world::level::Border;
 use crate::world::position::{BlockPos, Vec3};
 use crate::world::{Dimension, World};
@@ -144,7 +144,7 @@ const ALL: &[Command] = &[
 ];
 
 fn commands(console: bool) -> impl Iterator<Item = &'static Command> {
-    ALL.iter().filter(move |command| console || !rules().missing_commands.contains(&command.names[0]))
+    ALL.iter().filter(move |command| console || !is_missing(rules().missing_commands, command.names[0]))
 }
 
 fn find(name: &str, console: bool) -> Option<&'static Command> {

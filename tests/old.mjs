@@ -4,16 +4,18 @@ import { gunzipSync, inflateSync } from 'node:zlib';
 import protocol from 'minecraft-protocol';
 import nbt from 'prismarine-nbt';
 import { Server, check, near, run, sleep, until } from './harness.mjs';
-import { PROTOCOLS, pingOld } from './old_client.mjs';
+import { PROTOCOLS, isFive, pingOld } from './old_client.mjs';
 import { OldBot, at, hold, speakLike, stack, stand } from './old_bot.mjs';
 
 const REFUSED = /Unknown command|There is no|not a mob|cannot/i;
 
+const VERSIONS = ['1.7.10', '1.7.5', '1.6.4', '1.6.2', '1.6.1', '1.5.2', '1.5.1'];
 const version = process.argv[2] ?? '1.7.10';
 const byName = version !== '1.7.10';
 const ancient = Boolean(PROTOCOLS[version]);
+const five = isFive(version);
 const options = { top: { version, gamemode: 'survival' } };
-const server = new Server(`old ${version}`, 25680 + ['1.7.10', '1.7.5', '1.6.4', '1.6.2', '1.6.1'].indexOf(version), options);
+const server = new Server(`old ${version}`, 25680 + VERSIONS.indexOf(version), options);
 server.speaks = ancient ? version : '1.7';
 speakLike(version);
 await server.start();
@@ -86,7 +88,7 @@ const scenarios = [
     }],
     ['writes signs', async () => {
         await hold(server, alice, 'sign', stack(323));
-        const [opened, wanted] = version === '1.6.1' ? ['block_change', data => at(data, 4, 4, 7)] : ['open_sign_entity'];
+        const [opened, wanted] = five || version === '1.6.1' ? ['block_change', data => at(data, 4, 4, 7)] : ['open_sign_entity'];
         await alice.next(opened, () => alice.use(4, 3, 7, 1, stack(323)), wanted);
         const lines = { text1: 'one', text2: '"two"', text3: '', text4: '{four}' };
         const seen = await bob.next('update_sign', () => {
@@ -185,6 +187,10 @@ const scenarios = [
             lines.push('setblock 0 9 0 stone', 'summon Pig 0 5 0', 'give Alice 95:3', 'give Alice 175', 'give Alice packed_ice');
         }
 
+        if(five) {
+            lines.push('give Alice lead', 'give Alice hay_block', 'effect Alice 21 5', 'gamerule naturalRegeneration', 'spreadplayers 0 0 1 5 false Alice');
+        }
+
         await server.command('op Alice');
         for(const line of lines) {
             await alice.next('chat', () => alice.say(`/${line}`), ({ message }) => REFUSED.test(message));
@@ -209,6 +215,23 @@ const scenarios = [
         await stand(server, alice, 0.5, 4, 0.5);
         const counted = ({ statistic }) => statistic === MINED_WOOD;
         await alice.next('statistics', () => server.command('summon Item 0.5 6 0.5 {Item:{id:17,Count:1b,Damage:0}}'), counted);
+    }],
+    ['hits in whole hearts', async () => {
+        if(!five) {
+            return;
+        }
+
+        await server.command('gamemode 0 Bob');
+        await server.command('effect Bob 6 1 6');
+        await stand(server, alice, 30.5, 4, 4.5);
+        await stand(server, bob, 30.5, 4, 6.5);
+        await hold(server, alice, 'diamond_sword', stack(276));
+        await sleep(600);
+        const { health } = await bob.next('update_health', () => alice.touch(bob.id, 1), data => data.health < 20);
+        check(health === 13, `health ${health}`);
+        await server.command('effect Bob 6 1 0');
+        await until(() => bob.last('update_health').health >= 19, 'six points back');
+        await server.command('clear Alice');
     }],
     ['fills a flower pot and turns a skull', async () => {
         await stand(server, alice, 2.5, 4, 14.5);

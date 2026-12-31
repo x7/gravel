@@ -1,6 +1,7 @@
 use super::Game;
 use super::combat::{Cause, Damage, enchant};
 use super::entity::{Body, EntityKind};
+use super::fight::Bite;
 use super::movement::{in_lava, in_water};
 use super::player::{GameMode, Player};
 use super::plugins::wire::{Place, items_tag, read_item};
@@ -10,7 +11,7 @@ use crate::data::items;
 use crate::item::ItemStack;
 use crate::log;
 use crate::nbt::Tag;
-use crate::version::wire;
+use crate::version::{rules, wire};
 use crate::world::Dimension;
 use crate::world::aabb::Aabb;
 use crate::world::position::{BlockPos, Vec3};
@@ -240,14 +241,14 @@ impl Game {
         let heals = (effect.id == effects::INSTANT_HEALTH) != undead;
         let power = (1 << effect.amplifier.min(8)) as f32 * strength;
         if heals {
-            return self.heal(id, 4.0 * power, "MAGIC");
+            return self.heal(id, (rules().fight.instant_health * power).round(), "MAGIC");
         }
 
         self.hurt(
             id,
             Damage {
                 cause: Cause::Magic,
-                amount: 6.0 * power,
+                amount: (6.0 * power).round(),
                 attacker,
                 by: None,
                 from: None,
@@ -296,21 +297,23 @@ impl Game {
             return;
         };
 
-        living.effects.iter_mut().for_each(|effect| effect.duration -= 1);
         let active = living.effects.clone();
-        for effect in active {
-            if effect.duration <= 0 {
-                self.remove_effect(id, effect.id);
-                continue;
-            }
+        active.iter().for_each(|effect| self.pulse_effect(id, effect));
+        let Some(living) = self.living_mut(id) else {
+            return;
+        };
 
-            self.pulse_effect(id, &effect);
-        }
+        living.effects.iter_mut().for_each(|effect| effect.duration -= 1);
+        let ended: Vec<u8> =
+            living.effects.iter().filter(|effect| effect.duration <= 0).map(|effect| effect.id).collect();
+        ended.into_iter().for_each(|effect| {
+            self.remove_effect(id, effect);
+        });
     }
 
     fn pulse_effect(&mut self, id: i32, effect: &Effect) {
         let base = match effect.id {
-            effects::REGENERATION => 50,
+            effects::REGENERATION => rules().fight.regeneration_every,
             effects::POISON => 25,
             effects::WITHER => 40,
             effects::HUNGER => 1,
@@ -372,7 +375,7 @@ impl Game {
 
         player.food_timer = 0;
         if heals {
-            player.exhaust(3.0);
+            player.exhaust(rules().fight.healing_tires);
             return self.heal(id, 1.0, "SATIATED");
         }
 
@@ -448,14 +451,9 @@ impl Game {
     }
 
     fn food_effects(&mut self, id: i32, stack: &ItemStack) {
-        let list: &[(u8, u8, i32)] = match (stack.id, stack.damage) {
-            (items::GOLDEN_APPLE, 1) => &[
-                (effects::REGENERATION, 4, 600),
-                (effects::RESISTANCE, 0, 6000),
-                (effects::FIRE_RESISTANCE, 0, 6000),
-                (effects::ABSORPTION, 0, 2400),
-            ],
-            (items::GOLDEN_APPLE, _) => &[(effects::REGENERATION, 1, 100), (effects::ABSORPTION, 0, 2400)],
+        let list: &[Bite] = match (stack.id, stack.damage) {
+            (items::GOLDEN_APPLE, 1) => rules().fight.enchanted_apple,
+            (items::GOLDEN_APPLE, _) => rules().fight.golden_apple,
             (items::ROTTEN_FLESH, _) if self.random.below(10) < 8 => &[(effects::HUNGER, 0, 600)],
             (items::CHICKEN, _) if self.random.below(10) < 3 => &[(effects::HUNGER, 0, 600)],
             (items::POISONOUS_POTATO, _) if self.random.below(10) < 6 => &[(effects::POISON, 0, 100)],

@@ -4,7 +4,7 @@ use crate::text;
 use crate::version::wire;
 use crate::world::position::{BlockPos, Vec3};
 
-const RIDING: f64 = -999.0;
+pub const RIDING: f64 = -999.0;
 
 fn read_block(packet: &mut PacketReader) -> Decoded<BlockPos> {
     Ok(BlockPos::new(packet.i32()?, packet.u8()? as i32, packet.i32()?))

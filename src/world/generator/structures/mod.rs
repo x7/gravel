@@ -17,7 +17,6 @@ mod town;
 mod town_houses;
 
 pub use keep::nearest as nearest_stronghold;
-pub use loot::{Loot, Order};
 pub use plan::{Bounds, Plan, put};
 
 use std::collections::HashMap;

@@ -1,5 +1,5 @@
-mod incoming;
-mod stats;
+pub mod incoming;
+pub mod stats;
 pub mod wire;
 
 use super::{Data, Ground, Rooms, Rules, Vein, Version, v1_7_10};
@@ -16,27 +16,17 @@ const VEINS: &[Vein] = &[
     (BlockState::new(blocks::DIAMOND_ORE, 0), 8, 1, 16),
 ];
 
+pub const NEWER_COMMANDS: &[&str] = &[
+    "achievement",
+    "setblock",
+    "setworldspawn",
+    "summon",
+    "tellraw",
+    "testforblock",
+];
+
 pub const RULES: Rules = Rules {
-    missing_commands: &[
-        "achievement",
-        "blockdata",
-        "clone",
-        "entitydata",
-        "execute",
-        "fill",
-        "particle",
-        "replaceitem",
-        "setblock",
-        "setworldspawn",
-        "stats",
-        "summon",
-        "tellraw",
-        "testforblock",
-        "testforblocks",
-        "title",
-        "trigger",
-        "worldborder",
-    ],
+    missing_commands: &[v1_7_10::NEWER_COMMANDS, NEWER_COMMANDS],
     people_by_name: true,
     clients_keep_stats: true,
     only_fish_bite: true,

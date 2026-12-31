@@ -12,11 +12,13 @@ use crate::data::items;
 use crate::item::ItemStack;
 use crate::net::packets;
 use crate::random::is_slime_chunk;
-use crate::version::wire;
+use crate::version::{rules, wire};
 use crate::world::aabb::Aabb;
 use crate::world::position::{BlockPos, ChunkPos, Vec3};
 use crate::world::{Dimension, World};
 use crate::{fire, refused};
+
+const BLAZE_SHOTS: i32 = 3;
 
 const SIGHT: f64 = 16.0;
 const MONSTERS: usize = 0;
@@ -289,7 +291,8 @@ impl Game {
         if let Some(target) = mob.target.and_then(|target| self.body(target)) {
             let distance = target.pos.distance_squared(pos);
             let shoots = shoots(mob);
-            let close_enough = shoots && distance < 100.0;
+            let range = [10.0, 15.0][matches!(mob.kind, MobKind::Skeleton | MobKind::Blaze) as usize];
+            let close_enough = shoots && distance < range * range && mob.watching >= 20;
             let waits = mob.kind == MobKind::Creeper && mob.fuse >= 0;
             return (!close_enough && !waits).then_some((target.pos, 1.0));
         }
@@ -318,7 +321,7 @@ impl Game {
             mob.wander = Some(pos + Vec3::new(next.0, 0.0, next.1));
         }
 
-        let speed = [0.7, 1.5][hurried as usize];
+        let speed = [mob.stroll_pace(), mob.panic_pace()][hurried as usize];
 
         mob.wander.map(|goal| (goal, speed))
     }
@@ -419,7 +422,8 @@ impl Game {
         let info_speed = mob.horse.as_ref().map_or(mob.pace.unwrap_or(info.speed), |horse| horse.speed);
         let info_speed = info_speed * [1.0, 1.5][(mob.is_baby() && !mob.grows()) as usize];
         let slowness = entity.living.as_ref().unwrap().level(effects::SLOWNESS) as f64;
-        let speed = info_speed * (1.0 - slowness * 0.15).max(0.0);
+        let anger = [0.0, mob.anger_speed()][chased as usize];
+        let speed = (info_speed + anger) * (1.0 - slowness * 0.15).max(0.0);
         let mut blocked = false;
         if let Some((goal, hurry)) = goal {
             let yaw = turn_towards(entity.body.yaw, yaw_to(pos, goal), 30.0);
@@ -427,11 +431,15 @@ impl Game {
             entity.body.head = yaw;
             let ahead = Vec3::looking(yaw, 0.0);
             blocked = entity.body.on_ground && !chased && avoids(world, pos, ahead);
-            let grip = [0.02, 0.1 * 0.7][entity.body.on_ground as usize];
-            let push = grip * speed * hurry * [6.0, 14.0][entity.body.on_ground as usize] * 0.72;
+            let slide = world.block(entity.body.block().down()).slipperiness() / 0.6;
+            let push = match entity.body.on_ground {
+                true => (speed * hurry).powi(2) / slide.powi(3),
+                false if slime => 0.0864 * speed,
+                false => 0.02 * speed * hurry,
+            };
             let hops = !slime || !entity.body.on_ground;
             if !blocked && hops {
-                entity.body.motion += ahead * push.min(0.13);
+                entity.body.motion += ahead * push;
             }
 
             let front = Aabb::standing(pos, entity.body.width, entity.body.height).moved(ahead * 0.35);
@@ -514,40 +522,61 @@ impl Game {
         let entity = &self.entities[&id];
         let mob = entity.mob().unwrap();
         let Some(target) = mob.target.and_then(|target| self.body(target)) else {
+            self.mob_of(id).watching = 0;
             return self.defuse(id);
         };
 
         let (pos, spot, eyes) = (entity.body.pos, target.pos, target.eyes());
-        let (target, distance) = (target.id, spot.distance_squared(pos));
+        let (victim, distance) = (target.id, spot.distance_squared(pos));
         let sees = self.world(entity.body.dimension).can_see(entity.body.eyes(), eyes);
-        let (kind, ready, width) = (mob.kind, mob.cooldown == 0, entity.body.width);
+        let (kind, width) = (mob.kind, entity.body.width);
         let ranged = shoots(mob);
         let armed = mob.gear[0].as_ref().map_or(0.0, |stack| items::attack_damage(stack.id));
+        let lost = entity.living.as_ref().map_or(0.0, |living| 1.0 - living.health / living.max_health);
+        let rage = (lost * 4.0).floor();
         let base = match (kind, mob.variant) {
             _ if mob.strength.is_some() => mob.strength.unwrap() as f32,
             (MobKind::Skeleton, _) => 4.0,
             (MobKind::Rabbit, KILLER_RABBIT) => 8.0,
             (MobKind::Wolf, _) if mob.owner.is_some() => 4.0,
             (MobKind::PigZombie, _) => 1.0,
+            (MobKind::Zombie, _) if rules().fight.hurt_zombies_rage => mob.info().damage + rage,
             _ => mob.info().damage,
         };
         let damage = (base + armed) * [1.0, mob.size as f32 / 2.0][mob.is_slime() as usize];
         let yaw = yaw_to(pos, spot);
-        let aim = eyes - entity.body.eyes();
+        let height = match kind {
+            MobKind::Skeleton => target.height / 3.0,
+            MobKind::Blaze => target.height / 2.0,
+            _ if ranged => eyes.y - spot.y - 1.1,
+            _ => eyes.y - spot.y,
+        };
+        let aim = spot.raised(height) - entity.body.eyes();
+        let mob = self.mob_of(id);
+        mob.watching = (mob.watching + 1) * sees as i32;
+        if ranged && mob.watching == 1 {
+            mob.cooldown = mob.cooldown.max(shooting_pause(kind, aim.length()));
+        }
+
+        let ready = mob.cooldown == 0;
+
         let body = &mut self.entities.get_mut(&id).unwrap().body;
         body.head = yaw;
         body.pitch = -(aim.y.atan2(aim.horizontal()).to_degrees() as f32);
         match kind {
             MobKind::Creeper => self.fuse(id, distance, sees),
+            MobKind::Blaze if ready && distance < 4.0 => self.bite(id, victim, damage, pos),
             _ if ranged && sees && ready && distance < 225.0 => {
                 self.entities.get_mut(&id).unwrap().body.yaw = yaw;
-                self.shoot_at(id, kind, aim);
+                if self.loads(id) {
+                    self.shoot_at(id, kind, aim);
+                }
             }
             _ if ranged => {}
             _ => {
                 let reach = (width * 2.0) * (width * 2.0) + 0.6;
                 if ready && distance < reach.max(2.0) && damage > 0.0 {
-                    self.bite(id, target, damage, pos);
+                    self.bite(id, victim, damage, pos);
                 }
             }
         }
@@ -597,6 +626,10 @@ impl Game {
         if mob.kind == MobKind::Creeper && mob.timer == 0 {
             mob.fuse = (mob.fuse - 1).max(-1);
         }
+
+        if mob.kind == MobKind::Blaze {
+            mob.phase = 0;
+        }
     }
 
     fn fuse(&mut self, id: i32, distance: f64, sees: bool) {
@@ -636,19 +669,46 @@ impl Game {
         }
     }
 
+    fn loads(&mut self, id: i32) -> bool {
+        let mob = self.mob_of(id);
+        if mob.kind != MobKind::Blaze {
+            return true;
+        }
+
+        let shoots = (1..=BLAZE_SHOTS).contains(&mob.phase);
+        (mob.phase, mob.cooldown) = match mob.phase {
+            0 => (1, 60),
+            _ if shoots => (mob.phase + 1, 6),
+            _ => (0, 100),
+        };
+
+        shoots
+    }
+
     fn shoot_at(&mut self, id: i32, kind: MobKind, aim: Vec3) {
+        let power = bow_power(aim.length());
         let entity = self.entities.get_mut(&id).unwrap();
-        entity.mob_mut().unwrap().cooldown = [40, 60][(kind == MobKind::Witch) as usize];
         let (dimension, from) = (entity.body.dimension, entity.body.eyes());
+        let mob = entity.mob_mut().unwrap();
+        if kind != MobKind::Blaze {
+            mob.cooldown = shooting_pause(kind, aim.length());
+        }
+
         let lift = aim.horizontal() * 0.2;
-        let mut wobble = || self.random.gaussian() * 0.0075 * 8.0;
+        let spread = match kind {
+            MobKind::Skeleton => 14.0 - self.difficulty as f64 * 4.0,
+            MobKind::SnowMan => 12.0,
+            _ => 8.0,
+        };
+        let mut wobble = || self.random.gaussian() * 0.0075 * spread;
         let direction = (aim + Vec3::new(0.0, lift, 0.0)).normalized() + Vec3::new(wobble(), wobble(), wobble());
         let (projectile, speed, sound) = match kind {
             MobKind::Skeleton => {
                 let bow = self.entities[&id].mob().and_then(|mob| mob.gear[0].clone());
                 let level = |id: i16| bow.as_ref().map_or(0, |bow| bow.enchantment(id));
+                let extra = [0.0, 0.5 + level(48) as f64 * 0.5][(level(48) > 0) as usize];
                 let arrow = Arrow {
-                    damage: 2.0 + self.difficulty as f64 * 0.11 + level(48) as f64 * 0.5,
+                    damage: power * 2.0 + self.random.gaussian() * 0.25 + self.difficulty as f64 * 0.11 + extra,
                     punch: level(49) as i32,
                     critical: false,
                     can_pick_up: false,
@@ -687,7 +747,12 @@ impl Game {
             }
         };
         let motion = match kind {
-            MobKind::Blaze => aim.normalized() * speed,
+            MobKind::Blaze => {
+                let drift = aim.length().sqrt() * 0.5;
+                let mut astray = || self.random.gaussian() * drift;
+
+                (aim + Vec3::new(astray(), 0.0, astray())).normalized() * speed
+            }
             _ => direction * speed,
         };
         let bow = self.entities[&id].mob().and_then(|mob| mob.gear[0].clone());
@@ -978,6 +1043,19 @@ impl Game {
         mob.persistent = true;
 
         self.spawn(dimension, pos, Vec3::ZERO, EntityKind::Mob(Box::new(mob)))
+    }
+}
+
+fn bow_power(distance: f64) -> f64 {
+    (distance / 15.0).clamp(0.1, 1.0)
+}
+
+fn shooting_pause(kind: MobKind, distance: f64) -> i32 {
+    match kind {
+        MobKind::Blaze => 0,
+        MobKind::Skeleton => (20.0 + bow_power(distance) * 40.0) as i32,
+        MobKind::SnowMan => 20,
+        _ => 60,
     }
 }
 

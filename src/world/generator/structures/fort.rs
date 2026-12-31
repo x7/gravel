@@ -1,12 +1,14 @@
 use super::pieces::{Exit, any_facing};
 use super::plan::{Bounds, Spot};
 use crate::random::JavaRandom;
+use crate::version::rules;
 use crate::world::position::{BlockPos, ChunkPos, Face};
 
 const DEEPEST: i32 = 30;
 const WIDEST: i32 = 112;
 const LOWEST: i32 = 48;
 const HIGHEST: i32 = 70;
+const NO_CHEST: i32 = 1;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Kind {
@@ -135,7 +137,8 @@ impl Builder<'_> {
         }
 
         let roll = match shape.kind {
-            Kind::RightTurn | Kind::LeftTurn => self.random.below(3),
+            Kind::RightTurn | Kind::LeftTurn if rules().rooms.fortress_chests => self.random.below(3),
+            Kind::RightTurn | Kind::LeftTurn => NO_CHEST,
             Kind::End => self.random.int(),
             _ => 0,
         };

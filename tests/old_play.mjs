@@ -1,9 +1,9 @@
 import { Server, check, run, sleep, until } from './harness.mjs';
 import { OldBot, at, hold, speakLike, stack, stand } from './old_bot.mjs';
-import { PROTOCOLS } from './old_client.mjs';
+import { PROTOCOLS, isFive } from './old_client.mjs';
 
 const part = Number(process.argv[2] ?? 0);
-const version = ['1.7.10', '1.7.5', '1.6.4', '1.6.1'][Math.floor(part / 2)];
+const version = ['1.7.10', '1.7.5', '1.6.4', '1.6.1', '1.5.2'][Math.floor(part / 2)];
 const ancient = Boolean(PROTOCOLS[version]);
 const WAKES = ancient ? 3 : 2;
 const RESPAWN = { payload: ancient ? 1 : 0 };
@@ -239,6 +239,11 @@ const living = [
 
         await tamed;
         await server.command('clear Alice');
+        if(isFive(version)) {
+            await server.command('summon EntityHorse 28.5 4 0.5', /not a mob|no /i);
+            return;
+        }
+
         const horse = await mob(100, () => server.command('summon EntityHorse 28.5 4 0.5 {Tame:1b,Type:0}'));
         await alice.next('attach_entity', () => alice.touch(horse.entityId), ({ vehicleId }) => vehicleId === horse.entityId);
         const window = await alice.next('open_window', () => {

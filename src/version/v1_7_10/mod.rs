@@ -8,7 +8,8 @@ use super::{Data, Ground, Rooms, Rules, Vein, Version, v1_8_9};
 use crate::data::blocks::{self, BlockState};
 use crate::game::mob::MobKind;
 use crate::game::trading::Market;
-use crate::world::generator::structures::{loot::rich_book, paint};
+use crate::world::generator::structures::loot::{rich_book, stock_dungeon};
+use crate::world::generator::structures::paint;
 use crate::world::position::Face;
 
 fn level_cost(level: i32) -> i32 {
@@ -29,33 +30,38 @@ const VEINS: &[Vein] = &[
     (BlockState::new(blocks::DIAMOND_ORE, 0), 8, 1, 16),
 ];
 
+pub const NEWER_COMMANDS: &[&str] = &[
+    "blockdata",
+    "clone",
+    "entitydata",
+    "execute",
+    "fill",
+    "particle",
+    "replaceitem",
+    "stats",
+    "testforblocks",
+    "title",
+    "trigger",
+    "worldborder",
+];
+
+pub const NEWER_GAME_RULES: &[&str] = &[
+    "doEntityDrops",
+    "logAdminCommands",
+    "randomTickSpeed",
+    "reducedDebugInfo",
+    "sendCommandFeedback",
+    "showDeathMessages",
+];
+
 pub const RULES: Rules = Rules {
     spectators: false,
     picks_entities: false,
     lifts_whole_heights: true,
     enchanting_takes_lapis: false,
-    missing_commands: &[
-        "blockdata",
-        "clone",
-        "entitydata",
-        "execute",
-        "fill",
-        "particle",
-        "replaceitem",
-        "stats",
-        "testforblocks",
-        "title",
-        "trigger",
-        "worldborder",
-    ],
-    missing_game_rules: &[
-        "doEntityDrops",
-        "logAdminCommands",
-        "randomTickSpeed",
-        "reducedDebugInfo",
-        "sendCommandFeedback",
-        "showDeathMessages",
-    ],
+    missing_commands: &[NEWER_COMMANDS],
+    missing_game_rules: &[NEWER_GAME_RULES],
+    last_effect: v1_8_9::RULES.last_effect,
     missing_mobs: &[MobKind::Endermite, MobKind::Guardian, MobKind::Rabbit],
     tnt_blast_height: 0.49,
     charged_creepers_behead: false,
@@ -67,11 +73,14 @@ pub const RULES: Rules = Rules {
     clients_keep_stats: false,
     only_fish_bite: false,
     pots_are_numbered: false,
+    clicks_leave_vehicles: false,
+    panic_speed: None,
     biggest_portal: [21, 21],
     portals_know_their_side: true,
     level_cost,
     anvil: anvil::work_on,
     trades: Market::Luck(&trades::JOBS),
+    fight: v1_8_9::RULES.fight,
     ground: Ground {
         classic: false,
         ceiling: 256,
@@ -85,6 +94,7 @@ pub const RULES: Rules = Rules {
         trees_push_through: false,
         boulders_sink_last: true,
         swamp_puddles: false,
+        deserts_have_lakes: false,
         tall_plant_top: 8,
         tulips: [4, 5, 6, 7],
         pumpkin_faces: [0, 1, 2, 3],
@@ -102,6 +112,9 @@ pub const RULES: Rules = Rules {
     },
     rooms: Rooms {
         loot: loot::loot,
+        fortress_chests: true,
+        never_in_chests: &[],
+        stock_dungeon,
         chest_facing: paint::away_from_walls,
         furnaces_face_the_room: true,
         torches_find_walls: true,

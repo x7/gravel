@@ -5,7 +5,7 @@ use super::plugins::hooks::Action;
 use crate::net::codec::BadPacket;
 use crate::net::packets;
 use crate::net::serverbound::{EntityUse, Serverbound};
-use crate::version::wire;
+use crate::version::{rules, wire};
 use crate::world::position::Face;
 use crate::{fire, refused};
 
@@ -89,6 +89,7 @@ impl Game {
     fn handle_action(&mut self, id: i32, packet: Serverbound) {
         match packet {
             Serverbound::UseEntity { target, action } => self.use_entity(id, target, action),
+            Serverbound::Ride { push, look } => self.ride(id, push, look),
             Serverbound::Dig { status, pos, face } => self.dig(id, status, pos, face),
             Serverbound::Place(placement) => self.place(id, placement),
             Serverbound::HeldSlot(slot) => self.hold_slot(id, slot),
@@ -238,6 +239,9 @@ impl Game {
             EntityUse::Attack => {
                 self.struck_part = part - target;
                 self.attack(id, target);
+            }
+            EntityUse::Interact if rules().clicks_leave_vehicles && self.players[&id].body.vehicle == Some(target) => {
+                self.step_off(id);
             }
             EntityUse::Interact if refused!(self, "interact_entity", id, target) => self.show_entity_again(id, target),
             EntityUse::Interact => self.interact_entity(id, target),

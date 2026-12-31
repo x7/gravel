@@ -194,6 +194,7 @@ impl Wire for Packets {
 
     fn field(&self, field: Field, value: &Meta) -> Vec<(u8, Meta)> {
         let entry = match (field, value) {
+            (Field::BossHealth, _) => return Vec::new(),
             (Field::Name, _) => (10, value.clone()),
             (Field::NameShown, _) => (11, value.clone()),
             (Field::FrameItem, _) => (2, value.clone()),

@@ -63,6 +63,7 @@ pub struct Living {
     pub health: f32,
     pub max_health: f32,
     pub absorption: f32,
+    pub unpaid: i32,
     pub resistant: i32,
     pub last_damage: f32,
     pub effects: Vec<Effect>,
@@ -363,7 +364,11 @@ impl Entity {
         match &self.kind {
             EntityKind::Item { stack, .. } => ret.push((Field::Stack, Meta::Item(Some(stack.clone())))),
             EntityKind::Arrow(arrow) => ret.push((Field::Main, Meta::Byte(arrow.critical as i8))),
-            EntityKind::Mob(mob) => ret.extend(mob.metadata()),
+            EntityKind::Mob(mob) => {
+                let health = Meta::Float(self.living.as_ref().map_or(0.0, |living| living.health.max(0.0)));
+                ret.extend(mob.metadata());
+                ret.extend(mob.health_field().map(|field| (field, health)));
+            }
             EntityKind::Boat { wobble, .. } => ret.extend(wobble.metadata()),
             EntityKind::Cart(cart) => ret.extend(cart.metadata()),
             EntityKind::Frame { item, turn, .. } => {

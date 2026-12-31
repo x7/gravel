@@ -220,7 +220,8 @@ impl Terrain for Overworld {
         let corner = canvas.corner;
         let ceiling = rules().ground.ceiling;
         let biome = canvas.biome(corner.x + 16, corner.z + 16);
-        if !features::is_dry(biome) && !village && random.below(4) == 0 {
+        let wet = rules().ground.deserts_have_lakes || !features::is_dry(biome);
+        if wet && !village && random.below(4) == 0 {
             let (dx, dy, dz) = (random.below(16) + 8, random.below(ceiling), random.below(16) + 8);
             features::lake(canvas, corner.offset(dx, dy, dz), blocks::WATER, random);
         }
@@ -320,7 +321,7 @@ mod tests {
             checksum(&EndIsland::new(12, false).shape(ChunkPos::new(1, 2))),
         ];
         let expected = match current().name {
-            "1.6.1" | "1.6.2" | "1.6.4" => [2706880960, 3763902487, 2422478976, 1267684256],
+            "1.5.1" | "1.5.2" | "1.6.1" | "1.6.2" | "1.6.4" => [2706880960, 3763902487, 2422478976, 1267684256],
             "1.7.5" | "1.7.10" => [4148638112, 3050225444, 2422478976, 1267684256],
             _ => [1399721392, 2076323292, 2422478976, 1267684256],
         };

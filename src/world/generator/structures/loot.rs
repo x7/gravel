@@ -159,7 +159,7 @@ pub fn table(loot: Loot) -> &'static [Entry] {
     }
 }
 
-fn pull(list: &[Entry], random: &mut impl Dice) -> (i16, i32) {
+fn pull(list: &[Entry], random: &mut dyn Dice) -> (i16, i32) {
     let mut pick = random.below(list.iter().map(|entry| entry.3).sum());
     let chosen = list.iter().find(|entry| {
         pick -= entry.3;
@@ -171,9 +171,13 @@ fn pull(list: &[Entry], random: &mut impl Dice) -> (i16, i32) {
 }
 
 pub struct Order {
-    list: &'static [Entry],
+    list: Vec<Entry>,
     book: Option<ItemStack>,
     count: i32,
+}
+
+pub fn stock_dungeon(slots: &mut [Slot], random: &mut dyn Dice) {
+    Order::roll(Loot::Dungeon, 8, 0, random).stock(slots, random);
 }
 
 pub fn rich_book(random: &mut dyn Dice) -> Vec<(i16, i16)> {
@@ -192,11 +196,13 @@ pub fn plain_book(random: &mut dyn Dice) -> Vec<(i16, i16)> {
 }
 
 impl Order {
-    pub fn roll(loot: Loot, low: i32, range: i32, random: &mut impl Dice) -> Self {
-        let list = (rules().rooms.loot)(loot);
+    pub fn roll(loot: Loot, low: i32, range: i32, random: &mut dyn Dice) -> Self {
+        let rooms = &rules().rooms;
+        let fits = |entry: &&Entry| items::exists(entry.0) && !rooms.never_in_chests.contains(&entry.0);
+        let list: Vec<Entry> = (rooms.loot)(loot).iter().filter(fits).copied().collect();
         let has_book = list.iter().any(|entry| entry.0 == items::ENCHANTED_BOOK);
         let blank = ItemStack::new(items::BOOK, 1, 0);
-        let book = has_book.then(|| enchanted(&blank, &(rules().rooms.enchant_book)(random)));
+        let book = has_book.then(|| enchanted(&blank, &(rooms.enchant_book)(random)));
         let extra = match range {
             0 => 0,
             _ => random.below(range),
@@ -209,9 +215,9 @@ impl Order {
         }
     }
 
-    pub fn stock(&self, slots: &mut [Slot], random: &mut impl Dice) {
+    pub fn stock(&self, slots: &mut [Slot], random: &mut dyn Dice) {
         for _ in 0..self.count {
-            let (id, count) = pull(self.list, random);
+            let (id, count) = pull(&self.list, random);
             let damage = [0, 4][(id == items::DYE) as usize];
             let stack = match &self.book {
                 Some(book) if id == items::ENCHANTED_BOOK => book.clone(),

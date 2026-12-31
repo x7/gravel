@@ -1,4 +1,6 @@
-use super::{Version, v1_6_2, v1_6_4};
+use super::{Rules, Version, v1_6_2, v1_6_4};
+
+pub const RULES: Rules = v1_6_2::RULES;
 
 pub static VERSION: Version = Version {
     name: "1.6.1",
@@ -10,5 +12,5 @@ pub static VERSION: Version = Version {
         opens_signs: false,
     },
     data: v1_6_4::DATA,
-    rules: v1_6_2::RULES,
+    rules: RULES,
 };

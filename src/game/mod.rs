@@ -16,6 +16,7 @@ mod drops;
 pub mod enchanting;
 pub mod entity;
 mod explosion;
+pub mod fight;
 mod fluids;
 mod flyers;
 mod growth;

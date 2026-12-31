@@ -73,7 +73,7 @@ impl Wire for Packets {
     }
 
     fn split(&self, data: &[u8]) -> Decoded<Option<(usize, usize)>> {
-        Ok(incoming::measure(data)?.map(|len| (0, len)))
+        Ok(incoming::measure(data, incoming::parts)?.map(|len| (0, len)))
     }
 
     fn write_length(&self, _out: &mut Vec<u8>, _len: usize) {}

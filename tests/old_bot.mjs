@@ -1,7 +1,7 @@
 import minecraftData from 'minecraft-data';
 import protocol from 'minecraft-protocol';
 import { sleep, until } from './harness.mjs';
-import { OldClient, PROTOCOLS } from './old_client.mjs';
+import { OldClient, PROTOCOLS, isFive } from './old_client.mjs';
 
 const EMPTY = { blockId: -1 };
 
@@ -22,6 +22,7 @@ export const at = ({ location }, x, y, z) => location.x === x && location.y === 
 export class OldBot {
     constructor(server, username, version = server.speaks ?? '1.7') {
         this.username = username;
+        this.version = version;
         this.log = [];
         this.clicks = 0;
         this.window = 0;
@@ -36,12 +37,19 @@ export class OldBot {
         this.log.push([name, data]);
         const readers = {
             login: () => this.id = data.entityId,
+            attach_entity: () => this.seat(data),
             position: () => this.move(data.x, data.y - 1.62, data.z),
             open_window: () => this.window = data.windowId,
             window_items: () => data.items.forEach((item, idx) => this.slots[`${data.windowId}:${idx}`] = item),
             set_slot: () => this.slots[`${data.windowId}:${data.slot}`] = data.item
         };
         readers[name]?.();
+    }
+
+    seat({ entityId, vehicleId }) {
+        if(entityId === this.id) {
+            this.vehicle = vehicleId;
+        }
     }
 
     async join() {
@@ -73,7 +81,20 @@ export class OldBot {
     }
 
     steer(forward, unmount = false) {
+        if(isFive(this.version)) {
+            return this.nudge(forward, unmount);
+        }
+
         this.client.write('steer_vehicle', { sideways: 0, forward, jump: false, unmount });
+    }
+
+    nudge(forward, unmount) {
+        if(unmount) {
+            return this.touch(this.vehicle);
+        }
+
+        const look = { yaw: 0, pitch: 0, onGround: false };
+        this.client.write('position_look', { x: 0, stance: -999, y: -999, z: forward / 10, ...look });
     }
 
     use(x, y, z, direction, item = EMPTY) {

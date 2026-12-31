@@ -124,7 +124,10 @@ impl Wire for Packets {
     }
 
     fn field(&self, field: Field, value: &Meta) -> Vec<(u8, Meta)> {
-        vec![(field_key(field), value.clone())]
+        match field {
+            Field::BossHealth => Vec::new(),
+            _ => vec![(field_key(field), value.clone())],
+        }
     }
 
     fn seal(&self, packet: Bytes) -> Bytes {

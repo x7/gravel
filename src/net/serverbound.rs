@@ -39,6 +39,10 @@ pub enum Serverbound {
         look: Option<(f32, f32)>,
         on_ground: bool,
     },
+    Ride {
+        push: [f64; 2],
+        look: Option<(f32, f32)>,
+    },
     Dig {
         status: i8,
         pos: BlockPos,

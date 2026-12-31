@@ -1,29 +1,9 @@
-use super::{Rules, Version, v1_6_4};
+use super::{Rules, Version, v1_6_4, v1_7_10};
 
-const MISSING_COMMANDS: &[&str] = &[
-    "achievement",
-    "blockdata",
-    "clone",
-    "entitydata",
-    "execute",
-    "fill",
-    "particle",
-    "replaceitem",
-    "setblock",
-    "setidletimeout",
-    "setworldspawn",
-    "stats",
-    "summon",
-    "tellraw",
-    "testforblock",
-    "testforblocks",
-    "title",
-    "trigger",
-    "worldborder",
-];
+pub const NEWER_COMMANDS: &[&str] = &["setidletimeout"];
 
 pub const RULES: Rules = Rules {
-    missing_commands: MISSING_COMMANDS,
+    missing_commands: &[v1_7_10::NEWER_COMMANDS, v1_6_4::NEWER_COMMANDS, NEWER_COMMANDS],
     ..v1_6_4::RULES
 };
 
