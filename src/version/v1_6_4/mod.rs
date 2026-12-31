@@ -2,8 +2,9 @@ pub mod incoming;
 pub mod stats;
 pub mod wire;
 
-use super::{Data, Ground, Handling, Missing, Rooms, Rules, Vein, Version, Wild, v1_7_10};
+use super::{Copies, Data, Ground, Handling, Missing, Rooms, Rules, Vein, Version, Wild, v1_7_10};
 use crate::data::blocks::{self, BlockState};
+use crate::data::items;
 use crate::world::generator::structures::loot::plain_book;
 
 const VEINS: &[Vein] = &[
@@ -39,6 +40,7 @@ pub const RULES: Rules = Rules {
         classic: true,
         ceiling: 128,
         veins: VEINS,
+        starts_mine: |random| random.double() < 0.01,
         ..v1_7_10::RULES.ground
     },
     rooms: Rooms {
@@ -49,10 +51,12 @@ pub const RULES: Rules = Rules {
     handling: Handling {
         liquids_are_items: true,
         books_take_one_enchantment: true,
+        book_copies: Copies::Never,
         ..v1_7_10::RULES.handling
     },
     wild: Wild {
         chicken_jockeys: false,
+        mooshrooms_wear_shears: false,
         ..v1_7_10::RULES.wild
     },
     ..v1_7_10::RULES
@@ -64,6 +68,7 @@ pub const DATA: Data = Data {
     foods: include_str!("../../../data/1.6.4/foods.json"),
     recipes: include_str!("../../../data/1.6.4/recipes.json"),
     enchantments: include_str!("../../../data/1.6.4/enchantments.json"),
+    never_stacked: &[items::WRITTEN_BOOK],
     ..v1_7_10::DATA
 };
 

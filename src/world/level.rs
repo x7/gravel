@@ -4,6 +4,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use super::position::BlockPos;
+use crate::config::World as WorldConfig;
 use crate::game::people;
 use crate::nbt::{self, Compound, Tag};
 use crate::version::rules;
@@ -122,7 +123,7 @@ impl Level {
         let mut level = Level::new(data.int_or("RandomSeed", 0));
         level.spawn = Some(BlockPos::new(axis("SpawnX"), axis("SpawnY"), axis("SpawnZ")));
         level.age = data.int_or("Time", 0);
-        level.day_time = data.int_or("DayTime", 0);
+        level.day_time = data.int_or("DayTime", level.age);
         level.raining = data.int_or("raining", 0) != 0;
         level.thundering = data.int_or("thundering", 0) != 0;
         level.weather_left = data.int_or("rainTime", 12000);
@@ -149,16 +150,18 @@ impl Level {
         Ok(Some(level))
     }
 
-    pub fn save(&self, folder: &Path, name: &str) -> io::Result<()> {
+    pub fn save(&self, folder: &Path, world: &WorldConfig) -> io::Result<()> {
         let spawn = self.spawn.unwrap_or_default();
-        let mut rules = Compound::new();
-        self.rules.iter().for_each(|(name, value)| rules.set(name, value.as_str()));
-        let data = Compound::new()
+        let mut chosen = Compound::new();
+        self.rules.iter().for_each(|(name, value)| chosen.set(name, value.as_str()));
+        let (terrain, edition) = [("default", 1), ("flat", 0)][(world.generator == "flat") as usize];
+        let mut data = Compound::new()
             .with("version", 19133)
-            .with("LevelName", name)
-            .with("generatorName", "default")
+            .with("LevelName", world.folder.as_str())
+            .with("generatorName", terrain)
+            .with("generatorVersion", edition)
             .with("initialized", true)
-            .with("MapFeatures", true)
+            .with("MapFeatures", world.structures)
             .with("RandomSeed", self.seed)
             .with("SpawnX", spawn.x)
             .with("SpawnY", spawn.y)
@@ -179,7 +182,11 @@ impl Level {
             .with("BorderWarningTime", self.border.warning_time as f64)
             .with("BorderWarningBlocks", self.border.warning_blocks as f64)
             .with("DragonSpawned", self.dragon_spawned)
-            .with("GameRules", rules);
+            .with("GameRules", chosen);
+        if rules().one_clock {
+            data.set("Time", self.day_time);
+            data.remove("DayTime");
+        }
 
         write_safely(&folder.join("level.dat"), &nbt::write_gzip(&Compound::new().with("Data", data))?)
     }

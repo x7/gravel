@@ -4,7 +4,7 @@ The game code never asks which version is running. It asks for a rule, like `rul
 
 `src/version/v1_7_10` is a complete example, and `src/version/v1_7_5.rs` and `src/version/v1_6_1.rs` show how small a version can be when it is close to another one.
 
-Versions build on each other: 1.4 only lists what differs from 1.5, 1.5 only what differs from 1.6, 1.6 only what differs from 1.7, and 1.7 only what differs from 1.8.
+Versions build on each other: 1.3 only lists what differs from 1.4, 1.4 only lists what differs from 1.5, 1.5 only what differs from 1.6, 1.6 only what differs from 1.7, and 1.7 only what differs from 1.8.
 
 ## The parts of a version
 
@@ -36,16 +36,18 @@ Versions build on each other: 1.4 only lists what differs from 1.5, 1.5 only wha
 
 `missing_commands` and `missing_game_rules` hold what came right after the version, and point to the list of the next newer one.
 
+`own_recipes` holds recipes only that version has, and `never_stacked` the items it does not stack.
+
 A version without JSON files of its own can leave things out of another version's with `unknown_ids`, `unknown_recipes` and `unknown_enchantments`.
 
-Items a version does not have are left out of its chests on their own.
+Items a version does not have are left out of its chests and of what mobs drop on their own.
 
 Commands a version does not have are hidden from players and command blocks. The console may still use all of them.
 
 ## Checking it
 
 - `GRAVEL_VERSION=1.x cargo test` runs the unit tests as that version.
-- `tests/old.mjs` and `tests/old_play.mjs` play 1.4 to 1.7 with a small client, `tests/old_client.mjs` speaks the packets of 1.4 to 1.6 and `tests/four.mjs` checks what only 1.4 does. Copy the parts you need for the new version.
+- `tests/old.mjs` and `tests/old_play.mjs` play 1.3 to 1.7 with a small client, `tests/old_client.mjs` speaks the packets of 1.3 to 1.6 and `tests/four.mjs` checks what only 1.3 and 1.4 do. Copy the parts you need for the new version.
 - `src/world/generator/reference.rs` compares generated worlds with worlds made by a real server. Put those in a folder and run:
 
   ```sh
@@ -53,6 +55,8 @@ Commands a version does not have are hidden from players and command blocks. The
   ```
 
   It prints every kind of block that differs, and every chest with other loot.
+
+Join with the real game too, not only with bots. An old game closes itself when it gets an item it does not know, or an arm swing from a mob before 1.4.
 
 Open a Gravel world with a real server of that version, and the other way round. Old versions refuse a whole chunk when one number is saved with another type, which is what `exact_numbers` and `block_to_saved` are for.
 

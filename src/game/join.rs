@@ -363,6 +363,7 @@ fn load(player: &mut Player, saved: &Compound) {
     let number = |name: &str, fallback: f64| saved.number(name).unwrap_or(fallback);
     player.body.dimension = Dimension::from_id(number("Dimension", 0.0) as i32);
     player.body.fire = number("Fire", 0.0).max(0.0) as i32;
+    player.body.fall_distance = number("FallDistance", 0.0) as f32;
     player.living.max_health = attribute(saved, "generic.maxHealth").unwrap_or(20.0) as f32;
     player.living.health = number("HealF", number("Health", 20.0)) as f32;
     player.living.absorption = number("AbsorptionAmount", 0.0) as f32;
@@ -374,7 +375,8 @@ fn load(player: &mut Player, saved: &Compound) {
     player.level = number("XpLevel", 0.0) as i32;
     player.progress = number("XpP", 0.0) as f32;
     player.total_experience = number("XpTotal", 0.0) as i32;
-    player.inventory.held = (number("SelectedItemSlot", 0.0) as usize).min(8);
+    let held = number("SelectedItemSlot", 0.0) as usize;
+    player.inventory.held = [0, held.min(8)][rules().handling.remembers_held_slot as usize];
     player.inventory.read_nbt(saved.list("Inventory"));
     for (index, stack) in slots_from_nbt(saved.list("EnderItems")) {
         if let Some(slot) = player.ender_chest.get_mut(index as usize) {
@@ -410,6 +412,7 @@ pub fn save(player: &Player) -> Compound {
         .with("Motion", double_list(&[0.0; 3]))
         .with("Dimension", player.body.dimension.id())
         .with("Fire", player.body.fire as i16)
+        .with("FallDistance", player.body.fall_distance)
         .with("Air", player.living.air as i16)
         .with("HealF", player.living.health)
         .with("Health", player.living.health.ceil() as i16)

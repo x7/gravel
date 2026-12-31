@@ -1,9 +1,9 @@
 import { Server, check, run, sleep, until } from './harness.mjs';
 import { OldBot, at, hold, speakLike, stack, stand } from './old_bot.mjs';
-import { PROTOCOLS, isFive, isFour } from './old_client.mjs';
+import { PROTOCOLS, isFive, isFour, isThree } from './old_client.mjs';
 
 const part = Number(process.argv[2] ?? 0);
-const version = ['1.7.10', '1.7.5', '1.6.4', '1.6.1', '1.5.2', '1.4.7', '1.4.2'][Math.floor(part / 2)];
+const version = ['1.7.10', '1.7.5', '1.6.4', '1.6.1', '1.5.2', '1.4.7', '1.4.2', '1.3.2'][Math.floor(part / 2)];
 const ancient = Boolean(PROTOCOLS[version]);
 const four = isFour(version);
 const WAKES = ancient ? 3 : 2;
@@ -270,13 +270,16 @@ const living = [
         alice.close();
         alice.steer(0, true);
     }],
-    ['builds an iron golem and fights a wither', async () => {
+    ['builds an iron golem', async () => {
         await server.command('gamemode 1 Alice');
         await stand(server, alice, 50.5, 4, 20.5);
         place('setblock 50 4 23 iron_block', 'setblock 50 5 23 iron_block');
         place('setblock 49 5 23 iron_block', 'setblock 51 5 23 iron_block');
         await hold(server, alice, 'pumpkin', stack(86));
         await mob(99, () => alice.use(50, 5, 23, 1, stack(86)));
+    }],
+    ['fights a wither', async () => {
+        await server.command('gamemode 1 Alice');
         await stand(server, alice, 60.5, 4, 40.5);
         place('setblock 60 4 44 soul_sand', ...row(59, 61, x => `setblock ${x} 5 44 soul_sand`));
         await hold(server, alice, 'skull 3 1', stack(397));
@@ -304,7 +307,8 @@ const living = [
     }]
 ];
 
-const failed = await run(`old play ${version}`, [play, living][part % 2]);
+const scenarios = [play, living][part % 2].filter(([name]) => !isThree(version) || name !== 'fights a wither');
+const failed = await run(`old play ${version}`, scenarios);
 const broken = alice.log.filter(([name]) => name === 'error' || name === 'kick_disconnect');
 check(broken.length === 0, JSON.stringify(broken));
 alice.leave();

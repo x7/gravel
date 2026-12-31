@@ -444,6 +444,10 @@ impl Wire for Packets {
         write_block(PacketWriter::new(0x28).i32(event), pos).i32(data).bool(false).finish()
     }
 
+    fn landing_dust(&self, spot: Vec3, _floor: BlockState, height: i32) -> Bytes {
+        self.world_event(2006, BlockPos::containing(spot.raised(-0.2)), height)
+    }
+
     fn particles(&self, kind: i32, spot: Vec3, spread: Vec3, speed: f32, count: i32, extra: &[i32]) -> Bytes {
         let name = PARTICLES[kind as usize];
         let name = match (kind, extra) {

@@ -88,6 +88,7 @@ impl Game {
 
         self.burn_in_daylight(id);
         self.lay_egg(id);
+        self.beg(id);
         self.choose_target(id);
         self.tick_habits(id);
         if self.entities[&id].body.removed {
@@ -97,6 +98,7 @@ impl Game {
         self.pull_leash(id);
         if self.entities[&id].mob().unwrap().moves() != Moves::Walks {
             self.tick_flyer(id);
+            self.chatter(id);
             return self.despawn(id);
         }
 
@@ -115,9 +117,7 @@ impl Game {
         self.act_on_target(id);
         self.press_plates_under(id);
         self.despawn(id);
-        if self.random.below(1000) < 2 {
-            self.voice(id, "say");
-        }
+        self.chatter(id);
     }
 
     pub fn tick_corpse(&mut self, id: i32) {
@@ -201,20 +201,13 @@ impl Game {
             MobKind::Zombie => rules().wild.zombie_sight,
             _ => SIGHT,
         };
-        let stares = mob.kind == MobKind::Enderman && turn;
         let noticed = |player: &&super::player::Player| {
             let hidden = player.living.effect(crate::data::effects::INVISIBILITY).is_some();
             let reach = sight * [1.0, 0.8][player.sneaking as usize] * [1.0, 0.1][hidden as usize];
-            let seen =
-                hunts && valid(player.id(), reach) || stares && valid(player.id(), 64.0) && looks_at(player, eyes);
-            seen && self.world(dimension).can_see(eyes, player.eyes())
+            hunts && valid(player.id(), reach) && self.world(dimension).can_see(eyes, player.eyes())
         };
         let seen = self.players.values().find(noticed).map(|player| player.id());
         let target = seen.or_else(|| self.find_prey(id).filter(|_| turn));
-        if stares && seen.is_some() {
-            self.sound_from(id, "mob.endermen.stare");
-        }
-
         let reason = ["CLOSEST_ENTITY", "CLOSEST_PLAYER"][seen.is_some() as usize];
         self.set_target(id, target, [reason, "FORGOT_TARGET"][target.is_none() as usize]);
     }
@@ -281,13 +274,17 @@ impl Game {
             return;
         }
 
+        self.hold_grudge(id);
         let pack = self
             .entities
             .values()
             .filter(|other| other.body.dimension == dimension && other.body.pos.distance_squared(pos) < 1024.0);
         let mates = pack.filter(|other| other.mob().is_some_and(|mob| mob.kind == kind && mob.owner.is_none()));
         let mates: Vec<i32> = mates.map(|other| other.body.id).filter(|mate| *mate != id).collect();
-        mates.into_iter().for_each(|mate| self.set_target(mate, attacker, "TARGET_ATTACKED_ENTITY"));
+        for mate in mates {
+            self.set_target(mate, attacker, "TARGET_ATTACKED_ENTITY");
+            self.hold_grudge(mate);
+        }
     }
 
     fn choose_goal(&mut self, id: i32) -> Option<(Vec3, f64)> {
@@ -301,7 +298,8 @@ impl Game {
             let range = [10.0, 15.0][far as usize];
             let close_enough = shoots && distance < range * range && mob.watching >= AIMING;
             let waits = mob.kind == MobKind::Creeper && mob.fuse >= 0;
-            return (!close_enough && !waits).then_some((target.pos, 1.0));
+            let frozen = rules().wild.stares_freeze_endermen && self.is_stared_down(id);
+            return (!close_enough && !waits && !frozen).then_some((target.pos, 1.0));
         }
 
         if mob.sitting {
@@ -365,9 +363,9 @@ impl Game {
             return None;
         }
 
-        if mob.love > 0 {
+        if mob.may_mate() {
             let partner = self.entities.values().find(|other| {
-                let fits = other.mob().is_some_and(|mob| mob.kind == kind && mob.love > 0 && !mob.is_baby());
+                let fits = other.mob().is_some_and(|mob| mob.kind == kind && mob.may_mate());
                 fits && other.body.id != id
                     && other.body.dimension == dimension
                     && other.body.pos.distance_squared(pos) < 64.0
@@ -380,6 +378,10 @@ impl Game {
             return Some((partner.1, 1.0));
         }
 
+        if kind == MobKind::Wolf {
+            return None;
+        }
+
         let tempted = self.players.values().find(|player| {
             let near = player.body.dimension == dimension && player.body.pos.distance_squared(pos) < 100.0;
             near && mob.food().contains(&player.inventory.held_id())
@@ -388,6 +390,25 @@ impl Game {
         tempted
             .filter(|player| player.body.pos.distance_squared(pos) > 6.25)
             .map(|player| (player.body.pos, 1.0))
+    }
+
+    fn beg(&mut self, id: i32) {
+        const HEARING: f64 = 64.0;
+
+        let entity = &self.entities[&id];
+        let mob = entity.mob().unwrap();
+        if mob.kind != MobKind::Wolf || self.tick % 10 != id as i64 % 10 {
+            return;
+        }
+
+        let treats = [mob.food(), mob.tame_food()];
+        let wanted = &treats[..1 + mob.owner.is_none() as usize];
+        let body = &entity.body;
+        let begging = self.players.values().any(|player| {
+            let near = player.body.dimension == body.dimension && player.body.pos.distance_squared(body.pos) < HEARING;
+            near && wanted.iter().any(|treats| treats.contains(&player.inventory.held_id()))
+        });
+        self.mob_of(id).begging = begging;
     }
 
     pub fn breed(&mut self, first: i32, second: i32) {
@@ -457,8 +478,10 @@ impl Game {
             if wall || leaps {
                 entity.body.motion.y = 0.42;
                 entity.body.push_motion = true;
+                self.bounce_sound(id, false);
             }
 
+            let entity = self.entities.get_mut(&id).unwrap();
             if climbs && wall {
                 entity.body.motion.y = 0.3;
             }
@@ -476,13 +499,13 @@ impl Game {
 
         let before = entity.body.pos;
         entity.body.motion += current(world, entity.body.block()) * 0.014;
-        slide(world, entity, 0.6);
-        let chicken = entity.mob().unwrap().kind == MobKind::Chicken;
         let friction = match (wet || hot, entity.body.on_ground) {
             (true, _) => 0.8,
             (_, true) => world.block(entity.body.block().down()).slipperiness() * 0.91,
             _ => 0.91,
         };
+        slide(world, entity, 0.6);
+        let chicken = entity.mob().unwrap().kind == MobKind::Chicken;
         let motion = &mut entity.body.motion;
         motion.x *= friction;
         motion.z *= friction;
@@ -491,12 +514,19 @@ impl Game {
             motion.y *= 0.6;
         }
 
-        let still = (entity.body.pos - before).horizontal() < 0.01;
+        let moved = entity.body.pos - before;
+        let still = moved.horizontal() < 0.01;
         let rider = entity.body.rider;
         let landed = entity.body.on_ground.then(|| std::mem::take(&mut entity.body.fall_distance));
         let mob = entity.mob_mut().unwrap();
         mob.stuck = [0, mob.stuck + 1][(goal.is_some() && (still || blocked)) as usize];
+        self.footsteps(id, moved);
+        if landed.is_some_and(|distance| distance > 0.0) {
+            self.bounce_sound(id, true);
+        }
+
         if let Some(distance) = landed.filter(|distance| *distance > 3.0) {
+            self.landing_dust(id, distance);
             self.fall_damage(id, distance);
             let pig = self.entities[&id].mob().unwrap().kind == MobKind::Pig;
             if let Some(rider) = rider.filter(|_| pig && distance > 5.0) {
@@ -545,10 +575,8 @@ impl Game {
             _ if mob.strength.is_some() => mob.strength.unwrap() as f32,
             (MobKind::Skeleton, _) => 4.0,
             (MobKind::Rabbit, KILLER_RABBIT) => 8.0,
-            (MobKind::Wolf, _) if mob.owner.is_some() => 4.0,
-            (MobKind::PigZombie, _) => 1.0,
-            (MobKind::Zombie, _) if rules().fight.hurt_zombies_rage => mob.info().damage + rage,
-            _ => mob.info().damage,
+            (MobKind::Zombie, _) if rules().fight.hurt_zombies_rage => mob.bite_damage() + rage,
+            _ => mob.bite_damage(),
         };
         let damage = (base + armed) * [1.0, mob.size as f32 / 2.0][mob.is_slime() as usize];
         let yaw = yaw_to(pos, spot);
@@ -593,7 +621,11 @@ impl Game {
         let mob = self.entities.get_mut(&id).unwrap().mob_mut().unwrap();
         mob.cooldown = 20;
         let kind = mob.kind;
-        self.send_viewers(id, false, wire().animation(id, packets::SWING));
+        let swings = mob.gear[0].is_some() && rules().wild.armed_mobs_swing.contains(&kind);
+        if swings {
+            self.send_viewers(id, false, wire().animation(id, packets::SWING));
+        }
+
         let hit = self.hurt(
             target,
             Damage {
@@ -1087,8 +1119,8 @@ fn shoots(mob: &Mob) -> bool {
     matches!(mob.kind, MobKind::Blaze | MobKind::Witch | MobKind::SnowMan) || mob.kind == MobKind::Skeleton && bow
 }
 
-fn looks_at(player: &super::player::Player, eyes: Vec3) -> bool {
-    let gap = eyes - player.eyes();
+pub fn looks_at(player: &super::player::Player, spot: Vec3) -> bool {
+    let gap = spot - player.eyes();
     let masked = player.inventory.armor()[0].as_ref().is_some_and(|stack| stack.id == blocks::PUMPKIN as i16);
     let look = player.look();
     let aim = gap.normalized();

@@ -3,7 +3,7 @@ use crate::data::{blocks, items};
 use crate::game::combat::enchant;
 use crate::game::fight::{self, Fight};
 
-const NETHER_BRICK_SLAB: i16 = 6;
+pub const NETHER_BRICK_SLAB: i16 = 6;
 
 const GEAR: GearOdds = GearOdds {
     armor: [0.0, 0.0, 0.005, 0.02],
@@ -16,6 +16,7 @@ pub const RULES: Rules = Rules {
         efficiency_elsewhere: 1.0,
         sneaking_skips_blocks: false,
         drops_whole_stacks: false,
+        remembers_held_slot: false,
         ..v1_4_7::RULES.handling
     },
     wild: Wild {
@@ -51,6 +52,7 @@ pub static VERSION: Version = Version {
         turns_objects: false,
         wide_maps: true,
         tags_shown_items: true,
+        tags_dropped_items: true,
     },
     data: DATA,
     rules: RULES,

@@ -1,6 +1,7 @@
 use super::pieces::{Exit, sink};
 use super::plan::{Bounds, Spot};
 use crate::random::JavaRandom;
+use crate::version::rules;
 use crate::world::position::{BlockPos, ChunkPos, Face};
 
 const DEEPEST: i32 = 8;
@@ -183,7 +184,7 @@ impl Builder<'_> {
 pub fn rooms(seed: i64, pos: ChunkPos) -> Vec<Room> {
     let mut random = JavaRandom::for_chunk(seed, pos.x, pos.z);
     random.int();
-    random.double();
+    (rules().ground.starts_mine)(&mut random);
     random.below(80);
 
     let corner = BlockPos::new(pos.x * 16 + 2, 50, pos.z * 16 + 2);

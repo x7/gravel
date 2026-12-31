@@ -189,6 +189,7 @@ impl Game {
         self.mob_of(id).persistent = name.is_some() && rules().handling.names_are_shown;
         self.entities.get_mut(&id).unwrap().body.name = name.filter(|_| rules().handling.names_are_shown);
         self.announce(id, reason);
+        self.voice(id, "say");
     }
 
     fn beacon_levels(&self, dimension: Dimension, pos: BlockPos) -> i32 {

@@ -20,7 +20,7 @@ pub mod fight;
 mod fluids;
 mod flyers;
 mod growth;
-mod hanging;
+pub mod hanging;
 mod incoming;
 mod inventory;
 mod join;
@@ -28,6 +28,7 @@ pub mod maps;
 pub mod mob;
 mod mobs;
 mod movement;
+mod noises;
 mod objects;
 mod paths;
 pub mod people;
@@ -326,8 +327,14 @@ impl Game {
 
         let mut spread = || self.random.double() * 0.5 + 0.25;
         let spot = pos.corner() + Vec3::new(spread(), spread(), spread());
-        let motion = Vec3::new(self.random.double() * 0.2 - 0.1, 0.2, self.random.double() * 0.2 - 0.1);
-        self.drop_item(dimension, spot, motion, stack);
+        self.toss_item(dimension, spot, stack);
+    }
+
+    pub fn toss_item(&mut self, dimension: Dimension, spot: Vec3, stack: ItemStack) -> i32 {
+        let mut push = || self.random.double() * 0.2 - 0.1;
+        let motion = Vec3::new(push(), 0.2, push());
+
+        self.drop_item(dimension, spot, motion, stack)
     }
 
     pub fn drop_experience(&mut self, dimension: Dimension, spot: Vec3, mut amount: i32) {

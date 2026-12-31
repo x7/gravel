@@ -466,9 +466,6 @@ impl Game {
         };
 
         match kind {
-            MobKind::Enderman if damage.cause == Cause::Attack && self.random.below(3) == 0 => {
-                self.teleport_away(target, 32.0);
-            }
             MobKind::Wither => self.mob_of(target).phase = 20,
             MobKind::Guardian if damage.cause == Cause::Attack && self.mob_of(target).phase == 0 => {
                 if let Some(attacker) = damage.attacker {
@@ -497,22 +494,6 @@ impl Game {
         }
 
         self.voice(target, "hurt");
-    }
-
-    pub fn voice(&mut self, target: i32, kind: &str) {
-        let pitch = 1.0 + (self.random.float() - self.random.float()) * 0.2;
-        let body = self.body(target).unwrap();
-        let (dimension, pos) = (body.dimension, body.pos);
-        if body.silent {
-            return;
-        }
-
-        let name = match self.entities.get(&target).and_then(|entity| entity.mob()) {
-            None => format!("game.player.{kind}"),
-            Some(mob) => mob_sound(mob.kind, mob.info().sound, kind),
-        };
-
-        self.sound(dimension, pos, &name, 1.0, pitch);
     }
 
     fn weigh(&mut self, target: i32, damage: &Damage, amount: f32) -> Option<[f32; 7]> {
@@ -717,9 +698,7 @@ impl Game {
             return;
         }
 
-        let name = ["game.neutral.hurt.fall.small", "game.neutral.hurt.fall.big"][(amount > 4.0) as usize];
-        let body = self.body(target).unwrap();
-        self.sound(body.dimension, body.pos, name, 1.0, 1.0);
+        self.landing_sound(target, amount);
         self.hurt(target, Damage::plain(Cause::Fall, amount));
     }
 
@@ -786,9 +765,9 @@ impl Game {
             }
             None => (drops, experience),
         };
-        let motion = Vec3::new(0.0, 0.2, 0.0);
-        drops.into_iter().for_each(|stack| {
-            self.drop_item(dimension, pos.raised(0.2), motion, stack);
+        let singles = drops.iter().flat_map(|stack| std::iter::repeat_n(stack.with_count(1), stack.count as usize));
+        singles.for_each(|stack| {
+            self.toss_item(dimension, pos, stack);
         });
         self.drop_experience(dimension, pos, experience);
 
@@ -823,42 +802,5 @@ impl Game {
             _ => return,
         };
         self.scatter_item(dimension, BlockPos::containing(pos), ItemStack::new(items::SKULL, 1, head));
-    }
-}
-
-fn mob_sound(kind: MobKind, base: &str, event: &str) -> String {
-    match (kind, event) {
-        (MobKind::Villager, "hurt") => "mob.villager.hit".into(),
-        (MobKind::Enderman, "hurt") => "mob.endermen.hit".into(),
-        (MobKind::Blaze, "hurt") => "mob.blaze.hit".into(),
-        (MobKind::IronGolem, "hurt") => "mob.irongolem.hit".into(),
-        (MobKind::Creeper, "hurt") => "mob.creeper.say".into(),
-        (MobKind::Pig | MobKind::Sheep, "hurt") => format!("mob.{base}.say"),
-        (MobKind::Sheep, _) => "mob.sheep.say".into(),
-        (MobKind::Cow | MobKind::Mooshroom, _) => "mob.cow.hurt".into(),
-        (MobKind::Chicken, _) => "mob.chicken.hurt".into(),
-        (MobKind::Spider | MobKind::CaveSpider, "hurt") => "mob.spider.say".into(),
-        (MobKind::Zombie, "say") => "mob.zombie.say".into(),
-        (MobKind::Slime | MobKind::MagmaCube, _) => "mob.slime.small".into(),
-        (MobKind::PigZombie, "hurt") => "mob.zombiepig.zpighurt".into(),
-        (MobKind::PigZombie, _) => "mob.zombiepig.zpigdeath".into(),
-        (MobKind::Ghast, "say") => "mob.ghast.moan".into(),
-        (MobKind::Ghast, "hurt") => "mob.ghast.scream".into(),
-        (MobKind::Silverfish | MobKind::Endermite | MobKind::Bat, "hurt") => format!("mob.{base}.hit"),
-        (MobKind::Endermite | MobKind::Silverfish, "death") => "mob.silverfish.kill".into(),
-        (MobKind::Bat, "say") => "mob.bat.idle".into(),
-        (MobKind::Dragon, _) => "mob.enderdragon.hit".into(),
-        (MobKind::Wither, "say") => "mob.wither.idle".into(),
-        (MobKind::Guardian, "say") => "mob.guardian.land.idle".into(),
-        (MobKind::Guardian, _) => format!("mob.guardian.land.{event}"),
-        (MobKind::Ocelot, "say") => "mob.cat.meow".into(),
-        (MobKind::Ocelot, _) => "mob.cat.hitt".into(),
-        (MobKind::Wolf, "say") => "mob.wolf.bark".into(),
-        (MobKind::Horse, "say") => "mob.horse.idle".into(),
-        (MobKind::Horse, "hurt") => "mob.horse.hit".into(),
-        (MobKind::Squid | MobKind::SnowMan, _) => String::new(),
-        (MobKind::Villager, "say") => "mob.villager.idle".into(),
-        (MobKind::Witch | MobKind::Rabbit, _) => format!("mob.{base}.{event}"),
-        _ => format!("mob.{base}.{event}"),
     }
 }

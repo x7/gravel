@@ -49,10 +49,11 @@ fn old_chat(value: &Value) -> Value {
     ret.into()
 }
 
-fn old_sound(name: &str) -> &str {
+pub fn old_sound(name: &str) -> &str {
     match name {
         "game.tnt.primed" | "creeper.primed" => "random.fuse",
         "dig.glass" => "random.glass",
+        "mob.horse.soft" => "mob.horse.wood",
         _ if !name.starts_with("game.") => name,
         _ if name.ends_with(".fall.big") => "damage.fallbig",
         _ if name.ends_with(".fall.small") => "damage.fallsmall",
@@ -255,6 +256,10 @@ impl Wire for Packets {
             Some(id) => PacketWriter::new(0x37).i32(id).i32(amount).finish(),
             None => Bytes::new(),
         }
+    }
+
+    fn landing_dust(&self, _spot: Vec3, _floor: BlockState, _height: i32) -> Bytes {
+        Bytes::new()
     }
 
     fn sound(&self, name: &str, spot: Vec3, volume: f32, pitch: f32) -> Bytes {

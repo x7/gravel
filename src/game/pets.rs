@@ -6,6 +6,7 @@ use crate::data::effects;
 use crate::data::items;
 use crate::item::ItemStack;
 use crate::nbt::Tag;
+use crate::net::packets::IN_LOVE;
 use crate::version::{rules, wire};
 use crate::world::Dimension;
 use crate::world::position::{BlockPos, Vec3};
@@ -102,14 +103,21 @@ impl Game {
             (MobKind::Sheep, items::SHEARS) if !mob.sheared && !mob.is_baby() => {
                 mob.sheared = true;
                 let color = mob.color as i16;
-                let count = self.random.between(1, 3) as u8;
+                let count = self.random.between(1, 3);
                 self.sound(dimension, pos, "mob.sheep.shear", 1.0, 1.0);
-                let wool = ItemStack::new(blocks::WOOL as i16, count, color);
-                self.drop_item(dimension, pos.raised(1.0), Vec3::new(0.0, 0.1, 0.0), wool);
+                for _ in 0..count {
+                    self.toss_item(dimension, pos.raised(1.0), ItemStack::new(blocks::WOOL as i16, 1, color));
+                }
+
                 self.wear_held(id, 1);
             }
             (MobKind::Sheep, items::DYE) => {
-                mob.color = 15 - held.unwrap().damage.clamp(0, 15) as u8;
+                let color = 15 - held.unwrap().damage.clamp(0, 15) as u8;
+                if mob.sheared || mob.color == color {
+                    return;
+                }
+
+                mob.color = color;
                 self.players.get_mut(&id).unwrap().use_up_held();
             }
             (MobKind::Creeper, items::FLINT_AND_STEEL) => {
@@ -141,7 +149,9 @@ impl Game {
         let mushrooms = ItemStack::new(blocks::RED_MUSHROOM as i16, 5, 0);
         self.scatter_item(dimension, BlockPos::containing(pos), mushrooms);
         self.sound(dimension, pos, "mob.sheep.shear", 1.0, 1.0);
-        self.wear_held(id, 1);
+        if rules().wild.mooshrooms_wear_shears {
+            self.wear_held(id, 1);
+        }
     }
 
     fn name_mob(&mut self, id: i32, target: i32) -> bool {
@@ -190,20 +200,21 @@ impl Game {
             return true;
         }
 
-        if mob.is_baby() {
+        if mob.is_baby() && rules().wild.babies_eat {
             mob.growth = (mob.growth * 9 / 10).min(-1);
             self.players.get_mut(&id).unwrap().use_up_held();
             return true;
         }
 
-        if mob.love > 0 || mob.breeding_pause > 0 {
+        let busy = mob.love > 0 && !rules().wild.lovers_keep_eating;
+        if busy || mob.is_baby() || mob.breeding_pause > 0 {
             return false;
         }
 
         mob.love = 600;
         mob.feeder = Some(id);
         self.players.get_mut(&id).unwrap().use_up_held();
-        self.send_viewers(target, false, wire().status(target, 18));
+        self.send_viewers(target, false, wire().status(target, IN_LOVE));
 
         true
     }
@@ -214,7 +225,7 @@ impl Game {
         let mob = self.mob_of(target);
         let item = held.as_ref().map_or(0, |stack| stack.id);
         if mob.owner == Some(uuid) {
-            if mob.kind == MobKind::Wolf && item == items::DYE {
+            if mob.kind == MobKind::Wolf && item == items::DYE && rules().wild.wolves_wear_collars {
                 mob.color = 15 - held.unwrap().damage.clamp(0, 15) as u8;
                 return self.players.get_mut(&id).unwrap().use_up_held();
             }

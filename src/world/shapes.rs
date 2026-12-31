@@ -2,6 +2,7 @@ use super::World;
 use super::aabb::Aabb;
 use super::position::{BlockPos, Face, Vec3};
 use crate::data::blocks::{self, BlockState};
+use crate::version::rules;
 
 type Shape = [f64; 6];
 
@@ -277,9 +278,10 @@ impl World {
         let state = self.block(pos);
         let flipped = (state.is_stairs() && state.meta() & 4 != 0) || (state.is_slab() && state.meta() & 8 != 0);
 
-        state.is_cube()
+        state.is_sturdy()
             || flipped
-            || matches!(state.id(), blocks::HOPPER | blocks::FARMLAND | blocks::SOUL_SAND | blocks::REDSTONE_BLOCK)
+            || state == BlockState::new(blocks::SNOW_LAYER, rules().handling.deepest_snow)
+            || matches!(state.id(), blocks::HOPPER | blocks::REDSTONE_BLOCK)
     }
 }
 

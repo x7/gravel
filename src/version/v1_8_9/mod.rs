@@ -1,9 +1,10 @@
 mod incoming;
 pub mod wire;
 
-use super::{Data, Gear, Ground, Handling, Missing, Place, Rooms, Rules, Vein, Version, Wild};
+use super::{Copies, Data, Gear, Ground, Handling, Missing, Place, Rare, Rooms, Rules, Vein, Version, Wild};
 use crate::data::blocks::{self, BlockState};
-use crate::data::effects;
+use crate::data::{effects, items};
+use crate::game::mob::MobKind;
 use crate::game::trading::Market;
 use crate::game::{anvil, fight};
 use crate::world::generator::structures::{loot, paint};
@@ -44,7 +45,7 @@ fn danger(place: &Place) -> f32 {
 pub const RULES: Rules = Rules {
     spectators: true,
     picks_entities: true,
-    lifts_whole_heights: false,
+    whole_spot_shift: [0.5, 0.0],
     enchanting_takes_lapis: true,
     missing_commands: Missing {
         names: &[],
@@ -59,9 +60,11 @@ pub const RULES: Rules = Rules {
     tnt_blast_height: 0.061_25,
     charged_creepers_behead: true,
     numbered_saves: false,
+    one_clock: false,
     exact_numbers: false,
     plain_texts: false,
     hooks_saved_in_wall: false,
+    hooks_turned_around: false,
     carts_saved_by_number: false,
     people_by_name: false,
     clients_keep_stats: false,
@@ -74,8 +77,10 @@ pub const RULES: Rules = Rules {
     level_cost,
     anvil: anvil::work_on,
     trades: Market::Careers,
+    repriced: &[],
     handling: Handling {
         simple_dispensers: false,
+        repeaters_lock: true,
         beacon_step: 10.0,
         springs_stack: true,
         meal_ripens: false,
@@ -91,6 +96,21 @@ pub const RULES: Rules = Rules {
         liquids_are_items: false,
         books_take_one_enchantment: false,
         shallow_water_breaks_falls: true,
+        deepest_snow: 6,
+        torch_posts: &[blocks::GLASS, blocks::STAINED_GLASS, blocks::COBBLESTONE_WALL],
+        anvil_side: Face::clockwise,
+        buttons_lie_flat: true,
+        levers_land_anyhow: false,
+        trapdoors_hang_high: true,
+        logs_follow_eyes: false,
+        remembers_held_slot: true,
+        hears_own_noises: false,
+        hoppers_sound_wooden: false,
+        repair_bonus: 5,
+        leather_takes_dye: true,
+        book_copies: Copies::Numbered,
+        compass_draws_map: false,
+        map_middle: |spot, size| ((spot + 64.0) / size as f64).floor() as i32 * size + size / 2 - 64,
     },
     wild: Wild {
         baby_zombies: true,
@@ -103,6 +123,34 @@ pub const RULES: Rules = Rules {
         zombies_call_for_help: true,
         burning_zombies_ignite: true,
         gear: Gear::ByPlace(danger),
+        pig_food: &[items::CARROT],
+        chicken_food: &[items::WHEAT_SEEDS],
+        babies_eat: true,
+        lovers_keep_eating: false,
+        mooshrooms_wear_shears: true,
+        witches_cackle: false,
+        own_footsteps: true,
+        armed_mobs_swing: &[MobKind::Zombie, MobKind::Skeleton, MobKind::PigZombie],
+        bites: &[],
+        stares_freeze_endermen: false,
+        endermen_gasp: true,
+        enderman_rush: [0.0, 0.15],
+        pigman_rush: 0.05,
+        tiny_slimes_hop_quietly: false,
+        wolves_wear_collars: true,
+        zombies_infect: true,
+        rare: &[
+            Rare {
+                mob: MobKind::Zombie,
+                items: &[items::IRON_INGOT, items::CARROT, items::POTATO],
+                may_glow: false,
+            },
+            Rare {
+                mob: MobKind::PigZombie,
+                items: &[items::GOLD_INGOT],
+                may_glow: false,
+            },
+        ],
     },
     fight: fight::MODERN,
     ground: Ground {
@@ -112,6 +160,8 @@ pub const RULES: Rules = Rules {
         veins_reach_their_end: false,
         red_sandstone: true,
         monuments: true,
+        silverfish_veins: 7,
+        starts_mine: |random| random.double() < 0.004,
         digs_any_soil: true,
         big_oaks_share_size: false,
         compass: [Face::North, Face::East, Face::South, Face::West],
@@ -164,6 +214,8 @@ pub const DATA: Data = Data {
     enchantments: include_str!("../../../data/1.8.9/enchantments.json"),
     unknown_ids: &[],
     unknown_recipes: &[],
+    own_recipes: &[],
+    never_stacked: &[],
     unknown_enchantments: &[],
 };
 

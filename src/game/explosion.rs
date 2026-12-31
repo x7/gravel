@@ -98,7 +98,7 @@ impl Game {
         };
 
         let volume = 4.0;
-        let pitch = (1.0 + (self.random.float() - self.random.float()) * 0.2) * 0.7;
+        let pitch = self.wobble(0.2) * 0.7;
         self.sound(blast.dimension, blast.spot, "random.explode", volume, pitch);
         let near = self.players.values().filter(|player| {
             player.body.dimension == blast.dimension && player.body.pos.distance_squared(blast.spot) < 4096.0

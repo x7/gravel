@@ -251,11 +251,11 @@ impl<'a> Call<'a> {
 
     fn position(&self, _: &Game, index: usize) -> Result<Vec3, String> {
         let base = self.source.pos;
-        let height_shift = [0.0, 0.5][rules().lifts_whole_heights as usize];
+        let [sideways, up] = rules().whole_spot_shift;
         let pos = Vec3::new(
-            self.axis(index, base.x, 0.5)?,
-            self.axis(index + 1, base.y, height_shift)?,
-            self.axis(index + 2, base.z, 0.5)?,
+            self.axis(index, base.x, sideways)?,
+            self.axis(index + 1, base.y, up)?,
+            self.axis(index + 2, base.z, sideways)?,
         );
         let inside = pos.x.abs() < 3.0e7 && pos.z.abs() < 3.0e7 && pos.y.abs() < 4096.0;
 

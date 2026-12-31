@@ -1,3 +1,4 @@
+use crate::version::rules;
 use std::collections::HashMap;
 use std::sync::LazyLock;
 
@@ -134,6 +135,22 @@ impl BlockState {
         self.info().cube
     }
 
+    pub fn is_sturdy(self) -> bool {
+        match self.id() {
+            GLOWSTONE | TNT => false,
+            SOUL_SAND | END_PORTAL_FRAME | MOB_SPAWNER | SLIME | BARRIER => true,
+            _ => self.is_cube(),
+        }
+    }
+
+    pub fn is_solid(self) -> bool {
+        match self.id() {
+            SNOW_LAYER | CARPET => false,
+            WEB | STANDING_SIGN | WALL_SIGN | STANDING_BANNER | WALL_BANNER => true,
+            _ => self.blocks_movement() || self.is_pressure_plate(),
+        }
+    }
+
     pub fn is_stairs(self) -> bool {
         matches!(self.id(), 53 | 67 | 108 | 109 | 114 | 128 | 134..=136 | 156 | 163 | 164 | 180)
     }
@@ -196,45 +213,34 @@ impl BlockState {
         self.info().solid
     }
 
-    pub fn place_sound(self) -> &'static str {
-        match self.id() {
-            GRASS | SAPLING | LEAVES | TALL_GRASS..=DEAD_BUSH | YELLOW_FLOWER..=RED_MUSHROOM => "dig.grass",
-            WHEAT | REEDS | TNT | VINE | WATERLILY | MYCELIUM | NETHER_WART | LEAVES2 | HAY_BLOCK => "dig.grass",
-            DIRT | GRAVEL | FARMLAND | CLAY => "dig.gravel",
-            SAND | SOUL_SAND => "dig.sand",
-            WOOL | CACTUS | CAKE | CARPET => "dig.cloth",
-            SNOW | SNOW_LAYER => "dig.snow",
-            PLANKS
-            | LOG
-            | LOG2
-            | NOTEBLOCK
-            | BED
-            | BOOKSHELF
-            | TORCH
-            | OAK_STAIRS
-            | CHEST
-            | CRAFTING_TABLE
-            | WOODEN_DOOR
-            | STANDING_SIGN
-            | WALL_SIGN
-            | LADDER
-            | FENCE
-            | TRAPDOOR
-            | FENCE_GATE
-            | PUMPKIN
-            | LIT_PUMPKIN
-            | MELON_BLOCK
-            | JUKEBOX
-            | DOUBLE_WOODEN_SLAB
-            | WOODEN_SLAB
-            | TRAPPED_CHEST
-            | 134..=136
-            | 163
-            | 164
-            | 183..=197 => "dig.wood",
-            SLIME => "mob.slime.big",
-            _ => "dig.stone",
-        }
+    pub fn noise(self) -> Noise {
+        let name = match self.id() {
+            GRASS | SAPLING | SPONGE | LEAVES | TALL_GRASS..=DEAD_BUSH | YELLOW_FLOWER..=RED_MUSHROOM => "grass",
+            WHEAT | REEDS | TNT | VINE | WATERLILY | MYCELIUM | NETHER_WART | LEAVES2 | HAY_BLOCK => "grass",
+            DOUBLE_PLANT => "grass",
+            DIRT | GRAVEL | FARMLAND | CLAY => "gravel",
+            SAND | SOUL_SAND => "sand",
+            WOOL | CACTUS | CAKE | CARPET => "cloth",
+            SNOW | SNOW_LAYER => "snow",
+            GLASS | ICE | GLOWSTONE | GLASS_PANE | END_PORTAL_FRAME => "glass",
+            REDSTONE_LAMP | LIT_REDSTONE_LAMP | STAINED_GLASS | STAINED_PANE | SEA_LANTERN | PACKED_ICE => "glass",
+            GOLDEN_RAIL | DETECTOR_RAIL | RAIL | ACTIVATOR_RAIL | GOLD_BLOCK | IRON_BLOCK | DIAMOND_BLOCK => "metal",
+            MOB_SPAWNER | IRON_BARS | EMERALD_BLOCK | REDSTONE_BLOCK | IRON_TRAPDOOR | IRON_DOOR => "metal",
+            HOPPER => ["metal", "wood"][rules().handling.hoppers_sound_wooden as usize],
+            ANVIL => "anvil",
+            SLIME => "slime",
+            LADDER => "ladder",
+            PLANKS | LOG | LOG2 | BED | BOOKSHELF | TORCH | REDSTONE_TORCH | UNLIT_REDSTONE_TORCH => "wood",
+            OAK_STAIRS | CHEST | TRAPPED_CHEST | CRAFTING_TABLE | WOODEN_DOOR | STANDING_SIGN | WALL_SIGN => "wood",
+            FENCE | FENCE_GATE | TRAPDOOR | PUMPKIN | LIT_PUMPKIN | MELON_BLOCK | LEVER | WOODEN_BUTTON => "wood",
+            DOUBLE_WOODEN_SLAB | WOODEN_SLAB | WOODEN_PRESSURE_PLATE | LIGHT_PLATE | HEAVY_PLATE => "wood",
+            UNPOWERED_REPEATER | POWERED_REPEATER | UNPOWERED_COMPARATOR | POWERED_COMPARATOR => "wood",
+            BROWN_MUSHROOM_BLOCK | RED_MUSHROOM_BLOCK | DAYLIGHT_DETECTOR | DAYLIGHT_DETECTOR_INVERTED => "wood",
+            134..=136 | 163 | 164 | 183..=197 => "wood",
+            _ => "stone",
+        };
+
+        Noise::of(name)
     }
 
     pub fn slipperiness(self) -> f64 {
@@ -242,6 +248,38 @@ impl BlockState {
             ICE | PACKED_ICE => 0.98,
             SLIME => 0.8,
             _ => 0.6,
+        }
+    }
+}
+
+pub struct Noise {
+    pub step: &'static str,
+    pub placing: &'static str,
+    pub volume: f32,
+    pub pitch: f32,
+}
+
+impl Noise {
+    fn of(name: &str) -> Self {
+        let (step, placing) = match name {
+            "grass" => ("step.grass", "dig.grass"),
+            "gravel" => ("step.gravel", "dig.gravel"),
+            "sand" => ("step.sand", "dig.sand"),
+            "cloth" => ("step.cloth", "dig.cloth"),
+            "snow" => ("step.snow", "dig.snow"),
+            "wood" => ("step.wood", "dig.wood"),
+            "ladder" => ("step.ladder", "dig.wood"),
+            "glass" => ("step.stone", "step.stone"),
+            "anvil" => ("step.anvil", "random.anvil_land"),
+            "slime" => ("mob.slime.small", "mob.slime.big"),
+            _ => ("step.stone", "dig.stone"),
+        };
+
+        Noise {
+            step,
+            placing,
+            volume: [1.0, 0.3][(name == "anvil") as usize],
+            pitch: [1.0, 1.5][(name == "metal") as usize],
         }
     }
 }

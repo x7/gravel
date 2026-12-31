@@ -22,6 +22,7 @@ pub static VERSION: Version = Version {
         turns_objects: false,
         wide_maps: false,
         tags_shown_items: true,
+        tags_dropped_items: true,
     },
     data: v1_4_5::DATA,
     rules: RULES,

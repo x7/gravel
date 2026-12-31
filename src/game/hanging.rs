@@ -78,6 +78,10 @@ fn hung_cells(entity: &Entity) -> Option<(Face, Vec<BlockPos>)> {
     }
 }
 
+pub fn old_direction(facing: u8) -> u8 {
+    [2, 1, 0, 3][facing as usize & 3]
+}
+
 impl Game {
     fn hangs_free(&self, dimension: Dimension, hung: &Hung, size: (i32, i32)) -> bool {
         let wanted = hung.cells(size.0, size.1);

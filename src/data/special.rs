@@ -1,6 +1,7 @@
 use super::{blocks, items};
 use crate::item::{ItemStack, Slot};
 use crate::nbt::{Compound, Tag};
+use crate::version::{Copies, rules};
 
 const MAX_PATTERNS: usize = 6;
 const MAX_STARS: usize = 7;
@@ -79,6 +80,10 @@ pub fn tag_of(stack: &ItemStack) -> Compound {
 }
 
 fn dyed_armor(stacks: &Stacks) -> Slot {
+    if !rules().handling.leather_takes_dye {
+        return None;
+    }
+
     let (armor, dyes) = split(stacks, |stack| is_leather(stack.id));
     let all_dyes = !dyes.is_empty() && dyes.iter().all(|dye| dye.id == items::DYE);
     let [armor] = armor.as_slice() else {
@@ -185,17 +190,31 @@ fn rocket(stacks: &Stacks) -> Slot {
     })
 }
 
+fn unscaled(map: &ItemStack, count: u8) -> ItemStack {
+    let mut tag = tag_of(map);
+    tag.remove("map_is_scaling");
+
+    ItemStack {
+        tag: (!tag.is_empty()).then(|| tag.into()),
+        ..map.with_count(count)
+    }
+}
+
 fn copied_map(stacks: &Stacks) -> Slot {
     let (drawn, empty) = split(stacks, |stack| stack.id == items::FILLED_MAP);
     let all_empty = !empty.is_empty() && empty.iter().all(|stack| stack.id == items::MAP);
 
     match drawn.as_slice() {
-        [map] if all_empty => Some(map.with_count(empty.len() as u8 + 1)),
+        [map] if all_empty => Some(unscaled(map, empty.len() as u8 + 1)),
         _ => None,
     }
 }
 
 fn larger_map(slots: &[Slot]) -> Slot {
+    if rules().handling.compass_draws_map {
+        return None;
+    }
+
     let is = |idx: usize, id: i16| slots[idx].as_ref().is_some_and(|stack| stack.id == id);
     let framed = slots.len() == 9 && (0..9).all(|idx| is(idx, [items::PAPER, items::FILLED_MAP][(idx == 4) as usize]));
     let map = slots.get(4)?.as_ref().filter(|_| framed)?;
@@ -214,10 +233,19 @@ fn copied_book(stacks: &Stacks) -> Slot {
         return None;
     };
 
+    let copies = rules().handling.book_copies;
+    if copies == Copies::Never || !all_blank {
+        return None;
+    }
+
+    if copies == Copies::Alike {
+        return Some(book.with_count(blank.len() as u8 + 1));
+    }
+
     let tag = tag_of(book);
     let generation = tag.int_or("generation", 0) as i32;
 
-    (all_blank && generation < 2).then(|| ItemStack {
+    (generation < 2).then(|| ItemStack {
         tag: Some(tag.with("generation", generation + 1).into()),
         ..ItemStack::new(items::WRITTEN_BOOK, blank.len() as u8, 0)
     })
@@ -340,7 +368,12 @@ mod tests {
 
     #[test]
     fn leather_takes_a_dye() {
-        let red = craft(&[stack(299, 0), stack(items::DYE, 1), None, None]).unwrap();
+        let red = craft(&[stack(299, 0), stack(items::DYE, 1), None, None]);
+        if !rules().handling.leather_takes_dye {
+            return assert!(red.is_none());
+        }
+
+        let red = red.unwrap();
         assert_eq!(tag_of(&red).compound("display").unwrap().int("color"), Some(0x993333));
         assert!(craft(&[stack(307, 0), stack(items::DYE, 1)]).is_none());
     }
@@ -382,7 +415,12 @@ mod tests {
             stack(items::WRITABLE_BOOK, 0),
             stack(items::WRITABLE_BOOK, 0),
         ]);
-        assert_eq!(book.map(|book| book.count), Some(2));
+        let copies = match rules().handling.book_copies {
+            Copies::Never => None,
+            Copies::Alike => Some(3),
+            Copies::Numbered => Some(2),
+        };
+        assert_eq!(book.map(|book| book.count), copies);
         let maps = craft(&[stack(items::FILLED_MAP, 3), stack(items::MAP, 0)]).unwrap();
         assert_eq!((maps.count, maps.damage), (2, 3));
     }

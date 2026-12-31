@@ -373,6 +373,10 @@ impl Game {
     }
 
     fn repeater_locked(&self, dimension: Dimension, pos: BlockPos, state: BlockState) -> bool {
+        if !rules().handling.repeaters_lock {
+            return false;
+        }
+
         let side = diode_output(state).clockwise();
         let world = self.world(dimension);
         let locks = |face: Face| {

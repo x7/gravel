@@ -45,6 +45,24 @@ pub enum Deal {
 
 use Deal::*;
 
+impl Deal {
+    fn goods(&self) -> (std::mem::Discriminant<Deal>, i16) {
+        let id = match *self {
+            Buys(id, ..) | Sells(id, ..) | Bundles(id, ..) | Enchanted(id, ..) | Improves(id, ..) => id,
+            Swaps(_, _, id, ..) => id,
+            Book | Wool => 0,
+        };
+
+        (std::mem::discriminant(self), id)
+    }
+
+    fn todays_price(self) -> Deal {
+        let repriced = rules().repriced.iter().find(|deal| deal.goods() == self.goods());
+
+        repriced.copied().unwrap_or(self)
+    }
+}
+
 pub enum Market {
     Careers,
     Luck(&'static [&'static [(Deal, f32)]; 5]),
@@ -344,7 +362,7 @@ impl Game {
             0 => Buys(items::GOLD_INGOT, 8, 9),
             count => picked[self.random.below(count as i32) as usize],
         };
-        let fresh = self.deal(deal);
+        let fresh = self.deal(deal.todays_price());
         self.mob_of(id).trades.as_mut().unwrap().add_or_improve(fresh);
     }
 

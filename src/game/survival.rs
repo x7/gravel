@@ -14,7 +14,6 @@ use crate::log;
 use crate::nbt::Tag;
 use crate::version::{rules, wire};
 use crate::world::Dimension;
-use crate::world::aabb::Aabb;
 use crate::world::position::{BlockPos, Vec3};
 use crate::{fire, refused};
 
@@ -844,13 +843,10 @@ impl Game {
 
     fn touch_blocks(&mut self, id: i32) {
         let body = self.body(id).unwrap();
-        let area = body.aabb().grown(0.001, 0.001, 0.001);
+        let area = body.aabb().grown(-0.001, -0.001, -0.001);
         let world = self.world(body.dimension);
-        let pricked = area.blocks().any(|pos| {
-            let shape = [0.0625, 0.0, 0.0625, 0.9375, 0.9375, 0.9375];
-            world.block(pos).id() == blocks::CACTUS && Aabb::in_block(pos, &shape).intersects(&area)
-        });
-        let webbed = area.blocks().any(|pos| world.block(pos).id() == blocks::WEB);
+        let touches = |id: u16| area.blocks().any(|pos| world.block(pos).id() == id);
+        let (pricked, webbed) = (touches(blocks::CACTUS), touches(blocks::WEB));
         if pricked {
             self.hurt(id, Damage::plain(Cause::Cactus, 1.0));
         }

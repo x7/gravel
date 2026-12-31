@@ -93,7 +93,7 @@ fn has_mineshaft(seed: i64, pos: ChunkPos) -> bool {
     let mut random = JavaRandom::for_chunk(seed, pos.x, pos.z);
     random.int();
 
-    random.double() < [0.004, 0.01][rules().ground.classic as usize] && random.below(80) < pos.x.abs().max(pos.z.abs())
+    (rules().ground.starts_mine)(&mut random) && random.below(80) < pos.x.abs().max(pos.z.abs())
 }
 
 fn has_fortress(seed: i64, pos: ChunkPos) -> bool {

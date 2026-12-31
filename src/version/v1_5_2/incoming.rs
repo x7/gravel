@@ -3,7 +3,7 @@ use crate::net::serverbound::Serverbound;
 use crate::version::v1_6_4::incoming::{self as newer, Part};
 use crate::version::v1_7_10::incoming::RIDING;
 
-fn parts(id: u8) -> Decoded<&'static [Part]> {
+pub fn parts(id: u8) -> Decoded<&'static [Part]> {
     match id {
         0x13 => Ok(&[Part::Fixed(5)]),
         0xca => Ok(&[Part::Fixed(3)]),

@@ -1,3 +1,4 @@
+use super::enchanting;
 use super::paths::Path;
 use super::trading::Trades;
 use crate::data::blocks::{self, BlockState};
@@ -7,7 +8,7 @@ use crate::game::people;
 use crate::item::{ItemStack, Slot};
 use crate::net::packets::{Field, Meta, Metadata};
 use crate::random::Random;
-use crate::version::rules;
+use crate::version::{Gear, rules};
 use crate::world::position::Vec3;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -50,7 +51,6 @@ pub struct MobInfo {
     pub kind: MobKind,
     pub id: u8,
     pub name: &'static str,
-    pub sound: &'static str,
     pub health: f32,
     pub size: (f64, f64),
     pub speed: f64,
@@ -61,7 +61,7 @@ pub struct MobInfo {
 const fn info(
     kind: MobKind,
     id: u8,
-    names: (&'static str, &'static str),
+    name: &'static str,
     health: f32,
     size: (f64, f64),
     (speed, damage): (f64, f32),
@@ -70,8 +70,7 @@ const fn info(
     MobInfo {
         kind,
         id,
-        name: names.0,
-        sound: names.1,
+        name,
         health,
         size,
         speed,
@@ -81,38 +80,38 @@ const fn info(
 }
 
 pub const MOBS: [MobInfo; 32] = [
-    info(MobKind::Creeper, 50, ("Creeper", "creeper"), 20.0, (0.6, 1.7), (0.25, 0.0), true),
-    info(MobKind::Skeleton, 51, ("Skeleton", "skeleton"), 20.0, (0.6, 1.95), (0.25, 2.0), true),
-    info(MobKind::Spider, 52, ("Spider", "spider"), 16.0, (1.4, 0.9), (0.3, 2.0), true),
-    info(MobKind::Zombie, 54, ("Zombie", "zombie"), 20.0, (0.6, 1.95), (0.23, 3.0), true),
-    info(MobKind::Slime, 55, ("Slime", "slime"), 4.0, (1.02, 1.02), (0.3, 2.0), true),
-    info(MobKind::PigZombie, 57, ("PigZombie", "zombiepig"), 20.0, (0.6, 1.95), (0.23, 5.0), false),
-    info(MobKind::Enderman, 58, ("Enderman", "endermen"), 40.0, (0.6, 2.9), (0.3, 7.0), false),
-    info(MobKind::CaveSpider, 59, ("CaveSpider", "spider"), 12.0, (0.7, 0.5), (0.3, 2.0), true),
-    info(MobKind::Blaze, 61, ("Blaze", "blaze"), 20.0, (0.6, 1.8), (0.23, 6.0), true),
-    info(MobKind::MagmaCube, 62, ("LavaSlime", "magmacube"), 4.0, (1.02, 1.02), (0.3, 3.0), true),
-    info(MobKind::Witch, 66, ("Witch", "witch"), 26.0, (0.6, 1.95), (0.25, 0.0), true),
-    info(MobKind::Pig, 90, ("Pig", "pig"), 10.0, (0.9, 0.9), (0.25, 0.0), false),
-    info(MobKind::Sheep, 91, ("Sheep", "sheep"), 8.0, (0.9, 1.3), (0.23, 0.0), false),
-    info(MobKind::Cow, 92, ("Cow", "cow"), 10.0, (0.9, 1.3), (0.2, 0.0), false),
-    info(MobKind::Chicken, 93, ("Chicken", "chicken"), 4.0, (0.4, 0.7), (0.25, 0.0), false),
-    info(MobKind::Wolf, 95, ("Wolf", "wolf"), 8.0, (0.6, 0.8), (0.3, 2.0), false),
-    info(MobKind::Mooshroom, 96, ("MushroomCow", "cow"), 10.0, (0.9, 1.3), (0.2, 0.0), false),
-    info(MobKind::IronGolem, 99, ("VillagerGolem", "irongolem"), 100.0, (1.4, 2.9), (0.25, 14.0), false),
-    info(MobKind::Rabbit, 101, ("Rabbit", "rabbit"), 3.0, (0.6, 0.7), (0.3, 0.0), false),
-    info(MobKind::Villager, 120, ("Villager", "villager"), 20.0, (0.6, 1.8), (0.25, 0.0), false),
-    info(MobKind::Giant, 53, ("Giant", "zombie"), 100.0, (3.6, 10.8), (0.5, 50.0), true),
-    info(MobKind::Ghast, 56, ("Ghast", "ghast"), 10.0, (4.0, 4.0), (0.1, 0.0), true),
-    info(MobKind::Silverfish, 60, ("Silverfish", "silverfish"), 8.0, (0.4, 0.3), (0.25, 1.0), true),
-    info(MobKind::Dragon, 63, ("EnderDragon", "enderdragon"), 200.0, (10.0, 6.0), (0.7, 10.0), true),
-    info(MobKind::Wither, 64, ("WitherBoss", "wither"), 300.0, (0.9, 3.5), (0.6, 8.0), true),
-    info(MobKind::Bat, 65, ("Bat", "bat"), 6.0, (0.5, 0.9), (0.1, 0.0), false),
-    info(MobKind::Endermite, 67, ("Endermite", "silverfish"), 8.0, (0.4, 0.3), (0.25, 2.0), true),
-    info(MobKind::Guardian, 68, ("Guardian", "guardian"), 30.0, (0.85, 0.85), (0.5, 6.0), true),
-    info(MobKind::Squid, 94, ("Squid", "squid"), 10.0, (0.95, 0.95), (0.1, 0.0), false),
-    info(MobKind::SnowMan, 97, ("SnowMan", "snowman"), 4.0, (0.7, 1.9), (0.2, 0.0), false),
-    info(MobKind::Ocelot, 98, ("Ozelot", "cat"), 10.0, (0.6, 0.7), (0.3, 3.0), false),
-    info(MobKind::Horse, 100, ("EntityHorse", "horse"), 22.0, (1.4, 1.6), (0.225, 0.0), false),
+    info(MobKind::Creeper, 50, "Creeper", 20.0, (0.6, 1.7), (0.25, 0.0), true),
+    info(MobKind::Skeleton, 51, "Skeleton", 20.0, (0.6, 1.95), (0.25, 2.0), true),
+    info(MobKind::Spider, 52, "Spider", 16.0, (1.4, 0.9), (0.3, 2.0), true),
+    info(MobKind::Zombie, 54, "Zombie", 20.0, (0.6, 1.95), (0.23, 3.0), true),
+    info(MobKind::Slime, 55, "Slime", 4.0, (1.02, 1.02), (0.3, 2.0), true),
+    info(MobKind::PigZombie, 57, "PigZombie", 20.0, (0.6, 1.95), (0.23, 5.0), false),
+    info(MobKind::Enderman, 58, "Enderman", 40.0, (0.6, 2.9), (0.3, 7.0), false),
+    info(MobKind::CaveSpider, 59, "CaveSpider", 12.0, (0.7, 0.5), (0.3, 2.0), true),
+    info(MobKind::Blaze, 61, "Blaze", 20.0, (0.6, 1.8), (0.23, 6.0), true),
+    info(MobKind::MagmaCube, 62, "LavaSlime", 4.0, (1.02, 1.02), (0.3, 3.0), true),
+    info(MobKind::Witch, 66, "Witch", 26.0, (0.6, 1.95), (0.25, 0.0), true),
+    info(MobKind::Pig, 90, "Pig", 10.0, (0.9, 0.9), (0.25, 0.0), false),
+    info(MobKind::Sheep, 91, "Sheep", 8.0, (0.9, 1.3), (0.23, 0.0), false),
+    info(MobKind::Cow, 92, "Cow", 10.0, (0.9, 1.3), (0.2, 0.0), false),
+    info(MobKind::Chicken, 93, "Chicken", 4.0, (0.4, 0.7), (0.25, 0.0), false),
+    info(MobKind::Wolf, 95, "Wolf", 8.0, (0.6, 0.8), (0.3, 4.0), false),
+    info(MobKind::Mooshroom, 96, "MushroomCow", 10.0, (0.9, 1.3), (0.2, 0.0), false),
+    info(MobKind::IronGolem, 99, "VillagerGolem", 100.0, (1.4, 2.9), (0.25, 14.0), false),
+    info(MobKind::Rabbit, 101, "Rabbit", 3.0, (0.6, 0.7), (0.3, 0.0), false),
+    info(MobKind::Villager, 120, "Villager", 20.0, (0.6, 1.8), (0.25, 0.0), false),
+    info(MobKind::Giant, 53, "Giant", 100.0, (3.6, 10.8), (0.5, 50.0), true),
+    info(MobKind::Ghast, 56, "Ghast", 10.0, (4.0, 4.0), (0.1, 0.0), true),
+    info(MobKind::Silverfish, 60, "Silverfish", 8.0, (0.4, 0.3), (0.25, 1.0), true),
+    info(MobKind::Dragon, 63, "EnderDragon", 200.0, (10.0, 6.0), (0.7, 10.0), true),
+    info(MobKind::Wither, 64, "WitherBoss", 300.0, (0.9, 3.5), (0.6, 8.0), true),
+    info(MobKind::Bat, 65, "Bat", 6.0, (0.5, 0.9), (0.1, 0.0), false),
+    info(MobKind::Endermite, 67, "Endermite", 8.0, (0.4, 0.3), (0.25, 2.0), true),
+    info(MobKind::Guardian, 68, "Guardian", 30.0, (0.85, 0.85), (0.5, 6.0), true),
+    info(MobKind::Squid, 94, "Squid", 10.0, (0.95, 0.95), (0.1, 0.0), false),
+    info(MobKind::SnowMan, 97, "SnowMan", 4.0, (0.7, 1.9), (0.2, 0.0), false),
+    info(MobKind::Ocelot, 98, "Ozelot", 10.0, (0.6, 0.7), (0.3, 3.0), false),
+    info(MobKind::Horse, 100, "EntityHorse", 22.0, (1.4, 1.6), (0.225, 0.0), false),
 ];
 
 pub struct Mob {
@@ -138,6 +137,7 @@ pub struct Mob {
     pub sitting: bool,
     pub saddled: bool,
     pub timer: i32,
+    pub begging: bool,
     pub phase: i32,
     pub leash: Option<i32>,
     pub horse: Option<Box<Horse>>,
@@ -148,6 +148,10 @@ pub struct Mob {
     pub feeder: Option<i32>,
     pub pace: Option<f64>,
     pub strength: Option<f64>,
+    pub quiet: i32,
+    pub grudge: i32,
+    pub stared: i32,
+    pub strayed: i32,
 }
 
 pub const WITHER_SKELETON: i32 = 1;
@@ -268,6 +272,14 @@ pub fn by_name(name: &str) -> Option<MobKind> {
     known_mobs().find(|info| info.name.eq_ignore_ascii_case(name)).map(|info| info.kind)
 }
 
+impl MobKind {
+    pub fn is_animal(self) -> bool {
+        let id = info_of(self).id;
+
+        (90..=101).contains(&id) && !matches!(self, MobKind::IronGolem | MobKind::SnowMan | MobKind::Squid)
+    }
+}
+
 impl Mob {
     pub fn new(kind: MobKind, random: &mut Random) -> Self {
         let color = match random.below(100) {
@@ -306,6 +318,7 @@ impl Mob {
             sitting: false,
             saddled: false,
             timer: 0,
+            begging: false,
             phase: 0,
             leash: None,
             horse: (kind == MobKind::Horse).then(|| Box::new(Horse::new(random))),
@@ -316,6 +329,10 @@ impl Mob {
             feeder: None,
             pace: None,
             strength: None,
+            quiet: 0,
+            grudge: 0,
+            stared: 0,
+            strayed: 0,
         }
     }
 
@@ -382,6 +399,12 @@ impl Mob {
         (base + barding + worn.map(|armor| armor.points).sum::<i32>()).min(20)
     }
 
+    pub fn may_mate(&self) -> bool {
+        let ready = self.kind != MobKind::Wolf || self.owner.is_some() && !self.sitting;
+
+        ready && self.love > 0 && !self.is_baby()
+    }
+
     pub fn tame_food(&self) -> &'static [i16] {
         match self.kind {
             MobKind::Wolf => &[items::BONE],
@@ -403,9 +426,7 @@ impl Mob {
     }
 
     pub fn is_animal(&self) -> bool {
-        let id = self.info().id;
-
-        (90..=101).contains(&id) && !matches!(self.kind, MobKind::IronGolem | MobKind::SnowMan | MobKind::Squid)
+        self.kind.is_animal()
     }
 
     pub fn stroll_pace(&self) -> f64 {
@@ -428,10 +449,16 @@ impl Mob {
         }
     }
 
+    pub fn bite_damage(&self) -> f32 {
+        let own = rules().wild.bites.iter().find(|(kind, _)| *kind == self.kind && self.owner.is_none());
+
+        own.map_or(self.info().damage, |(_, damage)| *damage)
+    }
+
     pub fn anger_speed(&self) -> f64 {
         match self.kind {
-            MobKind::Enderman => 0.15,
-            MobKind::PigZombie => 0.05,
+            MobKind::Enderman => rules().wild.enderman_rush[(self.stared > 0) as usize],
+            MobKind::PigZombie => rules().wild.pigman_rush,
             _ => 0.0,
         }
     }
@@ -484,16 +511,11 @@ impl Mob {
 
     pub fn food(&self) -> &'static [i16] {
         match self.kind {
-            MobKind::Pig => &[items::CARROT],
+            MobKind::Pig => rules().wild.pig_food,
             MobKind::Cow | MobKind::Sheep | MobKind::Mooshroom => &[items::WHEAT],
-            MobKind::Chicken => &[
-                items::WHEAT_SEEDS,
-                items::MELON_SEEDS,
-                items::PUMPKIN_SEEDS,
-                items::NETHER_WART,
-            ],
+            MobKind::Chicken => rules().wild.chicken_food,
             MobKind::Rabbit => &[items::CARROT, items::GOLDEN_CARROT, blocks::YELLOW_FLOWER as i16],
-            MobKind::Wolf if self.owner.is_some() => &[
+            MobKind::Wolf => &[
                 items::BEEF,
                 items::COOKED_BEEF,
                 items::PORKCHOP,
@@ -558,6 +580,7 @@ impl Mob {
                 ret.push((Field::Main, Meta::Byte(pet | angry << 1)));
                 ret.push((Field::Owner, Meta::Text(owner_text(self.owner))));
                 ret.push((Field::Collar, Meta::Byte(self.color as i8)));
+                ret.push((Field::Begging, Meta::Byte(self.begging as i8)));
             }
             MobKind::Ocelot => {
                 ret.push((Field::Main, Meta::Byte(pet)));
@@ -640,20 +663,31 @@ impl Mob {
         }
 
         ret.extend(self.rare_drops(looting, random));
+        ret.retain(|stack| items::exists(stack.id));
 
         ret
     }
 
+    fn treasure(&self, random: &mut Random) -> Option<ItemStack> {
+        const GLOW_POWER: i32 = 5;
+
+        if self.kind == MobKind::Skeleton && self.variant == WITHER_SKELETON {
+            return Some(ItemStack::new(items::SKULL, 1, 1));
+        }
+
+        let rare = rules().wild.rare.iter().find(|rare| rare.mob == self.kind)?;
+        if rare.may_glow && random.below(5) == 0 {
+            let weapon = ItemStack::new(rare.items[0], 1, 0);
+            let list = enchanting::choose(random, weapon.id, GLOW_POWER);
+            return Some(enchanting::enchanted(&weapon, &list));
+        }
+
+        Some(ItemStack::new(rare.items[random.below(rare.items.len() as i32) as usize], 1, 0))
+    }
+
     fn rare_drops(&self, looting: i32, random: &mut Random) -> Vec<ItemStack> {
         let lucky = random.float() < 0.025 + looting as f32 * 0.01;
-        let rare = match self.kind {
-            MobKind::Zombie => Some([items::IRON_INGOT, items::CARROT, items::POTATO][random.below(3) as usize]),
-            MobKind::PigZombie => Some(items::GOLD_INGOT),
-            MobKind::Skeleton if self.variant == WITHER_SKELETON => Some(items::SKULL),
-            _ => None,
-        };
-        let damage = (self.kind == MobKind::Skeleton) as i16;
-        let mut ret = Vec::from_iter(rare.filter(|_| lucky).map(|id| ItemStack::new(id, 1, damage)));
+        let mut ret = Vec::from_iter(self.treasure(random).filter(|_| lucky));
         let keeps = self.horse.iter().flat_map(|horse| &horse.slots).flatten().cloned();
         ret.extend(keeps);
         ret.extend(self.saddled.then(|| ItemStack::new(items::SADDLE, 1, 0)));
@@ -661,7 +695,11 @@ impl Mob {
             ret.push(ItemStack::new(blocks::SPONGE as i16, 1, 1));
         }
 
-        for stack in self.gear.iter().flatten() {
+        let held = match rules().wild.gear {
+            Gear::Bare => &[],
+            _ => &self.gear[..],
+        };
+        for stack in held.iter().flatten() {
             if random.float() >= 0.085 + looting as f32 * 0.01 {
                 continue;
             }
@@ -694,6 +732,22 @@ impl Mob {
             MobKind::Squid => random.between(1, 3),
             _ if self.is_animal() => random.between(1, 3),
             _ => 5,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn mobs_drop_only_known_items() {
+        let mut random = Random::new(7);
+        for info in MOBS {
+            let mob = Mob::new(info.kind, &mut random);
+            let drops: Vec<ItemStack> = (0..500).flat_map(|_| mob.drops(3, false, &mut random)).collect();
+            let strange = drops.iter().find(|stack| !items::exists(stack.id));
+            assert!(strange.is_none(), "{} drops {}", info.name, strange.unwrap().id);
         }
     }
 }

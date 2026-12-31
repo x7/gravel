@@ -4,7 +4,7 @@ use serde_json::Value;
 
 use super::{blocks, items, smelting, special, table};
 use crate::item::{ItemStack, Slot};
-use crate::version;
+use crate::version::{self, Copies, OwnRecipe};
 
 pub const ANY: i16 = -1;
 
@@ -116,14 +116,27 @@ fn is_known(recipe: &Recipe) -> bool {
     let result = &recipe.result;
     let mut ids = recipe.parts.iter().flatten().map(|part| part.id).chain([result.id]);
 
-    ids.all(items::exists) && !version::current().data.unknown_recipes.contains(&(result.id, result.damage))
+    result.count > 0
+        && ids.all(items::exists)
+        && !version::current().data.unknown_recipes.contains(&(result.id, result.damage))
+}
+
+fn read_own(own: &OwnRecipe) -> Recipe {
+    let part = |id: &i16| (*id > 0).then_some(Ingredient { id: *id, damage: ANY });
+
+    Recipe {
+        width: own.width,
+        parts: own.parts.iter().map(part).collect(),
+        result: ItemStack::new(own.result, 1, 0),
+    }
 }
 
 fn load() -> Vec<Recipe> {
+    let own = version::current().data.own_recipes.iter().map(read_own);
     let list = table(|data| data.recipes);
     let entries = list.as_object().unwrap().values().flat_map(|group| group.as_array().unwrap());
 
-    entries.filter_map(read_recipe).chain(smelting::recipes()).filter(is_known).collect()
+    entries.filter_map(read_recipe).chain(smelting::recipes()).filter(is_known).chain(own).collect()
 }
 
 pub fn all() -> RwLockReadGuard<'static, Vec<Recipe>> {
@@ -222,7 +235,8 @@ fn repair(stacks: &[&ItemStack]) -> Slot {
         return None;
     }
 
-    let left = (max - first.damage) + (max - second.damage) + max / 20;
+    let bonus = version::rules().handling.repair_bonus as i16;
+    let left = (max - first.damage) + (max - second.damage) + max * bonus / 100;
 
     Some(ItemStack::new(first.id, 1, (max - left).max(0)))
 }
@@ -241,7 +255,7 @@ pub fn craft(slots: &[Slot], size: usize) -> Slot {
 pub fn leftover(stack: &ItemStack, made: &ItemStack) -> Slot {
     let copied = stack.id == made.id
         && match stack.id {
-            items::WRITTEN_BOOK => true,
+            items::WRITTEN_BOOK => version::rules().handling.book_copies == Copies::Numbered,
             items::BANNER => !special::banner_patterns(stack).is_empty(),
             _ => false,
         };

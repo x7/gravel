@@ -4,16 +4,18 @@ import { gunzipSync, inflateSync } from 'node:zlib';
 import protocol from 'minecraft-protocol';
 import nbt from 'prismarine-nbt';
 import { Server, check, near, run, sleep, until } from './harness.mjs';
-import { PROTOCOLS, isFive, pingOld } from './old_client.mjs';
+import { PROTOCOLS, isFive, isThree, pingOld } from './old_client.mjs';
 import { OldBot, at, hold, speakLike, stack, stand } from './old_bot.mjs';
 
 const REFUSED = /Unknown command|There is no|not a mob|cannot/i;
 
-const VERSIONS = ['1.7.10', '1.7.5', '1.6.4', '1.6.2', '1.6.1', '1.5.2', '1.5.1', '1.4.7', '1.4.5', '1.4.3', '1.4.2'];
+const VERSIONS = ['1.7.10', '1.7.5', '1.6.4', '1.6.2', '1.6.1', '1.5.2', '1.5.1', '1.4.7', '1.4.5', '1.4.3', '1.4.2', '1.3.2'];
 const version = process.argv[2] ?? '1.7.10';
 const byName = version !== '1.7.10';
 const ancient = Boolean(PROTOCOLS[version]);
 const five = isFive(version);
+const three = isThree(version);
+const UNKNOWN_IN_1_3 = ['turns item frames in quarters', 'places a head', 'fills a flower pot and turns a skull', 'renames in an anvil', 'edits a command block'];
 const options = { top: { version, gamemode: 'survival' } };
 const server = new Server(`old ${version}`, 25680 + VERSIONS.indexOf(version), options);
 server.speaks = ancient ? version : '1.7';
@@ -37,9 +39,11 @@ const scenarios = [
         check(!alice.last('error'), 'no broken packets');
     }],
     ['lists its version and refuses others', async () => {
-        const [, number, name, , online] = await pingOld(server.port);
+        const answer = await pingOld(server.port);
+        const [, number, name, , online] = answer;
         const wanted = PROTOCOLS[version] ?? [5, 4][Number(byName)];
-        check(Number(number) === wanted && name.includes(version) && online === '2', `${number} ${name} ${online}`);
+        const listed = Number(number) === wanted && name?.includes(version) && online === '2';
+        check(three ? /^[^§]+§2§\d+$/.test(answer[0]) : listed, answer.join(' '));
         const status = ancient || await protocol.ping({ host: '127.0.0.1', port: server.port, version: '1.7' });
         check(ancient || status.version.protocol === wanted && status.version.name.includes(version), JSON.stringify(status));
         const other = version === '1.6.2' ? '1.6.4' : '1.6.2';
@@ -160,7 +164,7 @@ const scenarios = [
         await server.command('clear Alice 388', /no items to remove/);
         await server.command('clear Alice 297', /Removed 3 /);
     }],
-    ['tames a wolf and places a head', async () => {
+    ['tames a wolf', async () => {
         await stand(server, alice, 13.5, 4, 4.5);
         await hold(server, alice, 'bone 64', stack(352));
         const wolf = await alice.next('spawn_entity_living', () => server.command('summon Wolf 13.5 4 6.5'));
@@ -174,6 +178,8 @@ const scenarios = [
                 await sleep(100);
             }
         }, mine);
+    }],
+    ['places a head', async () => {
         await server.command('clear Alice');
         await server.command('give Alice skull 1 3 {SkullOwner:"Notch"}');
         const head = await alice.next('tile_entity_data', () => alice.use(12, 3, 5, 1, stack(397, 1, 3)), data => at(data, 12, 4, 5));
@@ -339,8 +345,9 @@ const scenarios = [
         const sign = TileEntities.find(({ id }) => id === 'Sign');
         check(sign.Text1 === 'one' && sign.Text4 === '{four}', JSON.stringify(sign));
         const frame = Entities.find(({ id }) => id === 'ItemFrame');
-        check([frame.Direction, frame.TileZ, frame.ItemRotation].join() === '2,6,1', JSON.stringify(frame));
-        const wolf = Entities.find(({ id }) => id === 'Wolf');
+        check(three || [frame.Direction, frame.TileZ, frame.ItemRotation].join() === '2,6,1', JSON.stringify(frame));
+        const nearby = [0, 1, 2, 3].flatMap(idx => chunk('world', idx % 2, idx >> 1).Entities);
+        const wolf = nearby.find(({ id }) => id === 'Wolf');
         const people = ['world/playerdata', 'world/players'][Number(byName)];
         check(byName ? wolf.Owner === 'Alice' : wolf.OwnerUUID?.length === 36, JSON.stringify(wolf));
         check(existsSync(join(server.folder, people)) && existsSync(join(server.folder, 'world/level.dat')), people);
@@ -360,4 +367,5 @@ const scenarios = [
     }]
 ];
 
-process.exit(await run(`old ${version}`, scenarios));
+const known = scenarios.filter(([name]) => !three || !UNKNOWN_IN_1_3.includes(name));
+process.exit(await run(`old ${version}`, known));

@@ -8,6 +8,7 @@ use super::redstone::is_component as is_redstone;
 use crate::data::blocks::{self, BlockState};
 use crate::item::ItemStack;
 use crate::refused;
+use crate::version::rules;
 use crate::world::position::{BlockPos, FACES, Face, SIDES, Vec3};
 use crate::world::{Dimension, World};
 
@@ -49,12 +50,10 @@ fn is_fertile(state: BlockState) -> bool {
 
 impl World {
     fn is_firm(&self, pos: BlockPos, face: Face) -> bool {
-        let state = self.block(pos);
-        if face == Face::Up {
-            return self.is_solid_top(pos);
+        match face {
+            Face::Up => self.is_solid_top(pos),
+            _ => self.block(pos).is_sturdy(),
         }
-
-        state.is_cube() || state.id() == blocks::REDSTONE_BLOCK
     }
 
     fn holds(&self, pos: BlockPos, towards: Face) -> bool {
@@ -67,25 +66,25 @@ impl World {
         match state.id() {
             blocks::TORCH | blocks::REDSTONE_TORCH | blocks::UNLIT_REDSTONE_TORCH => {
                 let face = attached_face(state);
-                let post = face == Face::Down && (below.is_fence() || below.id() == blocks::GLASS);
-                post || self.holds(pos, face) || face == Face::Down && below.id() == blocks::COBBLESTONE_WALL
+                let post = below.is_fence() || rules().handling.torch_posts.contains(&below.id());
+                self.holds(pos, face) || face == Face::Down && post
             }
             blocks::LEVER => self.holds(pos, lever_face(state)),
             blocks::STONE_BUTTON | blocks::WOODEN_BUTTON => self.holds(pos, button_face(state)),
-            blocks::LADDER | blocks::WALL_SIGN | blocks::WALL_BANNER => {
-                let behind = self.block(pos.side(wall_face(state)));
-                behind.blocks_movement() || behind.id() == blocks::WALL_SIGN
-            }
+            blocks::LADDER => self.holds(pos, wall_face(state)),
+            blocks::WALL_SIGN | blocks::WALL_BANNER => self.block(pos.side(wall_face(state))).is_solid(),
             blocks::TRAPDOOR | blocks::IRON_TRAPDOOR => {
                 let behind = [Face::South, Face::North, Face::East, Face::West][state.meta() as usize & 3];
                 let block = self.block(pos.side(behind));
-                block.is_cube() || block.is_slab() || block.is_stairs() || block.id() == blocks::GLOWSTONE
+                let shines = matches!(block.id(), blocks::GLOWSTONE | blocks::REDSTONE_BLOCK);
+                block.is_sturdy() || block.is_slab() || block.is_stairs() || shines
             }
             blocks::COCOA => {
                 let log = self.block(pos.side(super::placing::horizontal(state.meta() & 3)));
                 log.id() == blocks::LOG && log.meta() & 3 == 3
             }
-            blocks::STANDING_SIGN | blocks::STANDING_BANNER => below.blocks_movement(),
+            blocks::STANDING_SIGN | blocks::STANDING_BANNER | blocks::CAKE => below.is_solid(),
+            blocks::FLOWER_POT => self.is_solid_top(pos.down()),
             blocks::SAPLING | blocks::TALL_GRASS | blocks::YELLOW_FLOWER | blocks::RED_FLOWER => is_fertile(below),
             blocks::DOUBLE_PLANT => match state.meta() & 8 {
                 0 => is_fertile(below) && self.block(pos.up()).id() == blocks::DOUBLE_PLANT,
@@ -115,12 +114,16 @@ impl World {
             }
             blocks::WATERLILY => below.is_water() && below.meta() == 0 || below.id() == blocks::ICE,
             blocks::VINE => self.vine_sides(pos, state.meta()) > 0,
-            blocks::SNOW_LAYER => below.is_leaves() || below.is_cube(),
+            blocks::SNOW_LAYER => {
+                let full = below == BlockState::new(blocks::SNOW_LAYER, 7);
+                let firm = below.is_cube() && below.id() != blocks::PACKED_ICE;
+                full || firm || below.is_leaves() || matches!(below.id(), blocks::SOUL_SAND | blocks::REDSTONE_BLOCK)
+            }
             blocks::CARPET => !below.is_air(),
-            blocks::CAKE | blocks::FLOWER_POT => below.blocks_movement(),
             blocks::FIRE => self.is_firm(pos.down(), Face::Up) || self.burnable_near(pos),
             blocks::REDSTONE_WIRE => self.is_firm(pos.down(), Face::Up) || below.id() == blocks::GLOWSTONE,
-            _ if is_diode(state) || state.is_rail() || state.is_pressure_plate() => self.is_firm(pos.down(), Face::Up),
+            _ if state.is_pressure_plate() => below.is_fence() || self.is_solid_top(pos.down()),
+            _ if is_diode(state) || state.is_rail() => self.is_solid_top(pos.down()),
             _ if state.is_door() => match state.meta() & 8 {
                 0 => self.is_firm(pos.down(), Face::Up) && self.block(pos.up()).id() == state.id(),
                 _ => below.id() == state.id(),
@@ -143,6 +146,13 @@ impl World {
         }
     }
 
+    pub fn fits_on_ground(&self, pos: BlockPos, state: BlockState) -> bool {
+        match state.id() {
+            blocks::PUMPKIN | blocks::LIT_PUMPKIN => self.is_solid_top(pos.down()),
+            _ => !state.is_fence_gate() || self.block(pos.down()).is_solid(),
+        }
+    }
+
     fn vine_sides(&self, pos: BlockPos, meta: u8) -> u8 {
         let above = self.block(pos.up());
         let hangs = [0, above.meta()][(above.id() == blocks::VINE) as usize];
@@ -152,7 +162,13 @@ impl World {
 
     pub fn vine_walls(&self, pos: BlockPos) -> u8 {
         let sides = [(1, Face::South), (2, Face::West), (4, Face::North), (8, Face::East)];
-        let held = sides.into_iter().filter(|(_, face)| self.block(pos.side(*face)).is_cube());
+        let held = sides.into_iter().filter(|(_, face)| {
+            let wall = self.block(pos.side(*face));
+            wall.is_leaves()
+                || wall.is_cube()
+                || wall.is_sturdy()
+                || matches!(wall.id(), blocks::ICE | blocks::REDSTONE_BLOCK)
+        });
 
         held.map(|(bit, _)| bit).sum()
     }

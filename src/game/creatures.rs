@@ -3,7 +3,9 @@ use super::combat::{Cause, Damage};
 use super::enchanting;
 use super::entity::EntityKind;
 use super::mob::{Mob, MobKind, WITHER_SKELETON, ZOMBIE_VILLAGER};
+use super::mobs::looks_at;
 use super::movement::in_water;
+use super::player::Player;
 use crate::data::blocks::{self, BlockState};
 use crate::data::effects::{self, Effect};
 use crate::data::items;
@@ -15,6 +17,8 @@ use crate::world::aabb::Aabb;
 use crate::world::position::{BlockPos, FACES, Vec3};
 
 const ENDERMITE_LIFE: i64 = 2400;
+const STARE_TICKS: i32 = 5;
+const STRAY_TICKS: i32 = 30;
 
 fn can_carry(state: BlockState) -> bool {
     matches!(
@@ -136,9 +140,17 @@ impl Game {
             self.teleport_away(id, 32.0);
         }
 
-        if let Some(spot) = target.filter(|spot| spot.distance_squared(pos) > 256.0)
-            && self.random.below(30) == 0
-        {
+        self.meet_stares(id);
+        let near = target.is_some_and(|spot| spot.distance_squared(pos) < 16.0);
+        if near && self.is_stared_down(id) {
+            self.teleport_away(id, 32.0);
+        }
+
+        let far = target.filter(|spot| spot.distance_squared(pos) > 256.0);
+        let mob = self.mob_of(id);
+        mob.strayed = [0, mob.strayed + 1][far.is_some() as usize];
+        let strayed = mob.strayed;
+        if let Some(spot) = far.filter(|_| strayed > STRAY_TICKS) {
             let ahead = (spot - pos).normalized() * 16.0;
             let mut wobble = || self.random.double() * 8.0 - 4.0;
             let goal = pos + ahead + Vec3::new(wobble(), 0.0, wobble());
@@ -147,6 +159,48 @@ impl Game {
 
         if self.level.rule("mobGriefing") {
             self.carry_blocks(id);
+        }
+    }
+
+    fn is_watched_by(&self, id: i32, player: &Player) -> bool {
+        let body = &self.entities[&id].body;
+        let near = player.body.dimension == body.dimension && player.body.pos.distance_squared(body.pos) < 4096.0;
+        let open = player.mode.is_vulnerable() && player.is_alive();
+
+        near && open
+            && looks_at(player, body.pos.raised(body.height / 2.0))
+            && self.world(body.dimension).can_see(body.eyes(), player.eyes())
+    }
+
+    pub fn is_stared_down(&self, id: i32) -> bool {
+        let mob = self.entities[&id].mob().unwrap();
+        let target = mob.target.filter(|_| mob.kind == MobKind::Enderman);
+
+        target
+            .and_then(|target| self.players.get(&target))
+            .is_some_and(|player| self.is_watched_by(id, player))
+    }
+
+    fn meet_stares(&mut self, id: i32) {
+        let watcher = self.players.values().find(|player| self.is_watched_by(id, player)).map(|player| player.id());
+        let mob = self.mob_of(id);
+        if mob.target.is_some() {
+            return;
+        }
+
+        if watcher.is_none() {
+            mob.stared = 0;
+            return;
+        }
+
+        mob.stared += 1;
+        let stared = mob.stared;
+        if stared == 1 && rules().wild.endermen_gasp {
+            self.sound_from(id, "mob.endermen.stare");
+        }
+
+        if stared > STARE_TICKS {
+            self.set_target(id, watcher, "CLOSEST_PLAYER");
         }
     }
 
@@ -326,7 +380,7 @@ impl Game {
 
     pub fn infect(&mut self, villager: i32) {
         let chance = [0, 0, 1, 2][self.difficulty as usize];
-        if self.random.below(2) < chance {
+        if rules().wild.zombies_infect && self.random.below(2) < chance {
             let zombie = Mob::with_variant(MobKind::Zombie, ZOMBIE_VILLAGER, &mut self.random);
             let zombie = self.replace_mob(villager, zombie, "INFECTION");
             self.sound_from(zombie, "mob.zombie.infect");
@@ -373,6 +427,7 @@ impl Game {
                 return (level as f32 / 3.0, odds);
             }
             Gear::ByPlace(measure) => measure,
+            Gear::Bare => return (0.0, [0.0; 3]),
         };
 
         let chunk = self.world(dimension).chunk(BlockPos::containing(spot).chunk());
@@ -393,6 +448,10 @@ impl Game {
     }
 
     pub fn outfit(&mut self, mob: &mut Mob, dimension: Dimension, spot: Vec3) {
+        if matches!(rules().wild.gear, Gear::Bare) {
+            return;
+        }
+
         let hard = (self.difficulty == 3) as usize;
         let wears = matches!(mob.kind, MobKind::Zombie | MobKind::Skeleton) && mob.variant != WITHER_SKELETON;
         let (danger, [armor, enchanted_armor, enchanted_weapon]) = self.gear_odds(dimension, spot);

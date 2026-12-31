@@ -3,6 +3,7 @@ use super::{Data, Handling, Rules, Version, v1_4_3, v1_4_5, v1_4_7};
 pub const RULES: Rules = Rules {
     handling: Handling {
         shallow_water_breaks_falls: false,
+        hears_own_noises: true,
         ..v1_4_3::RULES.handling
     },
     ..v1_4_3::RULES
@@ -22,6 +23,7 @@ pub static VERSION: Version = Version {
         turns_objects: false,
         wide_maps: false,
         tags_shown_items: false,
+        tags_dropped_items: true,
     },
     data: DATA,
     rules: RULES,

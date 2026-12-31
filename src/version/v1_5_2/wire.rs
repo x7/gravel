@@ -103,6 +103,13 @@ impl Wire for Packets {
         packets.collect::<Vec<_>>().concat().into()
     }
 
+    fn status(&self, entity: i32, status: i8) -> Bytes {
+        match status {
+            IN_LOVE => Bytes::new(),
+            _ => self.based_on().status(entity, status),
+        }
+    }
+
     fn sound(&self, name: &str, spot: Vec3, volume: f32, pitch: f32) -> Bytes {
         self.based_on().sound(old_sound(name), spot, volume, pitch)
     }

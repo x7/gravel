@@ -5,6 +5,7 @@ import { gunzipSync, gzipSync } from 'node:zlib';
 import nbt from 'prismarine-nbt';
 
 export const PROTOCOLS = {
+    '1.3': 39, '1.3.1': 39, '1.3.2': 39,
     '1.4': 47, '1.4.1': 47, '1.4.2': 47, '1.4.3': 48, '1.4.4': 49, '1.4.5': 49, '1.4.6': 51, '1.4.7': 51,
     '1.5': 60, '1.5.1': 60, '1.5.2': 61, '1.6.1': 73, '1.6.2': 74, '1.6.4': 78
 };
@@ -115,6 +116,13 @@ const FROM_1_4_2 = {
     0x83: 'map item:short itemDamage:short data:shortBytes'
 };
 
+const FROM_1_3 = {
+    ...FROM_1_4_2,
+    0x04: 'update_time time:long',
+    0x15: 'spawn_item entityId:int item:shownItem x:int y:int z:int yaw:byte pitch:byte roll:byte',
+    0x3d: 'world_event effectId:int location:block data:int'
+};
+
 const TO_SERVER = {
     keep_alive: '0x00 keepAliveId:int',
     set_protocol: '0x02 protocolVersion:byte username:text serverHost:text serverPort:int',
@@ -151,10 +159,11 @@ const TO_1_5 = {
 };
 delete TO_1_5.steer_vehicle;
 
-const DIALECTS = [[78, FROM_SERVER], [61, FROM_1_5], [51, FROM_1_4_7], [49, FROM_1_4_5], [48, FROM_1_4_2]];
+const DIALECTS = [[78, FROM_SERVER], [61, FROM_1_5], [51, FROM_1_4_7], [49, FROM_1_4_5], [48, FROM_1_4_2], [39, FROM_1_3]];
 
 export const isFive = version => PROTOCOLS[version] < 72;
 export const isFour = version => PROTOCOLS[version] < 60;
+export const isThree = version => PROTOCOLS[version] < 40;
 const dialect = (version = '1.6.4') => DIALECTS.findLast(([newest]) => PROTOCOLS[version] <= newest)[1];
 const fields = spec => spec.split(' ').slice(1).map(field => field.split(':'));
 const times = (count, read) => Array.from({ length: count }, read);
@@ -165,7 +174,7 @@ class Reader {
         this.pos = 0;
         this.modifiers = PROTOCOLS[version] > 73;
         this.specs = dialect(version);
-        this.tagsShownItems = PROTOCOLS[version] !== 47;
+        this.tagsShownItems = !(PROTOCOLS[version] < 48);
         this.known = {};
     }
 

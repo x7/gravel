@@ -1,7 +1,7 @@
 use super::Game;
 use super::cart::{Cart, CartKind};
 use super::entity::{Arrow, Entity, EntityKind, Living, Wobble};
-use super::hanging::{ARTS, Hung};
+use super::hanging::{ARTS, Hung, old_direction};
 use super::mob::{self, Horse, Mob, MobKind};
 use super::stand::Stand;
 use super::trading::Trades;
@@ -52,7 +52,7 @@ impl Game {
         self.players.values().for_each(|player| self.save_player(player));
         self.save_scores();
         self.save_maps();
-        if let Err(error) = self.level.save(&self.folder, &self.config.world.folder) {
+        if let Err(error) = self.level.save(&self.folder, &self.config.world) {
             log::error(&format!("Could not save level.dat: {error}"));
         }
     }
@@ -314,15 +314,15 @@ fn save(entity: &Entity) -> Option<Compound> {
 }
 
 fn with_hook(ret: Compound, hung: &Hung) -> Compound {
-    let (pos, name) = match rules().hooks_saved_in_wall {
-        true => (hung.pos.side(hung.face.opposite()), "Direction"),
-        false => (hung.pos, "Facing"),
+    let inside = hung.pos.side(hung.face.opposite());
+    let facing = hung.face.horizontal_index();
+    let (pos, name, facing) = match rules().hooks_saved_in_wall {
+        true if rules().hooks_turned_around => (inside, "Dir", old_direction(facing)),
+        true => (inside, "Direction", facing),
+        false => (hung.pos, "Facing", facing),
     };
 
-    ret.with("TileX", pos.x)
-        .with("TileY", pos.y)
-        .with("TileZ", pos.z)
-        .with(name, hung.face.horizontal_index() as i8)
+    ret.with("TileX", pos.x).with("TileY", pos.y).with("TileZ", pos.z).with(name, facing as i8)
 }
 
 fn frame_step(in_wall: bool) -> u8 {
@@ -331,7 +331,8 @@ fn frame_step(in_wall: bool) -> u8 {
 
 fn read_hook(compound: &Compound) -> Hung {
     let axis = |name| compound.int_or(name, 0) as i32;
-    let in_wall = compound.int("Direction");
+    let oldest = compound.int("Dir").map(|facing| old_direction(facing as u8) as _);
+    let in_wall = compound.int("Direction").or(oldest);
     let facing = in_wall.unwrap_or(compound.int_or("Facing", 0)) as u8 & 3;
     let face = SIDES.into_iter().find(|side| side.horizontal_index() == facing).unwrap_or(Face::South);
     let saved = BlockPos::new(axis("TileX"), axis("TileY"), axis("TileZ"));

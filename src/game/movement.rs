@@ -180,6 +180,10 @@ impl Game {
         }
 
         self.count_steps(id, from);
+        if !self.players[&id].can_fly() || !self.players[&id].flying {
+            self.footsteps(id, step);
+        }
+
         self.count_stat(id, "stat.jump", jumped as i32);
         if on_ground {
             self.land(id);
@@ -206,6 +210,7 @@ impl Game {
             return;
         }
 
+        self.landing_dust(id, distance);
         self.fall_damage(id, distance);
     }
 
@@ -241,7 +246,6 @@ impl Game {
         player.body.yaw = yaw;
         player.body.pitch = pitch;
         player.body.head = yaw;
-        player.body.fall_distance = 0.0;
         player.body.tracker.since_teleport = i32::MAX / 2;
         player.custom.stepped = Some(player.body.place());
         player.teleporting = Some(pos);

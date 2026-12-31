@@ -17,6 +17,7 @@ pub struct Packets {
     pub turns_objects: bool,
     pub wide_maps: bool,
     pub tags_shown_items: bool,
+    pub tags_dropped_items: bool,
 }
 
 fn throw(value: f64) -> i8 {
@@ -78,7 +79,12 @@ impl Wire for Packets {
             return self.based_on().spawn_item(entity, placed, item, metadata);
         }
 
-        let writer = write_spot(PacketWriter::new(DROPPED_ITEM).i32(entity).slot(item), placed.spot);
+        let writer = PacketWriter::new(DROPPED_ITEM).i32(entity);
+        let writer = match self.tags_dropped_items {
+            true => writer.slot(item),
+            false => self.shown_item(writer, item),
+        };
+        let writer = write_spot(writer, placed.spot);
         let motion = placed.motion;
 
         vec![writer.i8(throw(motion.x)).i8(throw(motion.y)).i8(throw(motion.z)).finish()]

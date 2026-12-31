@@ -70,6 +70,10 @@ impl Wire for Packets {
         false
     }
 
+    fn lists_plainly(&self) -> bool {
+        false
+    }
+
     fn key_exchange(&self, online: bool) -> Option<KeyExchange> {
         online.then(|| KeyExchange {
             server_id: String::new(),
@@ -384,6 +388,14 @@ impl Wire for Packets {
         let writer = writer.f32(spread.x as f32).f32(spread.y as f32).f32(spread.z as f32);
 
         writer.f32(speed).i32(count).each(extra, |writer, value| writer.varint(*value)).finish()
+    }
+
+    fn landing_dust(&self, spot: Vec3, floor: BlockState, height: i32) -> Bytes {
+        const BLOCK_DUST: i32 = 38;
+        let count = (150.0 * (0.2 + height as f32 / 15.0).min(2.5)) as i32;
+        let state = floor.id() as i32 | (floor.meta() as i32) << 12;
+
+        self.particles(BLOCK_DUST, spot, Vec3::ZERO, 0.15, count, &[state])
     }
 
     fn game_state(&self, reason: u8, value: f32) -> Bytes {

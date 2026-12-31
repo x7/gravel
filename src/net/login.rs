@@ -16,6 +16,7 @@ use super::codec::{BadPacket, PacketReader, PacketWriter, old_kick};
 use super::connection::{FrameReader, FrameWriter, packet_queue};
 use super::crypto::{ciphers, session_hash};
 use super::{Gate, Joined, Profile, Property, Question, Status, parse_uuid};
+use crate::text;
 use crate::version::{self, wire};
 
 const LOGIN_TIMEOUT: Duration = Duration::from_secs(30);
@@ -154,6 +155,11 @@ impl Session {
 
     async fn old_status(&mut self) -> io::Result<()> {
         let status = self.current_status().await;
+        if wire().lists_plainly() {
+            let answer = format!("{}§{}§{}", text::strip(&status.motd), status.online, status.max_players);
+            return self.writer.send_raw(&old_kick(&answer)).await;
+        }
+
         let version = version::current();
         let answer = format!(
             "§1\0{}\0Gravel {}\0{}\0{}\0{}",

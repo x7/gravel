@@ -3,6 +3,7 @@ pub mod wire;
 use super::{Data, Gear, GearOdds, Ground, Handling, Missing, Rooms, Rules, Version, Wild, v1_5_2};
 use crate::data::blocks;
 use crate::game::fight::Fight;
+use crate::game::mob::MobKind;
 
 const GEAR: GearOdds = GearOdds {
     armor: [0.0, 0.0, 0.05, 0.02],
@@ -26,13 +27,16 @@ pub const RULES: Rules = Rules {
         armor_goes_on_by_hand: false,
         names_are_shown: false,
         deaths_tell_more: false,
+        levers_land_anyhow: true,
         ..v1_5_2::RULES.handling
     },
     wild: Wild {
         slimes_follow_moon: false,
         skilled_archers: false,
         zombie_sight: 16.0,
+        bites: &[(MobKind::Wolf, 2.0), (MobKind::Zombie, 4.0)],
         zombies_call_for_help: false,
+        lovers_keep_eating: true,
         burning_zombies_ignite: false,
         gear: Gear::ByDifficulty(&GEAR),
         ..v1_5_2::RULES.wild
@@ -69,6 +73,7 @@ pub static VERSION: Version = Version {
         turns_objects: true,
         wide_maps: true,
         tags_shown_items: true,
+        tags_dropped_items: true,
     },
     data: DATA,
     rules: RULES,

@@ -119,10 +119,11 @@ fn state_for(block: u16, damage: i16, aim: &Aim) -> Option<BlockState> {
             facing | upper << 2
         }
         _ if plain.is_slab() => damage as u8 & 7 | upper << 3,
+        _ if plain.is_log() && rules().handling.logs_follow_eyes => damage as u8 & 3 | log_axis(aim.towards_player()),
         _ if plain.is_log() => damage as u8 & 3 | log_axis(face),
         _ if plain.is_leaves() => damage as u8 & 3 | 4,
         _ if plain.is_fence_gate() => aim.facing().horizontal_index(),
-        _ if plain.is_rail() => matches!(aim.facing(), Face::East | Face::West) as u8,
+        _ if plain.is_rail() => 0,
         blocks::HAY_BLOCK => log_axis(face),
         blocks::QUARTZ_BLOCK if damage == 2 => 2 + log_axis(face) / 4,
         blocks::TORCH | blocks::REDSTONE_TORCH | blocks::UNLIT_REDSTONE_TORCH => Aim::wall_meta(face),
@@ -133,21 +134,27 @@ fn state_for(block: u16, damage: i16, aim: &Aim) -> Option<BlockState> {
         blocks::DISPENSER | blocks::DROPPER | blocks::PISTON | blocks::STICKY_PISTON => aim.towards_player().index(),
         blocks::PUMPKIN | blocks::LIT_PUMPKIN | blocks::END_PORTAL_FRAME => back.horizontal_index(),
         blocks::UNPOWERED_REPEATER | blocks::UNPOWERED_COMPARATOR => back.horizontal_index(),
-        blocks::ANVIL => aim.facing().clockwise().horizontal_index() | ((damage as u8 & 3) << 2),
+        blocks::ANVIL => (rules().handling.anvil_side)(aim.facing()).horizontal_index() | ((damage as u8 & 3) << 2),
         blocks::HOPPER if face == Face::Up => 0,
         blocks::HOPPER => face.opposite().index(),
         blocks::LEVER => {
-            let sideways = matches!(aim.facing(), Face::East | Face::West);
+            let sideways = match rules().handling.levers_land_anyhow {
+                true => rand::random(),
+                false => matches!(aim.facing(), Face::East | Face::West),
+            };
             match face {
                 Face::Up => [5, 6][sideways as usize],
                 Face::Down => [7, 0][sideways as usize],
                 _ => Aim::wall_meta(face),
             }
         }
+        blocks::STONE_BUTTON | blocks::WOODEN_BUTTON if !face.is_horizontal() && !rules().handling.buttons_lie_flat => {
+            return None;
+        }
         blocks::STONE_BUTTON | blocks::WOODEN_BUTTON if face == Face::Down => 0,
         blocks::STONE_BUTTON | blocks::WOODEN_BUTTON => Aim::wall_meta(face),
         blocks::TRAPDOOR | blocks::IRON_TRAPDOOR if face.is_horizontal() => {
-            (face.index() - 2) | (((aim.height > 0.5) as u8) << 3)
+            (face.index() - 2) | (((aim.height > 0.5 && rules().handling.trapdoors_hang_high) as u8) << 3)
         }
         blocks::TRAPDOOR | blocks::IRON_TRAPDOOR => return None,
         blocks::VINE if face.is_horizontal() => 1 << face.opposite().horizontal_index(),
@@ -186,6 +193,20 @@ impl World {
 
         boxes.into_iter().any(|area| bodies.iter().any(|body| body.intersects(&area)))
     }
+}
+
+fn is_quiet(item: i16) -> bool {
+    matches!(
+        item,
+        items::SIGN
+            | items::REDSTONE
+            | items::BED
+            | items::SKULL
+            | items::BANNER
+            | items::IRON_DOOR
+            | items::WOODEN_DOOR
+            | 427..=431
+    )
 }
 
 impl Game {
@@ -465,7 +486,8 @@ impl Game {
         let mut states = sides
             .take([1, 6][tries_all as usize])
             .filter_map(|face| state_for(block, stack.damage, &Aim { face, ..aim }));
-        let Some(state) = states.find(|state| world.is_supported(pos, *state)) else {
+        let Some(state) = states.find(|state| world.is_supported(pos, *state) && world.fits_on_ground(pos, *state))
+        else {
             return false;
         };
 
@@ -516,7 +538,12 @@ impl Game {
         let player = self.players.get_mut(&id).unwrap();
         player.use_up_held();
         let dimension = player.body.dimension;
-        self.sound(dimension, pos.center(), state.place_sound(), 1.0, 0.8);
+        if used.is_some_and(is_quiet) {
+            return;
+        }
+
+        let noise = state.noise();
+        self.sound(dimension, pos.center(), noise.placing, (noise.volume + 1.0) / 2.0, noise.pitch * 0.8);
     }
 
     fn put_pair(&mut self, id: i32, first: BlockPos, one: BlockState, second: BlockPos, two: BlockState) -> bool {

@@ -591,7 +591,7 @@ impl Decorator<'_> {
             self.canvas.replace(corner.offset(dx, y, dz), blocks::STONE, emerald);
         }
 
-        for _ in 0..7 {
+        for _ in 0..rules().ground.silverfish_veins {
             let (dx, y, dz) = (self.random.below(16), self.random.below(64), self.random.below(16));
             let eggs = BlockState::new(blocks::MONSTER_EGG, 0);
             features::vein(self.canvas, corner.offset(dx, y, dz), eggs, 9, blocks::STONE, self.random);

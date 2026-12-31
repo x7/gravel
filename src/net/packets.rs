@@ -95,6 +95,8 @@ pub enum Meta {
     Turn([f32; 3]),
 }
 
+pub const IN_LOVE: i8 = 18;
+
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Field {
     Flags,
@@ -117,6 +119,7 @@ pub enum Field {
     Second,
     Third,
     Owner,
+    Begging,
     Carried,
     Screaming,
     Collar,
@@ -176,6 +179,7 @@ pub fn field_key(field: Field) -> u8 {
         Field::Main | Field::Carried | Field::CartFuel | Field::BossHealth => 16,
         Field::Second | Field::Owner | Field::Absorption => 17,
         Field::Third | Field::Screaming | Field::Score => 18,
+        Field::Begging => 19,
         Field::Collar | Field::WitherTimer => 20,
         Field::WitherHead(head) => 17 + head,
         Field::Horse(part) => 16 + part,
@@ -268,6 +272,7 @@ packets! {
     write_text(out: &mut Vec<u8>, text: &str);
     read_text(packet: &mut PacketReader, max_chars: usize) -> Decoded<String>;
     greets_with_name() -> bool;
+    lists_plainly() -> bool;
     key_exchange(online: bool) -> Option<KeyExchange>;
     accept(profile: &Profile) -> Bytes;
     refuse(reason: &str) -> Bytes;
@@ -327,6 +332,7 @@ packets! {
     world_event(event: i32, pos: BlockPos, data: i32) -> Bytes;
     sound(name: &str, spot: Vec3, volume: f32, pitch: f32) -> Bytes;
     particles(kind: i32, spot: Vec3, spread: Vec3, speed: f32, count: i32, extra: &[i32]) -> Bytes;
+    landing_dust(spot: Vec3, floor: BlockState, height: i32) -> Bytes;
     game_state(reason: u8, value: f32) -> Bytes;
     lightning(entity: i32, spot: Vec3) -> Bytes;
     open_window(window: u8, kind: &str, title: &str, slots: u8) -> Bytes;

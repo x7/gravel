@@ -94,7 +94,7 @@ pub const CALLS: Calls = &[
         true.pack()
     }),
     ("map.create", |game, args| {
-        let map = Map::around(args.dimension(0), Vec3::ZERO);
+        let map = Map::around(args.dimension(0), Vec3::ZERO, 0);
         game.add_map(map).pack()
     }),
     ("map.get", map_part),

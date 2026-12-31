@@ -717,6 +717,7 @@ impl Game {
             return;
         }
 
+        self.body_mut(id).unwrap().fall_distance = 0.0;
         self.hurt(id, Damage::plain(Cause::Pearl, 5.0));
         let mites = mob::exists(MobKind::Endermite);
         if mites && self.random.below(20) == 0 && self.level.rule("doMobSpawning") {

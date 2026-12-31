@@ -132,10 +132,18 @@ export class OldBot {
     }
 }
 
-export async function hold(server, bot, name, item) {
+export async function hold(server, bot, name, item, tries = 3) {
     await server.command(`clear ${bot.username}`);
     const ready = ({ slot, item: got }) => slot === 36 && got.blockId === item.blockId;
-    await bot.next('set_slot', () => server.command(`give ${bot.username} ${name}`), ready);
+    try {
+        await bot.next('set_slot', () => server.command(`give ${bot.username} ${name}`), ready, 2500);
+    } catch(error) {
+        if(tries === 1) {
+            throw error;
+        }
+
+        await hold(server, bot, name, item, tries - 1);
+    }
 }
 
 export async function stand(server, bot, x, y, z) {

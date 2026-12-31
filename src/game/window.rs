@@ -498,7 +498,8 @@ impl Game {
             return;
         }
 
-        self.players.get_mut(&id).unwrap().cursor = Some(result.with_count(held + result.count));
+        let taken = self.draw_crafted(id, result.with_count(held + result.count));
+        self.players.get_mut(&id).unwrap().cursor = Some(taken);
         self.result_taken(id);
     }
 
@@ -560,6 +561,11 @@ impl Game {
             }
             Some((WindowKind::Enchanting, _)) => self.refresh_offers(id),
             Some(_) => player.result = None,
+        }
+
+        let made = self.players[&id].result.clone();
+        if made.is_some_and(|made| !self.may_craft(&made)) {
+            self.players.get_mut(&id).unwrap().result = None;
         }
 
         let crafts = matches!(self.kind(id), WindowKind::Player | WindowKind::Crafting);
@@ -694,7 +700,8 @@ impl Game {
                 break;
             }
 
-            self.spread(id, places, targets, &mut wanted.clone());
+            let mut made = self.draw_crafted(id, wanted.clone());
+            self.spread(id, places, targets, &mut made);
             self.result_taken(id);
             ret = Some(wanted.clone());
         }
@@ -764,6 +771,7 @@ impl Game {
         if place == Place::Result {
             let result = self.players[&id].result.clone().filter(|_| self.can_take_result(id))?;
             self.result_taken(id);
+            let result = self.draw_crafted(id, result);
             self.toss(id, result, false);
             return None;
         }

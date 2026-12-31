@@ -1,3 +1,4 @@
+mod v1_3_2;
 mod v1_4_2;
 mod v1_4_3;
 mod v1_4_5;
@@ -18,13 +19,19 @@ use crate::data::blocks::BlockState;
 use crate::game::anvil::Work;
 use crate::game::fight::Fight;
 use crate::game::mob::MobKind;
-use crate::game::trading::Market;
+use crate::game::trading::{Deal, Market};
 use crate::item::{ItemStack, Slot};
 use crate::net::packets::Wire;
-use crate::random::Dice;
+use crate::random::{Dice, JavaRandom};
 use crate::world::generator::canvas::Canvas;
 use crate::world::generator::structures::loot::{Entry, Loot};
 use crate::world::position::{BlockPos, Face};
+
+pub struct OwnRecipe {
+    pub width: i32,
+    pub parts: &'static [i16],
+    pub result: i16,
+}
 
 pub struct Data {
     pub blocks: &'static str,
@@ -36,6 +43,8 @@ pub struct Data {
     pub enchantments: &'static str,
     pub unknown_ids: &'static [RangeInclusive<i64>],
     pub unknown_recipes: &'static [(i16, i16)],
+    pub own_recipes: &'static [OwnRecipe],
+    pub never_stacked: &'static [i16],
     pub unknown_enchantments: &'static [i16],
 }
 
@@ -49,7 +58,8 @@ pub struct Version {
     pub rules: Rules,
 }
 
-pub static ALL: [&Version; 12] = [
+pub static ALL: [&Version; 13] = [
+    &v1_3_2::VERSION,
     &v1_4_2::VERSION,
     &v1_4_3::VERSION,
     &v1_4_5::VERSION,
@@ -111,6 +121,8 @@ pub struct Ground {
     pub veins_reach_their_end: bool,
     pub red_sandstone: bool,
     pub monuments: bool,
+    pub silverfish_veins: usize,
+    pub starts_mine: fn(&mut JavaRandom) -> bool,
     pub digs_any_soil: bool,
     pub big_oaks_share_size: bool,
     pub compass: [Face; 4],
@@ -142,8 +154,16 @@ pub struct Rooms {
     pub hut_pot: u8,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Copies {
+    Never,
+    Alike,
+    Numbered,
+}
+
 pub struct Handling {
     pub simple_dispensers: bool,
+    pub repeaters_lock: bool,
     pub beacon_step: f64,
     pub springs_stack: bool,
     pub meal_ripens: bool,
@@ -159,6 +179,21 @@ pub struct Handling {
     pub liquids_are_items: bool,
     pub books_take_one_enchantment: bool,
     pub shallow_water_breaks_falls: bool,
+    pub deepest_snow: u8,
+    pub torch_posts: &'static [u16],
+    pub anvil_side: fn(Face) -> Face,
+    pub buttons_lie_flat: bool,
+    pub levers_land_anyhow: bool,
+    pub trapdoors_hang_high: bool,
+    pub logs_follow_eyes: bool,
+    pub remembers_held_slot: bool,
+    pub hears_own_noises: bool,
+    pub hoppers_sound_wooden: bool,
+    pub repair_bonus: i32,
+    pub leather_takes_dye: bool,
+    pub book_copies: Copies,
+    pub compass_draws_map: bool,
+    pub map_middle: fn(f64, i32) -> i32,
 }
 
 pub struct Wild {
@@ -172,9 +207,33 @@ pub struct Wild {
     pub zombies_call_for_help: bool,
     pub burning_zombies_ignite: bool,
     pub gear: Gear,
+    pub rare: &'static [Rare],
+    pub pig_food: &'static [i16],
+    pub chicken_food: &'static [i16],
+    pub babies_eat: bool,
+    pub lovers_keep_eating: bool,
+    pub mooshrooms_wear_shears: bool,
+    pub witches_cackle: bool,
+    pub own_footsteps: bool,
+    pub armed_mobs_swing: &'static [MobKind],
+    pub bites: &'static [(MobKind, f32)],
+    pub stares_freeze_endermen: bool,
+    pub endermen_gasp: bool,
+    pub enderman_rush: [f64; 2],
+    pub pigman_rush: f64,
+    pub tiny_slimes_hop_quietly: bool,
+    pub wolves_wear_collars: bool,
+    pub zombies_infect: bool,
+}
+
+pub struct Rare {
+    pub mob: MobKind,
+    pub items: &'static [i16],
+    pub may_glow: bool,
 }
 
 pub enum Gear {
+    Bare,
     ByDifficulty(&'static GearOdds),
     ByPlace(fn(&Place) -> f32),
 }
@@ -195,7 +254,7 @@ pub struct Place {
 pub struct Rules {
     pub spectators: bool,
     pub picks_entities: bool,
-    pub lifts_whole_heights: bool,
+    pub whole_spot_shift: [f64; 2],
     pub enchanting_takes_lapis: bool,
     pub missing_commands: Missing,
     pub missing_game_rules: Missing,
@@ -204,9 +263,11 @@ pub struct Rules {
     pub tnt_blast_height: f64,
     pub charged_creepers_behead: bool,
     pub numbered_saves: bool,
+    pub one_clock: bool,
     pub exact_numbers: bool,
     pub plain_texts: bool,
     pub hooks_saved_in_wall: bool,
+    pub hooks_turned_around: bool,
     pub carts_saved_by_number: bool,
     pub people_by_name: bool,
     pub clients_keep_stats: bool,
@@ -219,6 +280,7 @@ pub struct Rules {
     pub level_cost: fn(i32) -> i32,
     pub anvil: fn(&ItemStack, Option<&ItemStack>, Option<&str>, bool) -> Option<Work>,
     pub trades: Market,
+    pub repriced: &'static [Deal],
     pub handling: Handling,
     pub wild: Wild,
     pub fight: Fight,

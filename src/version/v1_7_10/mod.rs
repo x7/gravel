@@ -4,8 +4,9 @@ mod loot;
 mod trades;
 pub mod wire;
 
-use super::{Data, Gear, Ground, Missing, Place, Rooms, Rules, Vein, Version, Wild, v1_8_9};
+use super::{Copies, Data, Gear, Ground, Handling, Missing, Place, Rooms, Rules, Vein, Version, Wild, v1_8_9};
 use crate::data::blocks::{self, BlockState};
+use crate::data::items;
 use crate::game::mob::MobKind;
 use crate::game::trading::Market;
 use crate::world::generator::structures::loot::{rich_book, stock_dungeon};
@@ -41,7 +42,7 @@ fn danger(place: &Place) -> f32 {
 pub const RULES: Rules = Rules {
     spectators: false,
     picks_entities: false,
-    lifts_whole_heights: true,
+    whole_spot_shift: [0.5, 0.5],
     enchanting_takes_lapis: false,
     missing_commands: Missing {
         names: &[
@@ -76,9 +77,11 @@ pub const RULES: Rules = Rules {
     tnt_blast_height: 0.49,
     charged_creepers_behead: false,
     numbered_saves: true,
+    one_clock: false,
     exact_numbers: false,
     plain_texts: true,
     hooks_saved_in_wall: true,
+    hooks_turned_around: false,
     carts_saved_by_number: false,
     people_by_name: false,
     clients_keep_stats: false,
@@ -91,9 +94,31 @@ pub const RULES: Rules = Rules {
     level_cost,
     anvil: anvil::work_on,
     trades: Market::Luck(&trades::JOBS),
-    handling: v1_8_9::RULES.handling,
+    repriced: &[],
+    handling: Handling {
+        book_copies: Copies::Alike,
+        hoppers_sound_wooden: true,
+        map_middle: |spot, size| (spot / size as f64 + 0.5).floor() as i32 * size,
+        deepest_snow: 7,
+        torch_posts: &[blocks::GLASS, blocks::COBBLESTONE_WALL],
+        anvil_side: |facing| facing.clockwise().opposite(),
+        buttons_lie_flat: false,
+        ..v1_8_9::RULES.handling
+    },
     wild: Wild {
         gear: Gear::ByPlace(danger),
+        witches_cackle: true,
+        armed_mobs_swing: &[MobKind::Zombie, MobKind::Skeleton],
+        bites: &[(MobKind::Wolf, 2.0)],
+        enderman_rush: [0.0176; 2],
+        pigman_rush: 0.076,
+        chicken_food: &[
+            items::WHEAT_SEEDS,
+            items::MELON_SEEDS,
+            items::PUMPKIN_SEEDS,
+            items::NETHER_WART,
+        ],
+        babies_eat: false,
         ..v1_8_9::RULES.wild
     },
     fight: v1_8_9::RULES.fight,
@@ -104,6 +129,8 @@ pub const RULES: Rules = Rules {
         veins_reach_their_end: true,
         red_sandstone: false,
         monuments: false,
+        silverfish_veins: 7,
+        starts_mine: |random| random.double() < 0.004,
         digs_any_soil: false,
         big_oaks_share_size: true,
         compass: [Face::South, Face::West, Face::North, Face::East],

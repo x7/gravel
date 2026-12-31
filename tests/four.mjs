@@ -2,8 +2,10 @@ import { Server, check, run, sleep } from './harness.mjs';
 import { OldBot, at, hold, stack, stand } from './old_bot.mjs';
 
 const version = process.argv[2] ?? '1.4.7';
-const VERSIONS = ['1.4.7', '1.4.5', '1.4.2'];
+const VERSIONS = ['1.4.7', '1.4.5', '1.4.2', '1.3.2'];
 const newest = version === '1.4.7';
+const three = version === '1.3.2';
+const selfish = version === '1.4.2' || three;
 const server = new Server(`four ${version}`, 25710 + VERSIONS.indexOf(version), {
     top: { version, gamemode: 'survival', difficulty: 'normal' }
 });
@@ -39,11 +41,26 @@ const dropped = id => press => newest
 const scenarios = [
     ['bone meal ripens crops at once', async () => {
         await stand(server, alice, 2.5, 4, 0.5);
-        for(const [x, crop, block] of [[1, 'wheat', 59], [2, 'carrots', 141], [3, 'melon_stem', 105]]) {
+        const crops = [[1, 'wheat', 59], [3, 'melon_stem', 105], [2, 'carrots', 141]];
+        for(const [x, crop, block] of crops.slice(0, three ? 2 : 3)) {
             await server.command(`setblock ${x} 3 2 farmland 7`);
             await server.command(`setblock ${x} 4 2 ${crop}`);
             await fertilize(x, 4, 2, changes(x, 4, 2, block, 7));
         }
+    }],
+    ['steps are heard', async () => {
+        await stand(server, alice, 60.5, 4, 0.5);
+        await stand(server, bob, 62.5, 4, 3.5);
+        const from = alice.log.length;
+        const step = ({ soundName }) => soundName === 'step.grass';
+        await bob.next('named_sound_effect', async () => {
+            for(let idx = 0; idx < 25; idx++) {
+                alice.move(60.5 + idx * 0.2, 4, 0.5);
+                await sleep(50);
+            }
+        }, step);
+        const heard = alice.log.slice(from).some(([name, data]) => name === 'named_sound_effect' && step(data));
+        check(heard === selfish, `heard ${heard}`);
     }],
     ['snow does not pile up', async () => {
         await stand(server, alice, 8.5, 4, 0.5);
@@ -124,7 +141,7 @@ const scenarios = [
         await stand(server, alice, 50.5, 4, 0.5);
         const cow = await alice.next('spawn_entity_living', () => server.command('summon Cow 50.5 4 2.5'));
         await hold(server, alice, 'spawn_egg 1 92', stack(383, 1, 92));
-        if(version === '1.4.2') {
+        if(version === '1.4.2' || three) {
             const from = alice.log.length;
             alice.touch(cow.entityId);
             await sleep(500);
@@ -133,6 +150,16 @@ const scenarios = [
 
         const calf = await alice.next('spawn_entity_living', () => alice.touch(cow.entityId));
         check(calf.metadata.find(({ key }) => key === 12).value === -24000, JSON.stringify(calf.metadata));
+    }],
+    ['repeaters lock only when they can', async () => {
+        await stand(server, alice, 80.5, 4, 3.5);
+        await server.command('setblock 82 4 0 redstone_torch 5');
+        await server.command('setblock 81 4 0 powered_repeater 3');
+        await server.command('setblock 80 4 0 unpowered_repeater 2');
+        await server.command('setblock 80 4 -1 redstone_torch 5');
+        await sleep(900);
+        const state = await server.command('testforblock 80 4 0 powered_repeater 2', /Found|Successfully|is there|not|block/i);
+        check(/Found|Successfully|is there/i.test(state) === three, state);
     }],
     ['has nothing newer', async () => {
         const lines = ['give Alice hopper', 'give Alice redstone_block', 'give Alice quartz', 'summon EntityHorse 0 4 0', 'summon MinecartTNT 0 4 0'];
