@@ -2,7 +2,7 @@ use super::blocks;
 use super::items::{self, *};
 use super::recipes::{ANY, Ingredient, Recipe, SMELTED};
 use crate::item::{ItemStack, Slot};
-use crate::version::rules;
+use crate::version::{current, rules};
 
 type Smelted = (i16, i16, i16, i16);
 
@@ -41,7 +41,9 @@ const FOODS: [Smelted; 9] = [
 pub fn recipes() -> impl Iterator<Item = Recipe> {
     let all = ORES.into_iter().chain(FOODS);
 
-    all.map(|(id, damage, made, made_damage)| Recipe {
+    let never = current().data.never_smelted;
+
+    all.filter(|(id, ..)| !never.contains(&(*id as u16))).map(|(id, damage, made, made_damage)| Recipe {
         width: SMELTED,
         parts: vec![Some(Ingredient { id, damage })],
         result: ItemStack::new(made, 1, made_damage),

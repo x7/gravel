@@ -4,6 +4,7 @@ use super::features;
 use super::surface::GRASS_NOISE;
 use super::trees::{self, TreeKind, grow};
 use crate::data::blocks::{self, BlockState};
+use crate::data::items;
 use crate::random::JavaRandom;
 use crate::version::rules;
 use crate::world::position::BlockPos;
@@ -52,6 +53,7 @@ fn classic_recipe(biome: u8) -> Recipe {
         SWAMP => Recipe {
             flowers: -999,
             grass: 1,
+            lilies: [0, 4][items::exists(blocks::WATERLILY as i16) as usize],
             sand: 3,
             gravel: 1,
             ..recipe(biome)
@@ -377,7 +379,7 @@ impl Decorator<'_> {
         features::flowers(self.canvas, pos, DANDELION, self.random);
         if self.random.below(4) == 0 {
             let pos = self.anywhere();
-            features::flowers(self.canvas, pos, POPPY, self.random);
+            features::flowers(self.canvas, pos, rules().ground.second_flower, self.random);
         }
     }
 

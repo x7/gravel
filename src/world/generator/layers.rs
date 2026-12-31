@@ -12,6 +12,30 @@ const FREEZING: i32 = 4;
 const RARE: i32 = 0xf00;
 const WHOLE: f32 = 65536.0;
 
+const OLD_WORLD: &[(Step, i64)] = &[
+    (Step::FuzzyZoom, 2000),
+    (Step::OldLand, 1),
+    (Step::Zoom, 2001),
+    (Step::OldLand, 2),
+    (Step::OldClimate, 2),
+    (Step::Zoom, 2002),
+    (Step::OldLand, 3),
+    (Step::Zoom, 2003),
+    (Step::OldLand, 4),
+    (Step::Mushroom, 5),
+];
+const MILD_WORLD: &[(Step, i64)] = &[
+    (Step::FuzzyZoom, 2000),
+    (Step::OldLand, 1),
+    (Step::Zoom, 2001),
+    (Step::OldLand, 2),
+    (Step::Zoom, 2002),
+    (Step::OldLand, 3),
+    (Step::Zoom, 2003),
+    (Step::OldLand, 3),
+    (Step::Zoom, 2004),
+    (Step::OldLand, 3),
+];
 const COASTS: &[(Step, i64)] = &[
     (Step::Zoom, 1000),
     (Step::OldLand, 3),
@@ -165,19 +189,8 @@ impl Layers {
 
     fn classic(&mut self, seed: i64) -> (usize, usize) {
         let sea = self.add(seed, Step::Continents, 1, [0; 2]);
-        let world = [
-            (Step::FuzzyZoom, 2000),
-            (Step::OldLand, 1),
-            (Step::Zoom, 2001),
-            (Step::OldLand, 2),
-            (Step::OldClimate, 2),
-            (Step::Zoom, 2002),
-            (Step::OldLand, 3),
-            (Step::Zoom, 2003),
-            (Step::OldLand, 4),
-            (Step::Mushroom, 5),
-        ];
-        let tip = self.chain(seed, sea, &world);
+        let world = [MILD_WORLD, OLD_WORLD][rules().ground.has_cold_zones as usize];
+        let tip = self.chain(seed, sea, world);
         let seeds = self.add(seed, Step::OldRiverSeeds, 100, [tip; 2]);
         let base = self.chain(seed, tip, &[(Step::OldBiomes, 200), (Step::Zoom, 1000), (Step::Zoom, 1001)]);
         let (start, details, shares) = match rules().ground.hills_and_beaches {
@@ -396,7 +409,8 @@ impl Layers {
             let dice = || layer.dice(x, z);
             match step {
                 Step::Land => land(&around, dice),
-                Step::OldLand => old_land(&around, dice),
+                Step::OldLand if rules().ground.has_cold_zones => old_land(&around, dice),
+                Step::OldLand => mild_land(&around, dice),
                 Step::OldHills => old_hills(&around, dice),
                 Step::Hills => hills(&around, seeds[middle], dice()),
                 Step::Smooth => smooth(&around, dice),
@@ -616,7 +630,7 @@ fn pick_old_biome(cell: i32, dice: impl Fn() -> Dice) -> i32 {
     let kinds = [DESERT, FOREST, EXTREME_HILLS, SWAMP, PLAINS, TAIGA, JUNGLE];
     let found = kinds[dice().below(6 + rules().ground.jungles as i64) as usize];
     let stays = found == TAIGA && !rules().ground.taigas_freeze;
-    let frozen = cell != PLAINS as i32 && !stays;
+    let frozen = rules().ground.has_cold_zones && cell != PLAINS as i32 && !stays;
 
     [found, ICE_PLAINS][frozen as usize] as i32
 }
@@ -641,6 +655,20 @@ fn old_land(around: &Around, dice: impl Fn() -> Dice) -> i32 {
     let ret = grown(corners, &mut dice);
 
     [sunken(ret), ret][(dice.below(3) == 0) as usize]
+}
+
+fn mild_land(around: &Around, dice: impl Fn() -> Dice) -> i32 {
+    const LAND: i32 = PLAINS as i32;
+
+    let cell = around.at(0, 0);
+    let corners = around.corners();
+    let sinks = || corners != [LAND; 4] && dice().below(5) == 4;
+    let rises = || corners != [0; 4] && dice().below(3) == 2;
+    match cell {
+        LAND if sinks() => 0,
+        0 if rises() => LAND,
+        _ => cell,
+    }
 }
 
 fn grown(corners: [i32; 4], dice: &mut Dice) -> i32 {

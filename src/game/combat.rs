@@ -181,7 +181,8 @@ impl Game {
         let world = self.world(player.body.dimension);
         let weapon = player.inventory.held_item().clone();
         let level = |enchantment: i16| weapon.as_ref().map_or(0, |stack| stack.enchantment(enchantment)) as i32;
-        let critical = player.body.fall_distance > 0.0
+        let critical = rules().fight.criticals
+            && player.body.fall_distance > 0.0
             && !player.body.on_ground
             && !on_ladder(world, &player.body)
             && !in_water(world, &player.body)
@@ -195,7 +196,7 @@ impl Game {
             critical,
         };
         let (from, yaw, sprinting) = (player.body.pos, player.body.yaw, player.sprinting);
-        let knockback = level(enchant::KNOCKBACK) + sprinting as i32;
+        let push = level(enchant::KNOCKBACK) as f64 * 0.5 + sprinting as i32 as f64 * rules().fight.sprint_push;
         let fire = level(enchant::FIRE_ASPECT);
         let before = self.body(target).map_or(Vec3::ZERO, |body| body.motion);
         let (damage, extra) = (rules().fight.strike)(&strike, &mut self.random);
@@ -217,8 +218,8 @@ impl Game {
             return;
         }
 
-        if knockback > 0 {
-            self.push(target, yaw, knockback as f64 * 0.5);
+        if push > 0.0 {
+            self.push(target, yaw, push);
             let player = self.players.get_mut(&id).unwrap();
             player.body.motion.x *= 0.6;
             player.body.motion.z *= 0.6;
@@ -364,7 +365,7 @@ impl Game {
                 let shielded = wounded && damage.cause == Cause::Arrow;
                 mob.timer > 0 || from_undead || shielded || damage.cause == Cause::Drowning
             }
-            MobKind::Enderman if damage.cause.is_projectile() => {
+            MobKind::Enderman if damage.cause.is_projectile() && rules().wild.endermen_dodge => {
                 self.teleport_away(target, 32.0);
                 true
             }
@@ -397,7 +398,7 @@ impl Game {
 
         match self.difficulty {
             0 => 0.0,
-            1 => (damage.amount / 2.0 + 1.0).min(damage.amount),
+            1 => (rules().fight.easy)(damage.amount),
             3 => damage.amount * 1.5,
             _ => damage.amount,
         }
@@ -587,7 +588,7 @@ impl Game {
             return;
         }
 
-        let wear = ((amount / 4.0) as i16).max(1);
+        let wear = (rules().fight.armor.wear)(amount);
         for slot in ARMOR_SLOTS..ARMOR_SLOTS + 4 {
             let stack = self.players[&target].inventory.slots[slot].as_ref();
             if stack.is_some_and(|stack| items::armor(stack.id).is_some()) {

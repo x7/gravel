@@ -268,6 +268,10 @@ pub fn info_of(kind: MobKind) -> &'static MobInfo {
     MOBS.iter().find(|info| info.kind == kind).unwrap()
 }
 
+fn own_fact<T: Copy>(list: &[(MobKind, T)], kind: MobKind) -> Option<T> {
+    list.iter().find(|(owner, _)| *owner == kind).map(|(_, fact)| *fact)
+}
+
 fn known_mobs() -> impl Iterator<Item = &'static MobInfo> {
     MOBS.iter().filter(|info| exists(info.kind))
 }
@@ -399,6 +403,10 @@ impl Mob {
     }
 
     pub fn armor_points(&self) -> i32 {
+        if rules().wild.mobs_wear_nothing {
+            return 0;
+        }
+
         let base = match self.kind {
             MobKind::Zombie | MobKind::PigZombie => 2,
             MobKind::Wither => 4,
@@ -467,9 +475,9 @@ impl Mob {
     }
 
     pub fn bite_damage(&self) -> f32 {
-        let own = rules().wild.bites.iter().find(|(kind, _)| *kind == self.kind && self.owner.is_none());
+        let own = own_fact(rules().wild.bites, self.kind).filter(|_| self.owner.is_none());
 
-        own.map_or(self.info().damage, |(_, damage)| *damage)
+        own.unwrap_or(self.info().damage)
     }
 
     pub fn anger_speed(&self) -> f64 {
@@ -503,8 +511,7 @@ impl Mob {
             return (1.9975, 1.9975);
         }
 
-        let own = wild.own_sizes.iter().find(|(kind, _)| *kind == self.kind);
-        let (width, height) = own.map_or(self.info().size, |(_, size)| *size);
+        let (width, height) = own_fact(wild.own_sizes, self.kind).unwrap_or(self.info().size);
         let stays_big = [wild.big_children, wild.big_babies][self.grows() as usize];
         match self.is_baby() && !stays_big {
             true => (width / 2.0, height / 2.0),
@@ -525,12 +532,13 @@ impl Mob {
             MobKind::Slime | MobKind::MagmaCube => (self.size * self.size) as f32,
             MobKind::Wolf if self.owner.is_some() => 20.0,
             MobKind::Guardian if self.variant == ELDER => 80.0,
-            _ => self.info().health,
+            _ => own_fact(rules().wild.own_health, self.kind).unwrap_or(self.info().health),
         }
     }
 
     pub fn food(&self) -> &'static [i16] {
         match self.kind {
+            _ if rules().wild.never_breeds && self.kind != MobKind::Wolf => &[],
             MobKind::Pig => rules().wild.pig_food,
             MobKind::Cow | MobKind::Sheep | MobKind::Mooshroom => &[items::WHEAT],
             MobKind::Chicken => rules().wild.chicken_food,
@@ -627,7 +635,9 @@ impl Mob {
         }
 
         let [least, most] = rules().wild.pork;
+        let own = own_fact(rules().wild.own_drops, self.kind);
         let table: &[(i16, i32, i32)] = match self.kind {
+            _ if own.is_some() => own.unwrap_or_default(),
             MobKind::Creeper => &[(items::GUNPOWDER, 0, 2)],
             MobKind::Skeleton if self.variant == WITHER_SKELETON => &[(items::COAL, -1, 1), (items::BONE, 0, 2)],
             MobKind::Skeleton => &[(items::ARROW, 0, 2), (items::BONE, 0, 2)],

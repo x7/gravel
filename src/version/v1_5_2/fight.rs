@@ -1,8 +1,13 @@
 use crate::data::effects;
-use crate::game::fight::{Fight, PROTECTION, Strike};
+use crate::game::fight::{Fight, MODERN, PROTECTION, Strike};
 use crate::random::Random;
 
 pub const FIGHT: Fight = Fight {
+    armor: MODERN.armor,
+    sword_step: MODERN.sword_step,
+    criticals: MODERN.criticals,
+    sprint_push: MODERN.sprint_push,
+    easy: MODERN.easy,
     protection: PROTECTION,
     armor_perks: true,
     strike,

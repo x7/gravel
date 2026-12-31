@@ -11,7 +11,7 @@ use crate::world::position::{BlockPos, FACES, Face, SIDES};
 use crate::world::{Dimension, World};
 use crate::{fire, refused};
 
-const TICK_RADIUS: i32 = 7;
+const HASTE: [usize; 2] = [7, 3];
 
 struct Sprout<'a> {
     world: &'a mut World,
@@ -125,13 +125,15 @@ impl Game {
         let mut chunks = crate::world::QuickSet::default();
         for player in self.players.values().filter(|player| player.body.dimension == dimension) {
             let center = player.body.block().chunk();
-            chunks.extend(center.around(TICK_RADIUS.min(player.view_distance)));
+            chunks.extend(center.around(rules().olden.growth_radius.min(player.view_distance)));
         }
 
         for chunk in &chunks {
             self.worlds[dimension as usize].live_in(*chunk);
         }
 
+        let hasty = rules().olden.hasty_blocks;
+        let extra = [0, speed * HASTE[0] / HASTE[1]][!hasty.is_empty() as usize];
         let mut picked: Vec<BlockPos> = Vec::new();
         for chunk in chunks {
             let world = &self.worlds[dimension as usize];
@@ -141,9 +143,12 @@ impl Game {
 
             let filled = found.sections.iter().enumerate().filter_map(|(idx, section)| Some((idx, section.as_ref()?)));
             for (idx, section) in filled {
-                let spots = (0..speed).map(|_| self.random.next() as usize % SECTION_BLOCKS);
-                let growing = spots.filter(|spot| grows(section.blocks[*spot]));
-                picked.extend(growing.map(|spot| {
+                let spots = (0..speed + extra).map(|idx| (idx, self.random.next() as usize % SECTION_BLOCKS));
+                let growing = spots.filter(|(idx, spot)| {
+                    let state = section.blocks[*spot];
+                    grows(state) && (*idx < speed || hasty.contains(&state.id()))
+                });
+                picked.extend(growing.map(|(_, spot)| {
                     let (x, y, z) = (spot & 15, spot >> 8, (spot >> 4) & 15);
                     BlockPos::new(chunk.x * 16 + x as i32, (idx * 16 + y) as i32, chunk.z * 16 + z as i32)
                 }));

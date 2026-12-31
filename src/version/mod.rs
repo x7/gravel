@@ -1,3 +1,4 @@
+mod b1_8;
 mod v1_0;
 mod v1_1;
 mod v1_2_3;
@@ -20,9 +21,11 @@ use std::ops::RangeInclusive;
 use std::sync::OnceLock;
 
 use crate::data::blocks::BlockState;
+use crate::data::items::ToolKind;
 use crate::game::anvil::Work;
 use crate::game::cats::Cats;
 use crate::game::fight::Fight;
+use crate::game::herds::Fauna;
 use crate::game::mob::MobKind;
 use crate::game::trading::{Deal, Market};
 use crate::item::{ItemStack, Slot};
@@ -30,6 +33,7 @@ use crate::net::packets::Wire;
 use crate::random::{Dice, JavaRandom};
 use crate::world::generator::biome::Shape;
 use crate::world::generator::canvas::Canvas;
+use crate::world::generator::structures::keep;
 use crate::world::generator::structures::loot::{Entry, Loot};
 use crate::world::position::{BlockPos, Face};
 
@@ -62,6 +66,9 @@ pub struct Data {
     pub items: &'static str,
     pub foods: &'static str,
     pub own_foods: &'static [(i16, i32, f32)],
+    pub own_hardness: &'static [(u16, f32)],
+    pub own_speeds: fn(ToolKind, u16, f32) -> Option<f32>,
+    pub own_drops: fn(BlockState) -> Option<(i16, u8, u8)>,
     pub materials: &'static str,
     pub shapes: &'static str,
     pub own_boxes: &'static [OwnBoxes],
@@ -70,7 +77,11 @@ pub struct Data {
     pub unknown_ids: &'static [RangeInclusive<i64>],
     pub unknown_recipes: &'static [(i16, i16)],
     pub own_recipes: &'static [OwnRecipe],
+    pub never_smelted: &'static [u16],
     pub never_stacked: &'static [i16],
+    pub fully_stacked: &'static [i16],
+    pub never_drunk: &'static [i16],
+    pub never_worn: &'static [i16],
     pub unknown_enchantments: &'static [i16],
 }
 
@@ -84,7 +95,8 @@ pub struct Version {
     pub rules: Rules,
 }
 
-pub static ALL: [&Version; 17] = [
+pub static ALL: [&Version; 18] = [
+    &b1_8::VERSION,
     &v1_0::VERSION,
     &v1_1::VERSION,
     &v1_2_3::VERSION,
@@ -142,6 +154,7 @@ impl Missing {
     }
 }
 
+pub type MobLoot = &'static [(i16, i32, i32)];
 pub type Vein = (BlockState, i32, i32, i32);
 
 pub struct Ground {
@@ -161,7 +174,7 @@ pub struct Ground {
     pub swamp_puddles: bool,
     pub deserts_have_lakes: bool,
     pub nether_hides_treasure: bool,
-    pub nether_forks_share_dice: bool,
+    pub nether_caves_share_dice: bool,
     pub tall_plant_top: u8,
     pub tulips: [u8; 4],
     pub pumpkin_faces: [u8; 4],
@@ -169,6 +182,7 @@ pub struct Ground {
     pub own_shapes: &'static [(u8, Shape)],
     pub jungles: bool,
     pub hills_and_beaches: bool,
+    pub has_cold_zones: bool,
     pub homes: &'static [u8],
     pub taigas_freeze: bool,
     pub shade_deepens: bool,
@@ -178,9 +192,11 @@ pub struct Ground {
     pub warmth_blends: bool,
     pub lakes_reach_bedrock: bool,
     pub temples: bool,
+    pub fortresses: bool,
     pub sandstone_towns: bool,
     pub emeralds: bool,
     pub cocoa: bool,
+    pub second_flower: BlockState,
 }
 
 pub struct Rooms {
@@ -190,6 +206,10 @@ pub struct Rooms {
     pub lowest_house: i32,
     pub firm_roads: bool,
     pub mine_chests_ride: bool,
+    pub deepest_mine: i32,
+    pub crossings_turn: bool,
+    pub fourth_way: fn(&mut JavaRandom) -> bool,
+    pub keep_choices: &'static [keep::Odds],
     pub never_in_chests: &'static [i16],
     pub stock_dungeon: fn(&mut [Slot], &mut dyn Dice),
     pub chest_facing: fn(&Canvas, BlockPos) -> Face,
@@ -297,6 +317,9 @@ pub struct Olden {
     pub oaks_bear_no_apples: bool,
     pub arrows_never_ignite: bool,
     pub lucky_enchanting: bool,
+    pub hasty_blocks: &'static [u16],
+    pub growth_radius: i32,
+    pub early_fences: bool,
     pub brewing_ticks: i32,
 }
 
@@ -344,6 +367,17 @@ pub struct Wild {
     pub magma_cubes_keep_cream: bool,
     pub creeper_records: i32,
     pub zombies_infect: bool,
+    pub fauna: Fauna,
+    pub never_breeds: bool,
+    pub own_health: &'static [(MobKind, f32)],
+    pub own_drops: &'static [(MobKind, MobLoot)],
+    pub mobs_wear_nothing: bool,
+    pub strolls_every: i32,
+    pub endermen_take: &'static [u16],
+    pub endermen_burn: bool,
+    pub endermen_dodge: bool,
+    pub boats_survive_crashes: bool,
+    pub boats_survive_falls: bool,
 }
 
 pub struct Rare {

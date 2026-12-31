@@ -1,6 +1,7 @@
 use crate::data::items;
 use crate::item::{ItemStack, Slot, slots_from_nbt};
 use crate::nbt::Tag;
+use crate::version::rules;
 
 pub const HOTBAR: usize = 9;
 pub const STORAGE: usize = 36;
@@ -97,7 +98,7 @@ impl Inventory {
     pub fn armor_points(&self) -> i32 {
         let worn = self.armor().iter().flatten().filter_map(|stack| items::armor(stack.id));
 
-        worn.map(|armor| armor.points).sum()
+        (rules().fight.armor.shelter)(worn.map(|armor| armor.points).sum(), self.armor())
     }
 
     pub fn clear(&mut self) -> Vec<ItemStack> {

@@ -13,7 +13,7 @@ use crate::game::cats::Cats;
 use crate::game::mob::MobKind;
 use crate::game::trading::Market;
 use crate::world::generator::structures::loot::{rich_book, stock_dungeon};
-use crate::world::generator::structures::paint;
+use crate::world::generator::structures::{keep, paint};
 use crate::world::position::Face;
 
 fn level_cost(level: i32) -> i32 {
@@ -166,6 +166,7 @@ pub const RULES: Rules = Rules {
         own_shapes: &[],
         jungles: true,
         hills_and_beaches: true,
+        has_cold_zones: true,
         homes: v1_8_9::RULES.ground.homes,
         taigas_freeze: false,
         shade_deepens: false,
@@ -175,9 +176,11 @@ pub const RULES: Rules = Rules {
         warmth_blends: false,
         lakes_reach_bedrock: false,
         temples: true,
+        fortresses: true,
         sandstone_towns: true,
         emeralds: true,
         cocoa: true,
+        second_flower: BlockState::new(blocks::RED_FLOWER, 0),
         silverfish_veins: 7,
         starts_mine: |random| random.double() < 0.004,
         digs_any_soil: false,
@@ -188,7 +191,7 @@ pub const RULES: Rules = Rules {
         swamp_puddles: false,
         deserts_have_lakes: false,
         nether_hides_treasure: true,
-        nether_forks_share_dice: false,
+        nether_caves_share_dice: false,
         tall_plant_top: 8,
         tulips: [4, 5, 6, 7],
         pumpkin_faces: [0, 1, 2, 3],
@@ -211,6 +214,10 @@ pub const RULES: Rules = Rules {
         lowest_house: 64,
         firm_roads: false,
         mine_chests_ride: true,
+        deepest_mine: 8,
+        crossings_turn: true,
+        fourth_way: |random| random.below(3) > 0,
+        keep_choices: keep::CHOICES,
         never_in_chests: &[],
         stock_dungeon,
         chest_facing: paint::away_from_walls,

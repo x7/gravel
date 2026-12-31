@@ -1,5 +1,5 @@
-mod incoming;
-mod wire;
+pub mod incoming;
+pub mod wire;
 
 use super::v1_2_5::STALE_COOKIE;
 use super::v1_3_2::STRONG_STEW;
@@ -11,7 +11,7 @@ use crate::world::generator::biome::{self, shape};
 
 const GOLD: i16 = blocks::GOLD_BLOCK as i16;
 
-const RULES: Rules = Rules {
+pub const RULES: Rules = Rules {
     ground: Ground {
         own_shapes: &[
             (biome::EXTREME_HILLS, shape(0.2, 1.8, 0.2)),
@@ -72,7 +72,7 @@ const GOLDEN_APPLE: OwnRecipe = OwnRecipe {
     result: (items::GOLDEN_APPLE, 1, 0),
 };
 
-const DATA: Data = Data {
+pub const DATA: Data = Data {
     unknown_ids: &[123..=199, 383..=1000, 2267..=2267],
     own_recipes: &with::<_, 14>(v1_1::DATA.own_recipes, &[GOLDEN_APPLE]),
     unknown_recipes: &with::<_, 20>(v1_1::DATA.unknown_recipes, &[(items::GOLDEN_APPLE, 0)]),

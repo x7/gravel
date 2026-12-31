@@ -83,6 +83,10 @@ fn swerve(random: &mut JavaRandom, amount: f32) -> f32 {
     (random.float() - random.float()) * random.float() * amount
 }
 
+fn shares_dice(kind: Kind) -> bool {
+    kind == Kind::NetherCave && rules().ground.nether_caves_share_dice
+}
+
 impl Digger<'_> {
     fn each_origin(&mut self, seed: i64, dig: fn(&mut Self, ChunkPos, &mut JavaRandom)) {
         let origins = self.chunk.pos;
@@ -123,11 +127,13 @@ impl Digger<'_> {
     fn cave_system(&mut self, kind: Kind, spot: [f64; 3], random: &mut JavaRandom) {
         let mut tunnels = 1;
         if random.below(4) == 0 {
+            let early = shares_dice(kind).then(|| random.float());
             let seed = random.long();
+            let size = early.unwrap_or_else(|| random.float());
             let room = Tunnel {
                 kind,
                 spot,
-                width: 1.0 + random.float() * 6.0,
+                width: 1.0 + size * 6.0,
                 yaw: 0.0,
                 pitch: 0.0,
                 step: -1,
@@ -264,9 +270,8 @@ impl Digger<'_> {
     }
 
     fn fork(&mut self, parent: Tunnel, random: &mut JavaRandom, shared: &mut JavaRandom) {
-        let shares = parent.kind == Kind::NetherCave && rules().ground.nether_forks_share_dice;
         for turn in [-PI / 2.0, PI / 2.0] {
-            let seed = match shares {
+            let seed = match shares_dice(parent.kind) {
                 true => shared.long(),
                 false => random.long(),
             };

@@ -154,7 +154,12 @@ impl World {
     pub fn fits_on_ground(&self, pos: BlockPos, state: BlockState) -> bool {
         match state.id() {
             blocks::PUMPKIN | blocks::LIT_PUMPKIN => self.is_solid_top(pos.down()),
-            _ => !state.is_fence_gate() || self.block(pos.down()).is_solid(),
+            _ => {
+                let below = self.block(pos.down());
+                let picky = state.is_fence_gate() || state.is_fence() && rules().olden.early_fences;
+
+                !picky || below.is_solid() || state.is_fence() && below.is_fence()
+            }
         }
     }
 

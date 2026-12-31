@@ -5,7 +5,7 @@ import { gunzipSync, gzipSync } from 'node:zlib';
 import nbt from 'prismarine-nbt';
 
 export const PROTOCOLS = {
-    '1.0': 22, '1.0.1': 22, '1.1': 23, '1.2.1': 28, '1.2.2': 28, '1.2.3': 28, '1.2.4': 29, '1.2.5': 29,
+    'b1.8': 17, 'b1.8.1': 17, '1.0': 22, '1.0.1': 22, '1.1': 23, '1.2.1': 28, '1.2.2': 28, '1.2.3': 28, '1.2.4': 29, '1.2.5': 29,
     '1.3': 39, '1.3.1': 39, '1.3.2': 39,
     '1.4': 47, '1.4.1': 47, '1.4.2': 47, '1.4.3': 48, '1.4.4': 49, '1.4.5': 49, '1.4.6': 51, '1.4.7': 51,
     '1.5': 60, '1.5.1': 60, '1.5.2': 61, '1.6.1': 73, '1.6.2': 74, '1.6.4': 78
@@ -166,6 +166,12 @@ const FROM_1_0 = {
 };
 delete FROM_1_0[0xfa];
 
+const FROM_BETA = {
+    ...FROM_1_0,
+    0x2b: 'experience points:byte level:byte totalExperience:short',
+    0x6b: 'set_creative_slot slot:short item:wideItem'
+};
+
 const TO_SERVER = {
     keep_alive: '0x00 keepAliveId:int',
     set_protocol: '0x02 protocolVersion:byte username:text serverHost:text serverPort:int',
@@ -226,14 +232,20 @@ const TO_1_0 = {
 };
 delete TO_1_0.custom_payload;
 
+const TO_BETA = { ...TO_1_0, set_creative_slot: '0x6b slot:short item:wideItem' };
+delete TO_BETA.enchant_item;
+
 const DIALECTS = [[78, FROM_SERVER], [61, FROM_1_5], [51, FROM_1_4_7], [49, FROM_1_4_5], [48, FROM_1_4_2], [39, FROM_1_3],
-    [29, FROM_1_2], [28, FROM_1_2_3], [23, FROM_1_1], [22, FROM_1_0]];
-const SPEECHES = [[78, TO_SERVER], [61, TO_1_5], [29, TO_1_2], [23, TO_1_1], [22, TO_1_0]];
+    [29, FROM_1_2], [28, FROM_1_2_3], [23, FROM_1_1], [22, FROM_1_0],
+    [17, FROM_BETA]];
+const SPEECHES = [[78, TO_SERVER], [61, TO_1_5], [29, TO_1_2], [23, TO_1_1], [22, TO_1_0], [17, TO_BETA]];
 
 export const isFive = version => PROTOCOLS[version] < 72;
 export const isFour = version => PROTOCOLS[version] < 60;
 export const isThree = version => PROTOCOLS[version] < 40;
 export const isTwo = version => PROTOCOLS[version] < 30;
+export const isOne = version => PROTOCOLS[version] < 24;
+export const isBeta = version => PROTOCOLS[version] < 18;
 const pick = (list, version = '1.6.4') => list.findLast(([newest]) => PROTOCOLS[version] <= newest)[1];
 const fields = spec => spec.split(' ').slice(1).map(field => field.split(':'));
 const times = (count, read) => Array.from({ length: count }, read);
@@ -247,6 +259,7 @@ class Reader {
         this.tagsShownItems = !(PROTOCOLS[version] < 48);
         this.known = {};
         this.tagsAll = !isTwo(version);
+        this.tagsNone = isBeta(version);
     }
 
     take(len) {
@@ -310,8 +323,10 @@ class Reader {
 
         const ret = { blockId, itemCount: this.byte(), itemDamage: this.short() };
 
-        return tagged && (this.tagsAll || isDurable(blockId)) ? { ...ret, nbtData: this.nbt() } : ret;
+        return tagged && !this.tagsNone && (this.tagsAll || isDurable(blockId)) ? { ...ret, nbtData: this.nbt() } : ret;
     };
+
+    wideItem = () => ({ blockId: this.short(), itemCount: this.short(), itemDamage: this.short() });
 
     object() {
         const intField = this.int();
@@ -408,10 +423,12 @@ const WRITERS = {
     bytes: blob,
     block: spot(byte),
     tall: spot(short),
+    wideItem: item => Buffer.concat([item.blockId, item.itemCount ?? 0, item.itemDamage ?? 0].map(short)),
     slot: item => item.blockId < 0 ? short(-1)
         : Buffer.concat([short(item.blockId), byte(item.itemCount), short(item.itemDamage), tag(item.nbtData)])
 };
-const bareSlot = item => item.blockId < 0 || isDurable(item.blockId) ? WRITERS.slot(item) : WRITERS.slot(item).subarray(0, 5);
+const plainSlot = item => WRITERS.slot(item).subarray(0, 5);
+const bareSlot = item => item.blockId < 0 || isDurable(item.blockId) ? WRITERS.slot(item) : plainSlot(item);
 
 export function pingOld(port) {
     const socket = connect(port, '127.0.0.1', () => socket.write(Buffer.from([0xfe, 1])));
@@ -497,7 +514,9 @@ export class OldClient extends EventEmitter {
     }
 
     writer(type) {
-        return type === 'slot' && isTwo(this.version) ? bareSlot : WRITERS[type];
+        const slots = [[isBeta, plainSlot], [isTwo, bareSlot], [() => true, WRITERS.slot]];
+
+        return type === 'slot' ? slots.find(([matches]) => matches(this.version))[1] : WRITERS[type];
     }
 
     writeRaw(data) {

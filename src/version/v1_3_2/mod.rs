@@ -2,10 +2,12 @@ pub mod incoming;
 pub mod wire;
 
 use super::v1_4_5::NETHER_BRICK_SLAB;
+use super::v1_6_4::axes_cut_slabs;
 use super::v1_7_10::CRACKED_BRICKS;
 use super::{Data, Gear, Ground, Handling, Missing, OwnRecipe, Rare, Rules, Version, Wild, v1_4_2};
-use crate::data::items::{COMPASS, PAPER};
+use crate::data::items::{COMPASS, PAPER, ToolKind};
 use crate::data::{blocks, effects, items};
+use crate::game::herds::{Fauna, herd};
 use crate::game::mob::MobKind;
 use crate::game::trading::Deal::*;
 
@@ -50,6 +52,15 @@ pub const RULES: Rules = Rules {
         armed_mobs_swing: &[],
         bites: &[(MobKind::Wolf, 2.0), (MobKind::Zombie, 4.0), (MobKind::PigZombie, 1.0)],
         endermen_gasp: false,
+        fauna: Fauna {
+            fortress: &[
+                herd(MobKind::Blaze, 10, [2, 3]),
+                herd(MobKind::PigZombie, 10, [4, 4]),
+                herd(MobKind::MagmaCube, 3, [4, 4]),
+            ],
+            slimes_like_swamps: false,
+            ..v1_4_2::RULES.wild.fauna
+        },
         tiny_slimes_hop_quietly: true,
         wolves_wear_collars: false,
         zombies_infect: false,
@@ -102,6 +113,15 @@ pub const MAP: OwnRecipe = OwnRecipe {
 
 pub const STRONG_STEW: (i16, i32, f32) = (items::MUSHROOM_STEW, 8, 9.6);
 
+pub fn swords_cut_all(kind: ToolKind, block: u16, speed: f32) -> Option<f32> {
+    match (kind, block) {
+        (ToolKind::Sword, blocks::WEB) => None,
+        (ToolKind::Sword, _) => Some(1.5),
+        (ToolKind::Axe, blocks::VINE | blocks::COCOA) => Some(1.0),
+        _ => axes_cut_slabs(kind, block, speed),
+    }
+}
+
 pub const DATA: Data = Data {
     unknown_ids: &[137..=199, 389..=1000, 2267..=2267],
     unknown_recipes: &[
@@ -113,6 +133,7 @@ pub const DATA: Data = Data {
     own_recipes: &[BUTTON, MAP],
     never_stacked: &[items::WRITTEN_BOOK, items::FILLED_MAP],
     own_foods: &[STRONG_STEW],
+    own_speeds: swords_cut_all,
     ..v1_4_2::DATA
 };
 

@@ -2,7 +2,8 @@ use super::Game;
 use super::combat::{Cause, Damage};
 use super::entity::{Arrow, EntityKind, Thrown};
 use super::explosion::Blast;
-use super::mob::{self, Aim, KILLER_RABBIT, MOBS, Mob, MobKind, Moves, WITHER_SKELETON};
+use super::herds::{self, Herd};
+use super::mob::{Aim, KILLER_RABBIT, MOBS, Mob, MobKind, Moves, WITHER_SKELETON};
 use super::movement::{in_lava, in_water};
 use super::physics::{current, slide};
 use super::plugins::wire::Spot;
@@ -25,6 +26,8 @@ const AIMING: i32 = 20;
 const MONSTERS: usize = 0;
 const ANIMALS: usize = 1;
 const AMBIENT: usize = 3;
+const SWAMP: u8 = 6;
+const MONSTER_TRIES: usize = 4;
 const HUT_FLOOR: BlockState = BlockState::new(blocks::PLANKS, 1);
 const DESPAWN_FAR: f64 = 128.0;
 const DESPAWN_NEAR: f64 = 32.0;
@@ -144,8 +147,12 @@ impl Game {
         let pos = BlockPos::containing(entity.body.eyes());
         let day = self.sky_darkness() < 4 && !self.level.raining;
         let world = self.world(entity.body.dimension);
-        let undead = matches!(mob.kind, MobKind::Zombie | MobKind::Skeleton) && !mob.is_wither_skeleton();
-        let burns = undead && !mob.is_baby() && day && world.sees_sky(pos) && !in_water(world, &entity.body);
+        let shuns_light = match mob.kind {
+            MobKind::Zombie | MobKind::Skeleton => !mob.is_wither_skeleton(),
+            MobKind::Enderman => rules().wild.endermen_burn,
+            _ => false,
+        };
+        let burns = shuns_light && !mob.is_baby() && day && world.sees_sky(pos) && !in_water(world, &entity.body);
         if !burns || self.random.below(20) != 0 {
             return;
         }
@@ -360,7 +367,7 @@ impl Game {
         let mob = self.entities[&id].mob().unwrap();
         let hurried = mob.panic > 0;
         let arrived = mob.wander.is_some_and(|goal| (goal - pos).horizontal() < 1.0);
-        let restless = mob.wander.is_none() && (hurried || self.random.below(120) == 0);
+        let restless = mob.wander.is_none() && (hurried || self.random.below(rules().wild.strolls_every) == 0);
         let next = (self.random.double() * 20.0 - 10.0, self.random.double() * 20.0 - 10.0);
         let mob = self.entities.get_mut(&id).unwrap().mob_mut().unwrap();
         if arrived || mob.stuck > 40 {
@@ -880,7 +887,8 @@ impl Game {
         }
 
         let players = self.players.values().filter(|player| player.body.dimension == dimension);
-        let closest = players.map(|player| player.body.pos.distance_squared(pos)).fold(f64::INFINITY, f64::min);
+        let gaps = players.map(|player| player.body.pos.distance_squared(pos));
+        let closest = gaps.reduce(f64::min).unwrap_or(0.0);
         let far = closest > DESPAWN_FAR * DESPAWN_FAR;
         let bored = closest > DESPAWN_NEAR * DESPAWN_NEAR && self.random.below(800) == 0;
         let peaceful = self.difficulty == 0 && mob.info().hostile;
@@ -906,7 +914,7 @@ impl Game {
 
         let ids: Vec<i32> =
             self.players.values().filter(|player| !player.is_spectator()).map(|player| player.id()).collect();
-        if self.config.world.monsters && self.difficulty > 0 && self.tick % 4 == 0 {
+        if self.config.world.monsters && self.difficulty > 0 {
             ids.iter().for_each(|id| self.spawn_near(*id, true));
         }
 
@@ -920,7 +928,7 @@ impl Game {
         let (dimension, middle) = (player.body.dimension, player.body.pos);
         let near = self.entities.values().filter(|entity| {
             let counted = entity.mob().is_some_and(|mob| match hostile {
-                true => mob.info().hostile || mob.kind == MobKind::Enderman,
+                true => mob.info().hostile || matches!(mob.kind, MobKind::Enderman | MobKind::PigZombie),
                 false => mob.is_animal(),
             });
             counted && entity.body.dimension == dimension && entity.body.pos.distance_squared(middle) < 16384.0
@@ -929,6 +937,14 @@ impl Game {
             return;
         }
 
+        if hostile {
+            return (0..MONSTER_TRIES).for_each(|_| self.spawn_pack(dimension, middle, true));
+        }
+
+        self.spawn_pack(dimension, middle, false);
+    }
+
+    fn spawn_pack(&mut self, dimension: Dimension, middle: Vec3, hostile: bool) {
         let (x, z) = (self.random.between(-64, 64), self.random.between(-64, 64));
         let column = BlockPos::containing(middle).offset(x, 0, z);
         let world = self.world(dimension);
@@ -942,66 +958,73 @@ impl Game {
             false => top,
         };
         let pos = BlockPos::new(column.x, y, column.z);
-        let Some(kind) = self.pick_mob(dimension, pos, hostile) else {
+        if self.world(dimension).block(pos).is_cube() {
+            return;
+        }
+
+        let Some(herd) = self.pick_herd(dimension, pos, hostile) else {
             return;
         };
 
-        for _ in 0..self.random.between(1, [4, 3][hostile as usize]) {
+        for _ in 0..self.random.between(herd.pack[0], herd.pack[1]) {
             let (dx, dz) = (self.random.between(-4, 4), self.random.between(-4, 4));
-            self.try_spawn(dimension, pos.offset(dx, 0, dz), kind, hostile);
+            self.try_spawn(dimension, pos.offset(dx, 0, dz), herd.kind, hostile);
         }
     }
 
-    fn pick_mob(&mut self, dimension: Dimension, pos: BlockPos, hostile: bool) -> Option<MobKind> {
-        use MobKind::*;
+    fn pick_herd(&mut self, dimension: Dimension, pos: BlockPos, hostile: bool) -> Option<Herd> {
+        const BATS: Herd = herds::herd(MobKind::Bat, 1, [1, 4]);
+        const SQUIDS: Herd = herds::herd(MobKind::Squid, 1, [1, 4]);
+        const GUARDIANS: Herd = herds::herd(MobKind::Guardian, 1, [1, 3]);
+        const WITCH: Herd = herds::herd(MobKind::Witch, 1, [1, 1]);
 
-        let biome = self.world(dimension).biome(pos.x, pos.z) & 127;
-        let slimy = pos.y < 40 && is_slime_chunk(self.level.seed, pos.x >> 4, pos.z >> 4);
-        let floor = self.world(dimension).block(pos.down());
-        let moonlight = [1.0, self.moonlight()][rules().wild.slimes_follow_moon as usize];
-        let bats = || self.entities.values().filter(|entity| entity.mob().is_some_and(|mob| mob.kind == Bat));
+        let world = self.world(dimension);
+        let biome = world.biome(pos.x, pos.z) & 127;
+        let (inside, floor) = (world.block(pos), world.block(pos.down()));
+        let bats = || self.entities.values().filter(|entity| entity.mob().is_some_and(|mob| mob.kind == MobKind::Bat));
         if hostile && dimension == Dimension::Overworld && pos.y < 60 && self.tick % 32 == 0 {
-            return (bats().count() < self.limits[AMBIENT] as usize).then_some(Bat);
+            let free = bats().count() < self.limits[AMBIENT] as usize;
+
+            return herds::choose(&[BATS][..free as usize], &mut self.random);
         }
 
-        let list: &[MobKind] = match (dimension, hostile) {
-            (Dimension::Overworld, true) if self.world(dimension).block(pos).is_water() => {
-                match self.in_monument(pos) {
-                    true => &[Guardian],
-                    false => &[],
-                }
+        let herds = match (dimension, hostile) {
+            (Dimension::Overworld, true) if inside.is_water() => {
+                Vec::from_iter(self.in_monument(pos).then_some(GUARDIANS))
             }
-            (Dimension::Overworld, true) if biome == 6 && floor == HUT_FLOOR => &[Witch],
-            (Dimension::Overworld, true) if slimy && self.random.below(4) == 0 => &[Slime],
-            (Dimension::Overworld, true) if biome == 14 => &[],
-            (Dimension::Overworld, true) if biome == 6 && self.random.float() < 0.125 * moonlight => &[Slime],
-            (Dimension::Overworld, true) if self.random.below(80) == 0 => &[Witch],
-            (Dimension::Overworld, true) => &[
-                Zombie, Zombie, Skeleton, Skeleton, Spider, Spider, Creeper, Creeper, Enderman,
-            ],
-            (Dimension::Overworld, false) if self.world(dimension).block(pos.down()).is_water() => &[Squid],
-            (Dimension::Overworld, false) => match biome {
-                0 | 2 | 7 | 16 | 17 | 24 | 37..=39 => &[],
-                1 | 35 | 36 if self.random.below(6) == 0 => &[Horse],
-                5 | 19 | 30 | 31 if self.random.below(4) == 0 => &[Wolf],
-                21..=23 if self.random.below(4) == 0 => &[Ocelot],
-                14 | 15 => &[Mooshroom],
-                12 | 13 => &[Rabbit],
-                4 if self.random.below(5) == 0 => &[Wolf],
-                _ => &[Pig, Sheep, Cow, Chicken, Rabbit],
-            },
-            (Dimension::Nether, true) if self.random.below(12) == 0 => &[Ghast],
-            (Dimension::Nether, true) => match self.world(dimension).block(pos.down()).id() {
-                blocks::NETHER_BRICK => &[Skeleton, Skeleton, Blaze, PigZombie, MagmaCube],
-                _ => &[PigZombie, PigZombie, PigZombie, MagmaCube],
-            },
-            (Dimension::End, true) => &[Enderman],
-            _ => &[],
+            (Dimension::Overworld, true) if biome == SWAMP && floor == HUT_FLOOR => vec![WITCH],
+            (Dimension::Overworld, true) => herds::monsters(biome),
+            (Dimension::Overworld, false) if floor.is_water() => vec![SQUIDS],
+            (Dimension::Overworld, false) => herds::animals(biome),
+            (Dimension::Nether, true) => herds::nether(floor.id() == blocks::NETHER_BRICK).to_vec(),
+            (Dimension::End, true) => herds::end().to_vec(),
+            _ => Vec::new(),
         };
 
-        let list: Vec<MobKind> = list.iter().copied().filter(|kind| mob::exists(*kind)).collect();
+        herds::choose(&herds, &mut self.random)
+    }
 
-        list.get(self.random.below(list.len() as i32) as usize).copied()
+    fn slimes_like(&mut self, pos: BlockPos, dark: bool) -> bool {
+        let fauna = &rules().wild.fauna;
+        let moonlight = [1.0, self.moonlight()][rules().wild.slimes_follow_moon as usize];
+        let marsh = self.world(Dimension::Overworld).biome(pos.x, pos.z) & 127 == SWAMP;
+        if fauna.slimes_like_swamps && marsh && (51..70).contains(&pos.y) && dark {
+            return self.random.float() < 0.5 && self.random.float() < moonlight;
+        }
+
+        let home = is_slime_chunk(self.level.seed, pos.x >> 4, pos.z >> 4);
+
+        home && pos.y < fauna.slime_ceiling && self.random.below(10) == 0
+    }
+
+    fn monster_fits(&mut self, dimension: Dimension, pos: BlockPos, kind: MobKind) -> bool {
+        let dark = self.world(dimension).light_at(pos, self.sky_darkness()) <= self.random.below(8) as u8;
+
+        match kind {
+            MobKind::Slime => self.slimes_like(pos, dark),
+            MobKind::Ghast => self.random.below(20) == 0,
+            _ => dark || dimension != Dimension::Overworld,
+        }
     }
 
     fn in_monument(&self, pos: BlockPos) -> bool {
@@ -1072,12 +1095,10 @@ impl Game {
         let spot = pos.middle();
         let world = self.world(dimension);
         let ground = world.block(pos.down());
-        let dark = world.light_at(pos, self.sky_darkness()) <= self.random.below(8) as u8;
-        let lit = match (hostile, dimension) {
-            (true, Dimension::Overworld) => dark,
-            (true, _) => true,
-            (false, _) if swims => ground.is_water(),
-            (false, _) => {
+        let lit = match hostile {
+            true => self.monster_fits(dimension, pos, kind),
+            false if swims => ground.is_water(),
+            false => {
                 let soil = matches!(ground.id(), blocks::GRASS | blocks::MYCELIUM);
                 soil && self.world(dimension).light_at(pos, 0) > 8
             }

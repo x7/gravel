@@ -143,6 +143,7 @@ pub fn work_on(item: &ItemStack, other: Option<&ItemStack>, name: Option<&str>, 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::data::blocks;
     use crate::nbt::Compound;
 
     fn stack(text: &str) -> ItemStack {
@@ -168,6 +169,10 @@ mod tests {
 
     #[test]
     fn prices_match_the_real_game() {
+        if !blocks::exists(blocks::ANVIL) {
+            return;
+        }
+
         let exists = |id: i16| enchantments::all().iter().any(|enchantment| enchantment.id == id);
         let known = |stack: ItemStack| enchantments_of(&stack).iter().all(|(id, _)| exists(*id));
         for line in include_str!("anvil_samples.txt").lines() {

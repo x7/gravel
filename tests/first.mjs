@@ -1,9 +1,11 @@
 import { Server, check, run, sleep, until } from './harness.mjs';
+import { isBeta } from './old_client.mjs';
 import { OldBot, at, hold, stack, stand } from './old_bot.mjs';
 
 const version = process.argv[2] ?? '1.0';
-const first = version === '1.0';
-const server = new Server(`first ${version}`, 25760 + Number(first), {
+const first = version !== '1.1';
+const beta = isBeta(version);
+const server = new Server(`first ${version}`, 25760 + ['1.1', '1.0', 'b1.8.1'].indexOf(version), {
     top: { version, gamemode: 'survival', difficulty: 'normal' }
 });
 server.speaks = version;
@@ -134,7 +136,8 @@ const scenarios = [
     }]
 ];
 
-const failed = await run(`first ${version}`, scenarios);
+const known = scenarios.filter(([name]) => !beta || !name.startsWith('magma cubes'));
+const failed = await run(`first ${version}`, known);
 alice.leave();
 const code = await server.stop();
 process.exit(failed || code ? 1 : 0);

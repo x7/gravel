@@ -166,6 +166,10 @@ impl World {
             return out.push([0.0, 0.0, 0.0, 1.0, 1.0, 1.0]);
         }
 
+        if state.is_fence() && rules().olden.early_fences {
+            return out.push([0.0, 0.0, 0.0, 1.0, 1.5, 1.0]);
+        }
+
         if state.is_fence() {
             return self.post_shapes(pos, state, 0.125, 1.5, out);
         }

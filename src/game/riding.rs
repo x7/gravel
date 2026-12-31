@@ -255,8 +255,12 @@ impl Game {
         let wanted = entity.body.motion;
         slide(world, entity, 0.0);
         let body = &mut entity.body;
-        let crashed = (body.motion.x != wanted.x || body.motion.z != wanted.z) && speed > CRASH_SPEED;
-        let dropped = body.on_ground && std::mem::take(&mut body.fall_distance) > 3.0;
+        let wild = &rules().wild;
+        let crashed = !wild.boats_survive_crashes
+            && (body.motion.x != wanted.x || body.motion.z != wanted.z)
+            && speed > CRASH_SPEED;
+        let fell = body.on_ground && std::mem::take(&mut body.fall_distance) > 3.0;
+        let dropped = fell && !wild.boats_survive_falls;
         if in_any_water(world, body.pos) {
             body.fall_distance = 0.0;
         }

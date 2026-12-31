@@ -129,6 +129,10 @@ const SPRINT_MODIFIER: u128 = 0x662a6b8d_da3e_4c1c_8813_96ea6097278d;
 const SPEED_MODIFIER: u128 = 0x91aeaa56_376b_4498_935b_2f7f68070635;
 const SLOWNESS_MODIFIER: u128 = 0x7107de5e_7ce8_4030_940e_514c1f160890;
 
+pub fn points_into_level(progress: f32, level: i32) -> i32 {
+    (progress * (rules().level_cost)(level) as f32).round() as i32
+}
+
 impl Player {
     pub fn new(id: i32, joined: Joined, pos: Vec3, mode: GameMode, view_distance: i32) -> Self {
         let mut body = Body::new(id, Dimension::Overworld, pos, SIZE, Tracker::new(128.0, 2));

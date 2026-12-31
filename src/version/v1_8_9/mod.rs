@@ -7,9 +7,9 @@ use crate::data::{effects, items};
 use crate::game::cats::Cats;
 use crate::game::mob::MobKind;
 use crate::game::trading::Market;
-use crate::game::{anvil, fight};
+use crate::game::{anvil, fight, herds};
 use crate::world::generator::biome;
-use crate::world::generator::structures::{loot, paint};
+use crate::world::generator::structures::{keep, loot, paint};
 use crate::world::position::Face;
 
 fn level_cost(level: i32) -> i32 {
@@ -169,6 +169,9 @@ pub const RULES: Rules = Rules {
         oaks_bear_no_apples: false,
         arrows_never_ignite: false,
         lucky_enchanting: false,
+        hasty_blocks: &[],
+        growth_radius: 7,
+        early_fences: false,
         brewing_ticks: 400,
     },
     wild: Wild {
@@ -214,6 +217,32 @@ pub const RULES: Rules = Rules {
         magma_cubes_keep_cream: false,
         creeper_records: 12,
         zombies_infect: true,
+        fauna: herds::MODERN,
+        never_breeds: false,
+        own_health: &[],
+        own_drops: &[],
+        mobs_wear_nothing: false,
+        strolls_every: 120,
+        endermen_take: &[
+            blocks::GRASS,
+            blocks::DIRT,
+            blocks::SAND,
+            blocks::GRAVEL,
+            blocks::YELLOW_FLOWER,
+            blocks::RED_FLOWER,
+            blocks::BROWN_MUSHROOM,
+            blocks::RED_MUSHROOM,
+            blocks::TNT,
+            blocks::CACTUS,
+            blocks::CLAY,
+            blocks::PUMPKIN,
+            blocks::MELON_BLOCK,
+            blocks::MYCELIUM,
+        ],
+        endermen_burn: false,
+        endermen_dodge: true,
+        boats_survive_crashes: false,
+        boats_survive_falls: false,
         rare: &[
             Rare {
                 mob: MobKind::Zombie,
@@ -238,6 +267,7 @@ pub const RULES: Rules = Rules {
         own_shapes: &[],
         jungles: true,
         hills_and_beaches: true,
+        has_cold_zones: true,
         homes: &[
             biome::FOREST,
             biome::PLAINS,
@@ -255,9 +285,11 @@ pub const RULES: Rules = Rules {
         warmth_blends: false,
         lakes_reach_bedrock: false,
         temples: true,
+        fortresses: true,
         sandstone_towns: true,
         emeralds: true,
         cocoa: true,
+        second_flower: BlockState::new(blocks::RED_FLOWER, 0),
         silverfish_veins: 7,
         starts_mine: |random| random.double() < 0.004,
         digs_any_soil: true,
@@ -268,7 +300,7 @@ pub const RULES: Rules = Rules {
         swamp_puddles: true,
         deserts_have_lakes: false,
         nether_hides_treasure: true,
-        nether_forks_share_dice: false,
+        nether_caves_share_dice: false,
         tall_plant_top: 10,
         tulips: [5, 4, 7, 6],
         pumpkin_faces: [2, 3, 0, 1],
@@ -292,6 +324,10 @@ pub const RULES: Rules = Rules {
         lowest_house: 64,
         firm_roads: true,
         mine_chests_ride: true,
+        deepest_mine: 8,
+        crossings_turn: true,
+        fourth_way: |random| random.below(3) > 0,
+        keep_choices: keep::CHOICES,
         never_in_chests: &[],
         stock_dungeon: loot::stock_dungeon,
         chest_facing: paint::chest_facing,
@@ -313,6 +349,13 @@ pub const DATA: Data = Data {
     materials: include_str!("../../../data/1.8.9/materials.json"),
     shapes: include_str!("../../../data/1.8.9/blockCollisionShapes.json"),
     own_boxes: &[],
+    own_hardness: &[],
+    own_speeds: |_, _, _| None,
+    own_drops: |_| None,
+    never_smelted: &[],
+    fully_stacked: &[],
+    never_drunk: &[],
+    never_worn: &[],
     recipes: include_str!("../../../data/1.8.9/recipes.json"),
     enchantments: include_str!("../../../data/1.8.9/enchantments.json"),
     unknown_ids: &[],

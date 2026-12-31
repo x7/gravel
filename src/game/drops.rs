@@ -3,7 +3,7 @@ use crate::data::blocks::{self, *};
 use crate::data::items;
 use crate::item::{ItemStack, singles};
 use crate::random::Random;
-use crate::version::rules;
+use crate::version::{current, rules};
 
 pub struct Tool<'a> {
     pub stack: Option<&'a ItemStack>,
@@ -105,6 +105,10 @@ pub fn drops(state: BlockState, tool: &Tool, random: &mut Random) -> Vec<ItemSta
 fn loot(state: BlockState, tool: &Tool, random: &mut Random) -> Vec<ItemStack> {
     if !tool.can_harvest(state) {
         return Vec::new();
+    }
+
+    if let Some((id, count, damage)) = (current().data.own_drops)(state) {
+        return item(id, count as i32, damage as i16);
     }
 
     let fortune = tool.level(enchant::FORTUNE);
@@ -307,8 +311,12 @@ fn crop_drops(state: BlockState, fortune: i32, random: &mut Random) -> Vec<ItemS
         NETHER_WART if meta >= 3 => item(items::NETHER_WART, random.between(2, 4) + random.below(fortune + 1), 0),
         NETHER_WART => item(items::NETHER_WART, 1, 0),
         COCOA => item(items::DYE, [1, 3][(meta >> 2 >= 2) as usize], 3),
-        PUMPKIN_STEM => item(items::PUMPKIN_SEEDS, (random.below(15) <= meta as i32) as i32, 0),
-        _ => item(items::MELON_SEEDS, (random.below(15) <= meta as i32) as i32, 0),
+        _ => {
+            let seeds = [items::MELON_SEEDS, items::PUMPKIN_SEEDS][(state.id() == PUMPKIN_STEM) as usize];
+            let count = (0..3).filter(|_| random.below(15) <= meta as i32).count();
+
+            item(seeds, count as i32, 0)
+        }
     }
 }
 
@@ -320,5 +328,25 @@ pub fn experience(state: BlockState, random: &mut Random) -> i32 {
         blocks::REDSTONE_ORE | blocks::LIT_REDSTONE_ORE => random.between(1, 5),
         blocks::MOB_SPAWNER => random.between(15, 43),
         _ => 0,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn stems_drop_up_to_three_seeds() {
+        let mut random = Random::new(9);
+        let mut count = |meta: u8| -> Vec<i32> {
+            let stem = BlockState::new(PUMPKIN_STEM, meta);
+            let mut seeds = || crop_drops(stem, 0, &mut random).iter().map(|stack| stack.count as i32).sum();
+
+            (0..2000).map(|_| seeds()).collect()
+        };
+        let (grown, young) = (count(7), count(0));
+        assert_eq!(grown.iter().max(), Some(&3));
+        assert!((3000..3400).contains(&grown.iter().sum()));
+        assert!((300..500).contains(&young.iter().sum()));
     }
 }

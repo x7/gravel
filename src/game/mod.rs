@@ -22,6 +22,7 @@ mod fluids;
 mod flyers;
 mod growth;
 pub mod hanging;
+pub mod herds;
 mod incoming;
 mod inventory;
 mod join;

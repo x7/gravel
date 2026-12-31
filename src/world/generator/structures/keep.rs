@@ -37,7 +37,7 @@ pub enum Kind {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-enum Choice {
+pub enum Choice {
     Straight,
     Prison,
     LeftTurn,
@@ -74,7 +74,9 @@ struct Builder<'a> {
     last: Option<Choice>,
 }
 
-const CHOICES: [(Choice, i32, i32); 11] = [
+pub type Odds = (Choice, i32, i32);
+
+pub const CHOICES: &[Odds] = &[
     (Choice::Straight, 40, 0),
     (Choice::Prison, 5, 5),
     (Choice::LeftTurn, 20, 0),
@@ -87,6 +89,22 @@ const CHOICES: [(Choice, i32, i32); 11] = [
     (Choice::Library, 10, 2),
     (Choice::Portal, 20, 1),
 ];
+
+pub const EARLY_CHOICES: &[Odds] = &[
+    (Choice::Straight, 40, 0),
+    (Choice::Prison, 5, 5),
+    (Choice::LeftTurn, 20, 0),
+    (Choice::RightTurn, 20, 0),
+    (Choice::Junction, 10, 6),
+    (Choice::Steps, 5, 10),
+    (Choice::Stairwell, 5, 10),
+    (Choice::Crossroads, 5, 4),
+    (Choice::Library, 10, 1),
+];
+
+fn has_portal() -> bool {
+    rules().rooms.keep_choices.iter().any(|(choice, ..)| *choice == Choice::Portal)
+}
 
 fn any_door(random: &mut JavaRandom) -> Door {
     [Door::Opening, Door::Opening, Door::Wood, Door::Grates, Door::Iron][random.below(5) as usize]
@@ -119,7 +137,12 @@ impl Choice {
             Choice::Steps => Kind::Steps,
             Choice::Stairwell => Kind::Stairwell { first: false },
             Choice::Crossroads => Kind::Crossroads {
-                exits: [random.bool(), random.bool(), random.bool(), random.below(3) > 0],
+                exits: [
+                    random.bool(),
+                    random.bool(),
+                    random.bool(),
+                    (rules().rooms.fourth_way)(random),
+                ],
             },
             Choice::Chest => Kind::Chest,
             Choice::Library => Kind::Library { tall },
@@ -143,7 +166,7 @@ impl Share {
 impl Room {
     fn exits(&self) -> Vec<Exit> {
         let (bounds, facing) = (&self.bounds, self.facing);
-        let flipped = matches!(facing, Face::West | Face::North);
+        let flipped = matches!(facing, Face::West | Face::North) && rules().rooms.crossings_turn;
         match self.kind {
             Kind::Library { .. } | Kind::Portal | Kind::Filler { .. } => Vec::new(),
             Kind::Turn => match matches!(facing, Face::North | Face::East) {
@@ -302,10 +325,10 @@ impl Builder<'_> {
 }
 
 fn attempt(pos: ChunkPos, random: &mut JavaRandom) -> Vec<Room> {
-    let shares = CHOICES.map(|(choice, weight, limit)| Share {
-        choice,
-        weight,
-        left: (limit > 0).then_some(limit),
+    let shares = rules().rooms.keep_choices.iter().map(|(choice, weight, limit)| Share {
+        choice: *choice,
+        weight: *weight,
+        left: (*limit > 0).then_some(*limit),
     });
     let corner = BlockPos::new(pos.x * 16 + 2, 64, pos.z * 16 + 2);
     let first = Room {
@@ -319,8 +342,8 @@ fn attempt(pos: ChunkPos, random: &mut JavaRandom) -> Vec<Room> {
         random,
         rooms: vec![first],
         waiting: Vec::new(),
-        shares: shares.into(),
-        forced: true,
+        shares: shares.collect(),
+        forced: has_portal(),
         last: None,
     };
     builder.extend(0);
@@ -341,7 +364,7 @@ pub fn rooms(seed: i64, pos: ChunkPos) -> Vec<Room> {
     random.int();
     loop {
         let rooms = attempt(pos, &mut random);
-        if rooms.iter().any(|room| room.kind == Kind::Portal) {
+        if !has_portal() || rooms.iter().any(|room| room.kind == Kind::Portal) {
             return rooms;
         }
     }
@@ -349,6 +372,7 @@ pub fn rooms(seed: i64, pos: ChunkPos) -> Vec<Room> {
 
 fn hides_keep(biome: u8) -> bool {
     let bare = matches!(biome, biome::PLAINS | biome::MUSHROOM_ISLAND | biome::TAIGA_HILLS | biome::BEACH);
+    let bare = bare || biome == biome::TAIGA && !rules().ground.has_cold_zones;
 
     match rules().ground.classic {
         true => biome == biome::SWAMP || shape_of(biome).height > 0.0 && !bare,
@@ -417,9 +441,11 @@ mod tests {
 
     #[test]
     fn a_stronghold_always_has_one_portal() {
+        let expected = has_portal() as usize;
         for seed in 0..60 {
             let rooms = rooms(seed, ChunkPos::new(40, 40));
-            assert_eq!(rooms.iter().filter(|room| room.kind == Kind::Portal).count(), 1, "seed {seed}");
+            let portals = rooms.iter().filter(|room| room.kind == Kind::Portal).count();
+            assert_eq!(portals, expected, "seed {seed}");
         }
     }
 }

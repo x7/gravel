@@ -4,20 +4,21 @@ import { gunzipSync, inflateSync } from 'node:zlib';
 import protocol from 'minecraft-protocol';
 import nbt from 'prismarine-nbt';
 import { Server, check, near, run, sleep, until } from './harness.mjs';
-import { PROTOCOLS, isFive, isThree, isTwo, pingOld } from './old_client.mjs';
+import { PROTOCOLS, isBeta, isFive, isOne, isThree, isTwo, pingOld } from './old_client.mjs';
 import { OldBot, at, hold, speakLike, stack, stand } from './old_bot.mjs';
 
 const REFUSED = /Unknown command|There is no|not a mob|cannot/i;
 
-const VERSIONS = ['1.7.10', '1.7.5', '1.6.4', '1.6.2', '1.6.1', '1.5.2', '1.5.1', '1.4.7', '1.4.5', '1.4.3', '1.4.2', '1.3.2', '1.2.5', '1.2.3', '1.1', '1.0'];
+const VERSIONS = ['1.7.10', '1.7.5', '1.6.4', '1.6.2', '1.6.1', '1.5.2', '1.5.1', '1.4.7', '1.4.5', '1.4.3', '1.4.2', '1.3.2', '1.2.5', '1.2.3', '1.1', '1.0', 'b1.8.1'];
 const version = process.argv[2] ?? '1.7.10';
 const byName = version !== '1.7.10';
 const ancient = Boolean(PROTOCOLS[version]);
 const five = isFive(version);
 const three = isThree(version);
-const columns = ['1.1', '1.0'].includes(version);
+const columns = isOne(version);
 const UNKNOWN_IN_1_3 = ['turns item frames in quarters', 'places a head', 'fills a flower pot and turns a skull', 'renames in an anvil', 'edits a command block'];
 const UNKNOWN_IN_1_2 = ['trades with villagers'];
+const UNKNOWN_IN_BETA = ['enchants without lapis'];
 const options = { top: { version, gamemode: 'survival' } };
 const server = new Server(`old ${version}`, 25680 + VERSIONS.indexOf(version), options);
 server.speaks = ancient ? version : '1.7';
@@ -169,7 +170,7 @@ const scenarios = [
     ['tames a wolf', async () => {
         await stand(server, alice, 13.5, 4, 4.5);
         await hold(server, alice, 'bone 64', stack(352));
-        const wolf = await alice.next('spawn_entity_living', () => server.command('summon Wolf 13.5 4 6.5'));
+        const wolf = await alice.next('spawn_entity_living', () => server.command('summon Wolf 13.5 4 6.5 {NoAI:1}'));
         const mine = ({ entityId, metadata }) => {
             const owner = metadata.find(({ key }) => key === 17)?.value;
             return entityId === wolf.entityId && owner?.length > 0 && (owner === 'Alice') === byName;
@@ -236,10 +237,18 @@ const scenarios = [
         await hold(server, alice, 'diamond_sword', stack(276));
         await sleep(600);
         const { health } = await bob.next('update_health', () => alice.touch(bob.id, 1), data => data.health < 20);
-        check(health === 13, `health ${health}`);
+        check(health === (isBeta(version) ? 10 : 13), `health ${health}`);
         await server.command('effect Bob 6 1 0');
-        await until(() => bob.last('update_health').health >= 19, 'six points back');
+        await until(() => bob.last('update_health').health >= Math.min(19, health + 6), 'six points back');
         await server.command('clear Alice');
+    }],
+    ['a falling boat breaks only since 1.7', async () => {
+        await stand(server, alice, 2.5, 4, 24.5);
+        const boat = await alice.next('spawn_entity', () => server.command('summon Boat 2.5 10 27.5'), data => data.type === 1);
+        const from = alice.log.length;
+        await sleep(1500);
+        const gone = alice.log.slice(from).some(([name, data]) => name === 'entity_destroy' && data.entityIds.includes(boat.entityId));
+        check(gone === !ancient, `gone ${gone}`);
     }],
     ['fills a flower pot and turns a skull', async () => {
         await stand(server, alice, 2.5, 4, 14.5);
@@ -337,9 +346,11 @@ const scenarios = [
         next.leave();
     }],
     ['saves worlds the old way', async () => {
+        await server.command('difficulty 1');
+        await server.command('summon Creeper 16.5 4 16.5');
         bob.leave();
         alice.leave();
-        await sleep(300);
+        await sleep(600);
         check(await server.stop() === 0, 'clean stop');
         const { TileEntities, Entities } = chunk('world', 0, 0);
         const chest = TileEntities.find(({ id }) => id === 'Chest');
@@ -350,6 +361,7 @@ const scenarios = [
         check(three || [frame.Direction, frame.TileZ, frame.ItemRotation].join() === '2,6,1', JSON.stringify(frame));
         const nearby = [0, 1, 2, 3].flatMap(idx => chunk('world', idx % 2, idx >> 1).Entities);
         const wolf = nearby.find(({ id }) => id === 'Wolf');
+        check(nearby.some(({ id }) => id === 'Creeper'), 'monsters stay when everyone leaves');
         const people = ['world/playerdata', 'world/players'][Number(byName)];
         check(byName ? wolf.Owner === 'Alice' : wolf.OwnerUUID?.length === 36, JSON.stringify(wolf));
         check(existsSync(join(server.folder, people)) && existsSync(join(server.folder, 'world/level.dat')), people);
@@ -369,6 +381,6 @@ const scenarios = [
     }]
 ];
 
-const unknown = [...three ? UNKNOWN_IN_1_3 : [], ...isTwo(version) ? UNKNOWN_IN_1_2 : []];
+const unknown = [...three ? UNKNOWN_IN_1_3 : [], ...isTwo(version) ? UNKNOWN_IN_1_2 : [], ...isBeta(version) ? UNKNOWN_IN_BETA : []];
 const known = scenarios.filter(([name]) => !unknown.includes(name));
 process.exit(await run(`old ${version}`, known));

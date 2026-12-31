@@ -7,7 +7,7 @@ use crate::version::{current, rules};
 
 ids! { i16;
     FLINT_AND_STEEL = 259, APPLE = 260, BOW = 261, ARROW = 262, COAL = 263, DIAMOND = 264,
-    IRON_INGOT = 265, GOLD_INGOT = 266, STONE_SWORD = 272, DIAMOND_SWORD = 276, GOLDEN_SWORD = 283, STICK = 280, BOWL = 281, MUSHROOM_STEW = 282, STRING = 287,
+    IRON_INGOT = 265, GOLD_INGOT = 266, STONE_SWORD = 272, DIAMOND_SWORD = 276, GOLDEN_SWORD = 283, GOLDEN_HOE = 294, STICK = 280, BOWL = 281, MUSHROOM_STEW = 282, STRING = 287,
     FEATHER = 288, GUNPOWDER = 289, WHEAT_SEEDS = 295, WHEAT = 296, FLINT = 318, PORKCHOP = 319,
     COOKED_PORKCHOP = 320, PAINTING = 321, GOLDEN_APPLE = 322, SIGN = 323, WOODEN_DOOR = 324, BUCKET = 325,
     WATER_BUCKET = 326, LAVA_BUCKET = 327, MINECART = 328, IRON_DOOR = 330, REDSTONE = 331, SNOWBALL = 332,
@@ -137,7 +137,9 @@ pub fn from_saved(saved: &Tag) -> Option<i16> {
 pub fn stack_size(id: i16) -> u8 {
     match id {
         _ if current().data.never_stacked.contains(&id) => 1,
+        _ if current().data.fully_stacked.contains(&id) => 64,
         SIGN | SNOWBALL | EGG | ENDER_PEARL | BUCKET | WRITTEN_BOOK | ARMOR_STAND | BANNER => 16,
+        BOW => 1,
         _ if durability(id) > 0 => 1,
         _ => ITEMS.get(&id).map_or(64, |item| item.stack),
     }
@@ -158,6 +160,18 @@ pub enum Tier {
     Iron,
     Diamond,
     Gold,
+}
+
+impl Tier {
+    pub fn speed(self) -> f32 {
+        match self {
+            Tier::Wood => 2.0,
+            Tier::Stone => 4.0,
+            Tier::Iron => 6.0,
+            Tier::Diamond => 8.0,
+            Tier::Gold => 12.0,
+        }
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -209,6 +223,10 @@ pub fn digs(id: i16) -> bool {
     tool(id).is_some_and(|(kind, _)| kind != ToolKind::Hoe)
 }
 
+pub fn is_drink(id: i16) -> bool {
+    matches!(id, POTION | MILK_BUCKET) && !current().data.never_drunk.contains(&id)
+}
+
 pub fn is_sword(id: i16) -> bool {
     matches!(tool(id), Some((ToolKind::Sword, _)))
 }
@@ -226,7 +244,7 @@ pub fn attack_damage(id: i16) -> f32 {
     };
 
     match kind {
-        ToolKind::Sword => 4.0 + material,
+        ToolKind::Sword => 4.0 + material * rules().fight.sword_step,
         ToolKind::Axe => 3.0 + material,
         ToolKind::Pickaxe => 2.0 + material,
         ToolKind::Shovel => 1.0 + material,
@@ -245,12 +263,11 @@ pub fn armor(id: i16) -> Option<Armor> {
         return None;
     }
 
-    const POINTS: [[i32; 4]; 5] = [[1, 3, 2, 1], [2, 5, 4, 1], [2, 6, 5, 2], [3, 8, 6, 3], [2, 5, 3, 1]];
     let (material, slot) = ((id - 298) as usize / 4, (id - 298) as usize % 4);
 
     Some(Armor {
         slot,
-        points: POINTS[material][slot],
+        points: rules().fight.armor.points[material][slot],
     })
 }
 
@@ -263,6 +280,10 @@ pub fn armor_slot(id: i16) -> Option<usize> {
 }
 
 pub fn durability(id: i16) -> i16 {
+    if current().data.never_worn.contains(&id) {
+        return 0;
+    }
+
     if let Some((_, tier)) = tool(id) {
         return match tier {
             Tier::Wood => 59,
@@ -274,7 +295,7 @@ pub fn durability(id: i16) -> i16 {
     }
 
     if let Some(armor) = armor(id) {
-        let factor = [5, 15, 15, 33, 7][(id - 298) as usize / 4];
+        let factor = rules().fight.armor.life[(id - 298) as usize / 4];
         return [11, 16, 15, 13][armor.slot] * factor;
     }
 

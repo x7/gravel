@@ -401,7 +401,7 @@ impl Game {
             return;
         };
 
-        let edible = items::food(stack.id).is_some() || matches!(stack.id, items::POTION | items::MILK_BUCKET);
+        let edible = items::food(stack.id).is_some() || items::is_drink(stack.id);
         if edible && ticks >= EAT_TICKS {
             player.using = None;
             let reply = fire!(self, "consume", id, &stack);

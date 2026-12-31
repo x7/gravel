@@ -20,26 +20,6 @@ const ENDERMITE_LIFE: i64 = 2400;
 const STARE_TICKS: i32 = 5;
 const STRAY_TICKS: i32 = 30;
 
-fn can_carry(state: BlockState) -> bool {
-    matches!(
-        state.id(),
-        blocks::GRASS
-            | blocks::DIRT
-            | blocks::SAND
-            | blocks::GRAVEL
-            | blocks::YELLOW_FLOWER
-            | blocks::RED_FLOWER
-            | blocks::BROWN_MUSHROOM
-            | blocks::RED_MUSHROOM
-            | blocks::TNT
-            | blocks::CACTUS
-            | blocks::CLAY
-            | blocks::PUMPKIN
-            | blocks::MELON_BLOCK
-            | blocks::MYCELIUM
-    )
-}
-
 pub fn egg_block(state: BlockState) -> Option<BlockState> {
     let id = match state.id() {
         blocks::STONE if state.meta() == 0 => 0,
@@ -133,10 +113,10 @@ impl Game {
         let target = entity.mob().unwrap().target.and_then(|target| self.body(target)).map(|body| body.pos);
         if wet {
             self.hurt(id, Damage::plain(Cause::Drowning, 1.0));
-            self.teleport_away(id, 32.0);
         }
 
-        if sunny && target.is_none() && self.random.below(600) == 0 {
+        let uneasy = wet || sunny && target.is_none() && self.random.below(600) == 0;
+        if uneasy && rules().wild.endermen_dodge {
             self.teleport_away(id, 32.0);
         }
 
@@ -215,7 +195,7 @@ impl Game {
 
         let spot = pos.offset(self.random.between(-2, 2), self.random.between(0, 2), self.random.between(-2, 2));
         let found = self.world(dimension).block(spot);
-        if carried.is_air() && can_carry(found) {
+        if carried.is_air() && rules().wild.endermen_take.contains(&found.id()) {
             if !self.may_alter(id, spot, BlockState::AIR) {
                 return;
             }

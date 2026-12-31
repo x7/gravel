@@ -1,4 +1,5 @@
 use crate::data::effects;
+use crate::item::Slot;
 use crate::random::Random;
 
 pub type Bite = (u8, u8, i32);
@@ -54,7 +55,19 @@ pub const STRONG_PROTECTION: Protection = Protection {
     projectile: Shield::new(1.5, 1),
 };
 
+pub struct Armor {
+    pub points: [[i32; 4]; 5],
+    pub life: [i16; 5],
+    pub shelter: fn(i32, &[Slot]) -> i32,
+    pub wear: fn(f32) -> i16,
+}
+
 pub struct Fight {
+    pub armor: Armor,
+    pub sword_step: f32,
+    pub criticals: bool,
+    pub sprint_push: f64,
+    pub easy: fn(f32) -> f32,
     pub protection: Protection,
     pub armor_perks: bool,
     pub strike: fn(&Strike, &mut Random) -> (f32, f32),
@@ -69,6 +82,16 @@ pub struct Fight {
 }
 
 pub const MODERN: Fight = Fight {
+    armor: Armor {
+        points: [[1, 3, 2, 1], [2, 5, 4, 1], [2, 6, 5, 2], [3, 8, 6, 3], [2, 5, 3, 1]],
+        life: [5, 15, 15, 33, 7],
+        shelter: |points, _worn| points,
+        wear: |damage| ((damage / 4.0) as i16).max(1),
+    },
+    sword_step: 1.0,
+    criticals: true,
+    sprint_push: 0.5,
+    easy: |damage| (damage / 2.0 + 1.0).min(damage),
     protection: PROTECTION,
     armor_perks: true,
     strike: modern_strike,

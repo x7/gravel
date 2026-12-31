@@ -52,7 +52,7 @@ pub const RULES: Rules = Rules {
     },
     ground: Ground {
         nether_hides_treasure: false,
-        nether_forks_share_dice: true,
+        nether_caves_share_dice: true,
         ..v1_5_2::RULES.ground
     },
     carts_saved_by_number: true,

@@ -4,7 +4,8 @@ pub mod wire;
 
 use super::{Copies, Data, Ground, Handling, Missing, Rooms, Rules, Vein, Version, Wild, v1_7_10};
 use crate::data::blocks::{self, BlockState};
-use crate::data::items;
+use crate::data::items::{self, ToolKind};
+use crate::game::herds::{self, Fauna, PROWLERS};
 use crate::world::generator::structures::loot::plain_book;
 
 const VEINS: &[Vein] = &[
@@ -56,13 +57,25 @@ pub const RULES: Rules = Rules {
         ..v1_7_10::RULES.handling
     },
     wild: Wild {
+        boats_survive_falls: true,
         chicken_jockeys: false,
         mooshrooms_wear_shears: false,
         big_children: true,
+        fauna: Fauna {
+            monsters: PROWLERS,
+            snow_feeds_animals: true,
+            ..herds::MODERN
+        },
         ..v1_7_10::RULES.wild
     },
     ..v1_7_10::RULES
 };
+
+pub fn axes_cut_slabs(kind: ToolKind, block: u16, speed: f32) -> Option<f32> {
+    let slab = matches!(block, blocks::STONE_SLAB | blocks::DOUBLE_STONE_SLAB);
+
+    (kind == ToolKind::Axe && slab).then_some(speed)
+}
 
 pub const DATA: Data = Data {
     blocks: include_str!("../../../data/1.6.4/blocks.json"),
@@ -71,6 +84,7 @@ pub const DATA: Data = Data {
     recipes: include_str!("../../../data/1.6.4/recipes.json"),
     enchantments: include_str!("../../../data/1.6.4/enchantments.json"),
     never_stacked: &[items::WRITTEN_BOOK],
+    own_speeds: axes_cut_slabs,
     ..v1_7_10::DATA
 };
 

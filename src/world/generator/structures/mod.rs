@@ -1,6 +1,6 @@
 mod fort;
 mod fort_rooms;
-mod keep;
+pub mod keep;
 mod keep_rooms;
 pub mod loot;
 mod mine;
@@ -136,14 +136,14 @@ impl Kind {
         match self {
             Kind::Stronghold => false,
             Kind::Mineshaft => has_mineshaft(seed, pos),
-            Kind::Village => on_grid(seed, pos, 10387312, near) && town::suits(site.biome(x, z)),
+            Kind::Village => on_grid(seed, pos, 10387312, near) && town::suits(site.biomes_near(x, z, 0)[0]),
             Kind::Temple => {
                 rules().ground.temples && on_grid(seed, pos, 14357617, near) && temples::suits(site.biome(x, z))
             }
             Kind::Monument => {
                 rules().ground.monuments && on_grid(seed, pos, 10387313, centered) && suits_monument(site, x, z)
             }
-            Kind::Fortress => has_fortress(seed, pos),
+            Kind::Fortress => rules().ground.fortresses && has_fortress(seed, pos),
         }
     }
 

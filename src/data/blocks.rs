@@ -4,7 +4,7 @@ use std::sync::LazyLock;
 
 use serde_json::Value;
 
-use super::{ids, known, table};
+use super::{ids, items, known, table};
 
 ids! { u16;
     AIR = 0, STONE = 1, GRASS = 2, DIRT = 3, COBBLESTONE = 4, PLANKS = 5, SAPLING = 6, BEDROCK = 7,
@@ -37,7 +37,7 @@ ids! { u16;
     STANDING_BANNER = 176, WALL_BANNER = 177, DAYLIGHT_DETECTOR_INVERTED = 178, RED_SANDSTONE = 179, DOUBLE_STONE_SLAB2 = 181,
     STONE_SLAB2 = 182, STONE_BRICK = 98, IRON_BLOCK = 42, NETHER_BRICK = 112, GOLD_BLOCK = 41,
     MOSSY_COBBLESTONE = 48, DIAMOND_BLOCK = 57, BRICK_BLOCK = 45, STONE_STAIRS = 67, NETHER_BRICK_STAIRS = 114, EMERALD_BLOCK = 133,
-    SANDSTONE_STAIRS = 128, PRISMARINE = 168, STONE_BRICK_STAIRS = 109, SPRUCE_STAIRS = 134,
+    SANDSTONE_STAIRS = 128, PRISMARINE = 168, STONE_BRICK_STAIRS = 109, BRICK_STAIRS = 108, SPRUCE_STAIRS = 134,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug, Default)]
@@ -341,6 +341,13 @@ fn read_shapes(collisions: &Value, name: &str) -> Vec<Vec<[f64; 6]>> {
     }
 }
 
+fn own_speeds(block: u16) -> impl Iterator<Item = (i16, f32)> {
+    let own = version::current().data.own_speeds;
+    let tools = (items::IRON_SHOVEL..=items::GOLDEN_HOE).filter_map(|id| Some((id, items::tool(id)?)));
+
+    tools.filter_map(move |(id, (kind, tier))| Some((id, own(kind, block, tier.speed())?)))
+}
+
 fn read_block(entry: &Value, speeds: &Value, collisions: &Value) -> BlockInfo {
     let id = entry["id"].as_u64().unwrap() as u16;
     let name = entry["name"].as_str().unwrap().to_string();
@@ -348,11 +355,12 @@ fn read_block(entry: &Value, speeds: &Value, collisions: &Value) -> BlockInfo {
     let hardness = entry["hardness"].as_f64().map(|value| value as f32);
     let tools = entry["harvestTools"].as_object();
     let listed = entry["resistance"].as_f64().unwrap_or(0.0) as f32;
-    let resistance = match BlockState::new(id, 0).is_stairs() || listed == 0.0 {
+    let resistance = match listed == 0.0 {
         true => hardness.unwrap_or(3_600_000.0),
         false => listed,
     };
     let speeds = speeds[material].as_object().into_iter().flatten();
+    let listed = speeds.map(|(tool, speed)| (tool.parse().unwrap(), speed.as_f64().unwrap() as f32));
 
     BlockInfo {
         shapes: read_shapes(collisions, &name),
@@ -365,7 +373,7 @@ fn read_block(entry: &Value, speeds: &Value, collisions: &Value) -> BlockInfo {
         cube: is_cube(id),
         needs_tool: tools.is_some(),
         harvest_tools: tools.into_iter().flatten().filter_map(|tool| tool.0.parse().ok()).collect(),
-        speeds: speeds.map(|(tool, speed)| (tool.parse().unwrap(), speed.as_f64().unwrap() as f32)).collect(),
+        speeds: listed.chain(own_speeds(id)).collect(),
     }
 }
 
@@ -376,6 +384,12 @@ fn load() -> Vec<Option<BlockInfo>> {
     for entry in known(&list) {
         let id = entry["id"].as_u64().unwrap() as usize;
         ret[id] = Some(read_block(entry, &speeds, &collisions));
+    }
+
+    for (id, hardness) in version::current().data.own_hardness {
+        if let Some(block) = &mut ret[*id as usize] {
+            block.hardness = Some(*hardness);
+        }
     }
 
     for (id, boxes) in version::current().data.own_boxes {
@@ -396,4 +410,39 @@ pub fn find(name: &str) -> Option<u16> {
     let index = BLOCKS.iter().position(|block| block.as_ref().is_some_and(|block| block.name == name));
 
     index.map(|id| id as u16)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::data::items;
+
+    const BEFORE_1_4: [&str; 6] = ["1.3.2", "1.2.5", "1.2.3", "1.1", "1.0", "b1.8.1"];
+
+    fn speed(tool: i16, block: u16) -> f32 {
+        BlockState::new(block, 0).info().speeds.get(&tool).copied().unwrap_or(1.0)
+    }
+
+    #[test]
+    fn tools_dig_as_fast_as_in_the_real_game() {
+        let name = version::current().name;
+        let slabs = [6.0, 1.0][(name == "b1.8.1" || name.starts_with("1.7") || name.starts_with("1.8")) as usize];
+        let sword = [1.0, 1.5][BEFORE_1_4.contains(&name) as usize];
+        assert_eq!(speed(items::IRON_SWORD, STONE), sword);
+        assert_eq!(speed(items::IRON_AXE, STONE_SLAB), slabs);
+        assert_eq!(speed(items::SHEARS, LEAVES), 15.0);
+        assert_eq!(speed(items::SHEARS, WOOL), 5.0);
+    }
+
+    #[test]
+    fn stairs_are_as_strong_as_their_blocks() {
+        for (stairs, whole) in [
+            (OAK_STAIRS, PLANKS),
+            (STONE_STAIRS, COBBLESTONE),
+            (BRICK_STAIRS, BRICK_BLOCK),
+        ] {
+            let [stairs, whole] = [stairs, whole].map(|id| BlockState::new(id, 0).info().resistance);
+            assert_eq!(stairs, whole);
+        }
+    }
 }

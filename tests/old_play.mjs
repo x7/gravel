@@ -1,9 +1,9 @@
 import { Server, check, run, sleep, until } from './harness.mjs';
 import { OldBot, at, hold, speakLike, stack, stand } from './old_bot.mjs';
-import { PROTOCOLS, isFive, isFour, isThree, isTwo } from './old_client.mjs';
+import { PROTOCOLS, isBeta, isFive, isFour, isOne, isThree, isTwo } from './old_client.mjs';
 
 const part = Number(process.argv[2] ?? 0);
-const version = ['1.7.10', '1.7.5', '1.6.4', '1.6.1', '1.5.2', '1.4.7', '1.4.2', '1.3.2', '1.2.5', '1.2.3', '1.1', '1.0'][Math.floor(part / 2)];
+const version = ['1.7.10', '1.7.5', '1.6.4', '1.6.1', '1.5.2', '1.4.7', '1.4.2', '1.3.2', '1.2.5', '1.2.3', '1.1', '1.0', 'b1.8.1'][Math.floor(part / 2)];
 const ancient = Boolean(PROTOCOLS[version]);
 const four = isFour(version);
 const WAKES = ancient ? 3 : 2;
@@ -17,7 +17,7 @@ const alice = await new OldBot(server, 'Alice').join();
 const { client } = alice;
 
 const place = (...lines) => server.process.stdin.write(`${lines.join('\n')}\n`);
-const oldest = ['1.1', '1.0'].includes(version);
+const oldest = isOne(version);
 const DARK = oldest ? ['golden_rail', 0] : ['redstone_lamp', 0];
 const LIT = oldest ? ['golden_rail', 8] : ['lit_redstone_lamp', 0];
 const row = (from, to, line) => Array.from({ length: to - from + 1 }, (_, idx) => line(from + idx));
@@ -322,7 +322,8 @@ const living = [
     }]
 ];
 
-const unknown = [...isThree(version) ? ['fights a wither'] : [], ...isTwo(version) ? ['a tripwire powers its hooks'] : []];
+const NOT_IN_BETA = ['brews a speed potion', 'breeds cows', 'meets the dragon in the end'];
+const unknown = [...isThree(version) ? ['fights a wither'] : [], ...isTwo(version) ? ['a tripwire powers its hooks'] : [], ...isBeta(version) ? NOT_IN_BETA : []];
 const scenarios = [play, living][part % 2].filter(([name]) => !unknown.includes(name));
 const failed = await run(`old play ${version}`, scenarios);
 const broken = alice.log.filter(([name]) => name === 'error' || name === 'kick_disconnect');

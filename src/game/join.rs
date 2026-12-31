@@ -5,7 +5,7 @@ use tokio::sync::oneshot;
 use super::Game;
 use super::access::{self, List};
 use super::entity::EntityKind;
-use super::player::{GameMode, Player};
+use super::player::{GameMode, Player, points_into_level};
 use super::saving::{attribute, read_effects, write_effects};
 use crate::fire;
 use crate::game::people;
@@ -374,7 +374,8 @@ fn load(player: &mut Player, saved: &Compound) {
     player.saturation = number("foodSaturationLevel", 5.0) as f32;
     player.exhaustion = number("foodExhaustionLevel", 0.0) as f32;
     player.level = number("XpLevel", 0.0) as i32;
-    player.progress = number("XpP", 0.0) as f32;
+    let points = number("Xp", 0.0) / (rules().level_cost)(player.level) as f64;
+    player.progress = number("XpP", points) as f32;
     player.total_experience = number("XpTotal", 0.0) as i32;
     let held = number("SelectedItemSlot", 0.0) as usize;
     player.inventory.held = [0, held.min(8)][rules().handling.remembers_held_slot as usize];
@@ -424,6 +425,7 @@ pub fn save(player: &Player) -> Compound {
         .with("foodExhaustionLevel", player.exhaustion)
         .with("XpLevel", player.level)
         .with("XpP", player.progress)
+        .with("Xp", points_into_level(player.progress, player.level))
         .with("XpTotal", player.total_experience)
         .with("SelectedItemSlot", player.inventory.held as i32)
         .with("Inventory", player.inventory.to_nbt())

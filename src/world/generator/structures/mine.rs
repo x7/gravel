@@ -4,7 +4,6 @@ use crate::random::JavaRandom;
 use crate::version::rules;
 use crate::world::position::{BlockPos, ChunkPos, Face};
 
-const DEEPEST: i32 = 8;
 const WIDEST: i32 = 80;
 
 #[derive(Clone, Debug)]
@@ -64,7 +63,7 @@ impl Builder<'_> {
     fn dig(&mut self, exit: Exit, depth: i32) -> Option<Bounds> {
         let middle = self.rooms[0].bounds.low;
         let far = (exit.pos.x - middle.x).abs().max((exit.pos.z - middle.z).abs()) > WIDEST;
-        if depth > DEEPEST || far {
+        if depth > rules().rooms.deepest_mine || far {
             return None;
         }
 
@@ -132,7 +131,7 @@ impl Builder<'_> {
             (_, false) => at(back, y, high.z + 1, Face::South),
         };
         self.dig(exit, depth);
-        if depth >= DEEPEST {
+        if depth >= rules().rooms.deepest_mine {
             return;
         }
 

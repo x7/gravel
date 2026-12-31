@@ -76,9 +76,8 @@ impl Game {
         let player = &self.players[&id];
         match stack.id {
             items::BOW => player.is_creative() || player.inventory.find(items::ARROW).is_some(),
-            items::POTION | items::MILK_BUCKET => true,
             items::GOLDEN_APPLE => true,
-            _ if items::is_sword(stack.id) => true,
+            _ if items::is_drink(stack.id) || items::is_sword(stack.id) => true,
             _ => items::food(stack.id).is_some() && player.food < 20 && !player.is_creative(),
         }
     }

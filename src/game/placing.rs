@@ -240,7 +240,7 @@ impl Game {
         self.world_mut(dimension).resend(pos.side(face));
         let held = self.players[&id].inventory.held_item();
         let usable = held.as_ref().is_some_and(|stack| {
-            let long_use = matches!(stack.id, items::BOW | items::POTION | items::MILK_BUCKET);
+            let long_use = stack.id == items::BOW || items::is_drink(stack.id);
             long_use || items::is_sword(stack.id) || items::food(stack.id).is_some()
         });
         if !usable || answer.item {
