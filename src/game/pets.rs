@@ -104,7 +104,8 @@ impl Game {
             (MobKind::Sheep, items::SHEARS) if !mob.sheared && !mob.is_baby() => {
                 mob.sheared = true;
                 let color = mob.color as i16;
-                let count = self.random.between(1, 3);
+                let [least, most] = rules().wild.fleece;
+                let count = self.random.between(least, most);
                 self.sound(dimension, pos, "mob.sheep.shear", 1.0, 1.0);
                 for _ in 0..count {
                     self.toss_item(dimension, pos.raised(1.0), ItemStack::new(blocks::WOOL as i16, 1, color));
@@ -208,6 +209,7 @@ impl Game {
         }
 
         let busy = mob.love > 0 && !rules().wild.lovers_keep_eating;
+        let busy = busy || mob.kind == MobKind::Wolf && rules().wild.wolves_never_mate;
         if busy || mob.is_baby() || mob.breeding_pause > 0 {
             return false;
         }

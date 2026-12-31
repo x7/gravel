@@ -15,6 +15,7 @@ use crate::version::rules;
 use crate::version::wire;
 use crate::world::aabb::Aabb;
 use crate::world::position::{BlockPos, Face, SIDES, Vec3};
+use crate::world::shapes::door_halves;
 use crate::world::{Dimension, World};
 
 pub const BUCKET_CONTENTS: [(i16, u16); 2] = [
@@ -106,7 +107,7 @@ fn log_axis(face: Face) -> u8 {
 fn state_for(block: u16, damage: i16, aim: &Aim) -> Option<BlockState> {
     let plain = BlockState::new(block, damage as u8);
     let face = aim.face;
-    let upper = aim.is_upper() as u8;
+    let upper = (aim.is_upper() && !rules().olden.steps_never_flip) as u8;
     let back = aim.facing().opposite();
     let meta = match block {
         _ if plain.is_stairs() => {
@@ -140,6 +141,7 @@ fn state_for(block: u16, damage: i16, aim: &Aim) -> Option<BlockState> {
         blocks::ANVIL => (rules().handling.anvil_side)(aim.facing()).horizontal_index() | ((damage as u8 & 3) << 2),
         blocks::HOPPER if face == Face::Up => 0,
         blocks::HOPPER => face.opposite().index(),
+        blocks::LEVER if face == Face::Down && rules().olden.levers_never_hang => return None,
         blocks::LEVER => {
             let sideways = match rules().handling.levers_land_anyhow {
                 true => rand::random(),
@@ -414,7 +416,8 @@ impl Game {
             true => pos,
             false => pos.side(face),
         };
-        if !matches(world.block(target)) {
+        let beside = target != pos && rules().olden.steps_never_flip;
+        if beside || !matches(world.block(target)) {
             return false;
         }
 
@@ -444,8 +447,12 @@ impl Game {
             return false;
         };
 
-        let slab = BlockState::new(block, stack.damage as u8);
-        let merged = slab.is_slab() && self.merge_slab(id, pos, face, slab)
+        let wanted = BlockState::new(block, stack.damage as u8);
+        if face != Face::Up && (wanted.is_door() || block == blocks::BED) {
+            return false;
+        }
+
+        let merged = wanted.is_slab() && self.merge_slab(id, pos, face, wanted)
             || block == blocks::SNOW_LAYER && rules().handling.snow_piles_up && self.stack_snow(id, pos, face);
         if merged {
             return true;
@@ -458,7 +465,7 @@ impl Game {
             true => (pos, Face::Up),
             false => (pos.side(face), face),
         };
-        if !(0..256).contains(&target.y) || !world.block(target).is_replaceable() {
+        if !(0..rules().build_height).contains(&target.y) || !world.block(target).is_replaceable() {
             return false;
         }
 
@@ -486,11 +493,14 @@ impl Game {
         let clicked = aim.face;
         let sides = [clicked].into_iter().chain(SIDES).chain([Face::Up]);
         let tries_all = matches!(block, blocks::TORCH | blocks::REDSTONE_TORCH);
+        let damage = [stack.damage, 0][rules().olden.plain_blocks.contains(&block) as usize];
         let mut states = sides
             .take([1, 6][tries_all as usize])
-            .filter_map(|face| state_for(block, stack.damage, &Aim { face, ..aim }));
-        let Some(state) = states.find(|state| world.is_supported(pos, *state) && world.fits_on_ground(pos, *state))
-        else {
+            .filter_map(|face| state_for(block, damage, &Aim { face, ..aim }));
+        let mushroom = matches!(block, blocks::BROWN_MUSHROOM | blocks::RED_MUSHROOM);
+        let sprouts = mushroom && rules().olden.mushrooms_sprout_in_light && world.block(pos.down()).is_cube();
+        let holds = |state: &BlockState| sprouts || world.is_supported(pos, *state);
+        let Some(state) = states.find(|state| holds(state) && world.fits_on_ground(pos, *state)) else {
             return false;
         };
 
@@ -589,9 +599,10 @@ impl Game {
         let cubes = |pos: BlockPos| world.block(pos).is_cube() as i32 + world.block(pos.up()).is_cube() as i32;
         let door = |pos: BlockPos| world.block(pos).id() == block;
         let hinge = door(left) && !door(right) || cubes(right) > cubes(left);
-        let lower = BlockState::new(block, facing.clockwise().horizontal_index());
+        let halves = door_halves(facing.clockwise().horizontal_index(), hinge);
+        let [lower, upper] = halves.map(|meta| BlockState::new(block, meta));
 
-        self.put_pair(id, pos, lower, pos.up(), BlockState::new(block, 8 | hinge as u8))
+        self.put_pair(id, pos, lower, pos.up(), upper)
     }
 
     fn align_chests(&mut self, dimension: Dimension, pos: BlockPos, state: BlockState) {

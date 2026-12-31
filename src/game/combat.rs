@@ -788,8 +788,7 @@ impl Game {
             (MobKind::Villager, Some((MobKind::Zombie, _))) => self.infect(target),
             (_, Some((MobKind::Creeper, 1))) if rules().charged_creepers_behead => self.drop_head(dimension, pos, kind),
             (MobKind::Creeper, Some((MobKind::Skeleton, _))) => {
-                let records = items::RECORDS.filter(|record| items::exists(*record)).count();
-                let record = items::RECORDS.start() + self.random.below(records as i32) as i16;
+                let record = items::RECORDS.start() + self.random.below(rules().wild.creeper_records) as i16;
                 self.scatter_item(dimension, BlockPos::containing(pos), ItemStack::new(record, 1, 0));
             }
             _ => {}

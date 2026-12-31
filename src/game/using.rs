@@ -163,7 +163,7 @@ impl Game {
         };
 
         let blocked = self.world(dimension).block(pos).blocks_movement();
-        if blocked || !(0..256).contains(&pos.y) {
+        if blocked || !(0..rules().build_height).contains(&pos.y) {
             self.world_mut(dimension).resend(pos);
             return self.resend_held(id);
         }
@@ -253,14 +253,9 @@ impl Game {
     fn swing_door(&mut self, id: i32, pos: BlockPos, state: BlockState) {
         let dimension = self.players[&id].body.dimension;
         let lower = [pos, pos.down()][(state.meta() & 8 != 0) as usize];
-        let bottom = self.world(dimension).block(lower);
-        if bottom.id() != state.id() {
-            return;
+        if self.world(dimension).block(lower).id() == state.id() {
+            self.turn_door(dimension, lower, Some(id));
         }
-
-        self.set_quietly(dimension, lower, bottom.with_meta(bottom.meta() ^ 4));
-        let opened = bottom.meta() & 4 == 0;
-        self.world_event(dimension, lower, [1006, 1003][opened as usize], 0, Some(id));
     }
 
     fn swing_flap(&mut self, id: i32, pos: BlockPos, state: BlockState) {

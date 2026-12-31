@@ -3,7 +3,8 @@ use std::io;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
-use super::chunk::{Chunk, LIGHT_BYTES, SECTION_BLOCKS, Section};
+use super::chunk::{BIOMES, Chunk, LIGHT_BYTES, SECTION_BLOCKS, Section, UNKNOWN_BIOME};
+use super::columns::Columns;
 use super::light::light_chunk;
 use super::position::{BlockPos, ChunkPos};
 use super::region::RegionFile;
@@ -11,10 +12,13 @@ use crate::data::blocks::BlockState;
 use crate::data::items;
 use crate::game::block_entity::BlockEntity;
 use crate::nbt::{Compound, Tag};
+use crate::version::rules;
 
 const MAX_OPEN: usize = 64;
+const SECTIONS: &str = "mca";
+const COLUMNS: &str = "mcr";
 
-type OpenRegions = HashMap<(i32, i32), Arc<Mutex<RegionFile>>>;
+type OpenRegions = HashMap<PathBuf, Arc<Mutex<RegionFile>>>;
 
 pub struct Storage {
     folder: PathBuf,
@@ -25,6 +29,10 @@ pub struct SavedTick {
     pub pos: BlockPos,
     pub block: u16,
     pub delay: i64,
+}
+
+fn own_format() -> &'static str {
+    [SECTIONS, COLUMNS][rules().saves_columns as usize]
 }
 
 fn chunk_index(pos: ChunkPos) -> usize {
@@ -39,13 +47,14 @@ impl Storage {
         }
     }
 
-    fn region_path(&self, pos: ChunkPos) -> PathBuf {
-        self.folder.join(format!("r.{}.{}.mca", pos.x >> 5, pos.z >> 5))
+    fn region_path(&self, pos: ChunkPos, format: &str) -> PathBuf {
+        self.folder.join(format!("r.{}.{}.{format}", pos.x >> 5, pos.z >> 5))
     }
 
     pub fn back_up(&self, pos: ChunkPos) {
-        let path = self.region_path(pos);
-        let copy = path.with_extension("mca.broken");
+        let format = own_format();
+        let path = self.region_path(pos, format);
+        let copy = path.with_extension(format!("{format}.broken"));
         if copy.exists() {
             return;
         }
@@ -56,10 +65,10 @@ impl Storage {
         }
     }
 
-    fn region(&self, pos: ChunkPos) -> io::Result<Arc<Mutex<RegionFile>>> {
-        let key = (pos.x >> 5, pos.z >> 5);
+    fn region(&self, pos: ChunkPos, format: &str) -> io::Result<Arc<Mutex<RegionFile>>> {
+        let path = self.region_path(pos, format);
         let mut regions = self.regions.lock().unwrap();
-        if let Some(region) = regions.get(&key) {
+        if let Some(region) = regions.get(&path) {
             return Ok(region.clone());
         }
 
@@ -67,20 +76,26 @@ impl Storage {
             regions.retain(|_, region| Arc::strong_count(region) > 1);
         }
 
-        let path = self.region_path(pos);
         let region = Arc::new(Mutex::new(RegionFile::open(&path)?));
-        regions.insert(key, region.clone());
+        regions.insert(path, region.clone());
 
         Ok(region)
     }
 
-    pub fn load(&self, pos: ChunkPos, has_sky: bool) -> io::Result<Option<(Chunk, Vec<SavedTick>)>> {
-        let path = self.region_path(pos);
-        if !path.exists() {
+    fn read_root(&self, pos: ChunkPos, format: &str) -> io::Result<Option<Compound>> {
+        if !self.region_path(pos, format).exists() {
             return Ok(None);
         }
 
-        let root = self.region(pos)?.lock().unwrap().read(chunk_index(pos))?;
+        self.region(pos, format)?.lock().unwrap().read(chunk_index(pos))
+    }
+
+    pub fn load(&self, pos: ChunkPos, has_sky: bool) -> io::Result<Option<(Chunk, Vec<SavedTick>)>> {
+        let own = self.read_root(pos, own_format())?;
+        let root = match own {
+            None => self.read_root(pos, COLUMNS)?,
+            _ => own,
+        };
         let level = root.as_ref().and_then(|root| root.compound("Level"));
         let generated = level.filter(|level| level.int_or("TerrainPopulated", 1) != 0);
 
@@ -89,7 +104,7 @@ impl Storage {
 
     #[cfg(test)]
     pub fn load_bare(&self, pos: ChunkPos) -> Option<Chunk> {
-        let root = self.region(pos).ok()?.lock().unwrap().read(chunk_index(pos)).ok()??;
+        let root = self.read_root(pos, own_format()).ok()??;
         let level = root.compound("Level").filter(|level| level.int_or("TerrainPopulated", 1) == 0)?;
 
         Some(read_chunk(pos, level, true))
@@ -98,7 +113,7 @@ impl Storage {
     pub fn save(&self, chunk: &Chunk, ticks: &[(BlockPos, u16, i64)], age: i64) -> io::Result<()> {
         let level = write_chunk(chunk, ticks, age);
         let root = Compound::new().with("Level", level);
-        let region = self.region(chunk.pos)?;
+        let region = self.region(chunk.pos, own_format())?;
         let mut region = region.lock().unwrap();
 
         region.write(chunk_index(chunk.pos), &root)
@@ -133,8 +148,12 @@ fn read_section(compound: &Compound, has_sky: bool) -> Option<(usize, Box<Sectio
 }
 
 fn read_chunk(pos: ChunkPos, level: &Compound, has_sky: bool) -> Chunk {
-    let mut chunk = Chunk::empty(pos, has_sky);
-    let mut lit = level.int_or("LightPopulated", 0) != 0;
+    let columns = Columns::from_nbt(level);
+    let mut chunk = match &columns {
+        Some(columns) => columns.chunk(pos, has_sky),
+        None => Chunk::empty(pos, has_sky),
+    };
+    let mut lit = level.int_or("LightPopulated", columns.is_some() as i64) != 0;
     for compound in level.list("Sections").iter().filter_map(Tag::as_compound) {
         let Some((index, section, section_lit)) = read_section(compound, has_sky) else {
             continue;
@@ -143,9 +162,7 @@ fn read_chunk(pos: ChunkPos, level: &Compound, has_sky: bool) -> Chunk {
         lit &= section_lit;
     }
 
-    if let Some(biomes) = level.bytes("Biomes").and_then(|bytes| bytes.try_into().ok()) {
-        chunk.biomes = biomes;
-    }
+    chunk.biomes = level.bytes("Biomes").and_then(|bytes| bytes.try_into().ok()).unwrap_or([UNKNOWN_BIOME; BIOMES]);
 
     for compound in level.list("TileEntities").iter().filter_map(Tag::as_compound) {
         if let Some((pos, entity)) = BlockEntity::from_nbt(compound) {
@@ -212,26 +229,42 @@ fn write_tick(tick: &(BlockPos, u16, i64)) -> Tag {
     )
 }
 
-fn write_chunk(chunk: &Chunk, ticks: &[(BlockPos, u16, i64)], age: i64) -> Compound {
+fn write_columns(chunk: &Chunk, level: Compound) -> Compound {
+    let heights: Vec<u8> = chunk.heights.iter().map(|height| *height as u8).collect();
+
+    Columns::of(chunk).write(level).with("HeightMap", heights)
+}
+
+fn write_sections(chunk: &Chunk, level: Compound) -> Compound {
     let sections = chunk.sections.iter().enumerate().filter_map(|(idx, section)| {
         let section = section.as_ref().filter(|section| section.filled > 0)?;
         Some(write_section(idx, section, chunk.has_sky))
     });
-    let block_entities = chunk.block_entities.iter().map(|(pos, entity)| Tag::Compound(entity.to_nbt(*pos)));
-    let entities = chunk.saved_entities.iter().cloned().map(Tag::Compound);
 
-    Compound::new()
-        .with("xPos", chunk.pos.x)
-        .with("zPos", chunk.pos.z)
+    level
         .with("V", 1i8)
-        .with("LastUpdate", age)
-        .with("TerrainPopulated", true)
         .with("LightPopulated", true)
         .with("InhabitedTime", chunk.inhabited)
         .with("Biomes", chunk.biomes.to_vec())
         .with("HeightMap", chunk.heights.iter().map(|height| *height as i32).collect::<Vec<_>>())
         .with("Sections", sections.collect::<Vec<_>>())
+}
+
+fn write_chunk(chunk: &Chunk, ticks: &[(BlockPos, u16, i64)], age: i64) -> Compound {
+    let block_entities = chunk.block_entities.iter().map(|(pos, entity)| Tag::Compound(entity.to_nbt(*pos)));
+    let entities = chunk.saved_entities.iter().cloned().map(Tag::Compound);
+
+    let level = Compound::new()
+        .with("xPos", chunk.pos.x)
+        .with("zPos", chunk.pos.z)
+        .with("LastUpdate", age)
+        .with("TerrainPopulated", true)
         .with("TileEntities", block_entities.collect::<Vec<_>>())
         .with("Entities", entities.collect::<Vec<_>>())
-        .with("TileTicks", ticks.iter().map(write_tick).collect::<Vec<_>>())
+        .with("TileTicks", ticks.iter().map(write_tick).collect::<Vec<_>>());
+
+    match rules().saves_columns {
+        true => write_columns(chunk, level),
+        false => write_sections(chunk, level),
+    }
 }

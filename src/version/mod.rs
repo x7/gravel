@@ -1,3 +1,5 @@
+mod v1_0;
+mod v1_1;
 mod v1_2_3;
 mod v1_2_5;
 mod v1_3_2;
@@ -31,11 +33,29 @@ use crate::world::generator::canvas::Canvas;
 use crate::world::generator::structures::loot::{Entry, Loot};
 use crate::world::position::{BlockPos, Face};
 
+#[derive(Clone, Copy)]
 pub struct OwnRecipe {
     pub width: i32,
     pub parts: &'static [i16],
     pub result: (i16, u8, i16),
 }
+
+pub const fn with<T: Copy, const N: usize>(list: &[T], more: &[T]) -> [T; N] {
+    assert!(N == list.len() + more.len());
+    let mut ret = [more[0]; N];
+    let mut idx = 0;
+    while idx < N {
+        ret[idx] = match idx < list.len() {
+            true => list[idx],
+            false => more[idx - list.len()],
+        };
+        idx += 1;
+    }
+
+    ret
+}
+
+pub type OwnBoxes = (u16, &'static [&'static [[f64; 6]]]);
 
 pub struct Data {
     pub blocks: &'static str,
@@ -44,6 +64,7 @@ pub struct Data {
     pub own_foods: &'static [(i16, i32, f32)],
     pub materials: &'static str,
     pub shapes: &'static str,
+    pub own_boxes: &'static [OwnBoxes],
     pub recipes: &'static str,
     pub enchantments: &'static str,
     pub unknown_ids: &'static [RangeInclusive<i64>],
@@ -63,7 +84,9 @@ pub struct Version {
     pub rules: Rules,
 }
 
-pub static ALL: [&Version; 15] = [
+pub static ALL: [&Version; 17] = [
+    &v1_0::VERSION,
+    &v1_1::VERSION,
     &v1_2_3::VERSION,
     &v1_2_5::VERSION,
     &v1_3_2::VERSION,
@@ -144,6 +167,16 @@ pub struct Ground {
     pub pumpkin_faces: [u8; 4],
     pub forest_flowers: &'static [BlockState],
     pub own_shapes: &'static [(u8, Shape)],
+    pub jungles: bool,
+    pub hills_and_beaches: bool,
+    pub homes: &'static [u8],
+    pub taigas_freeze: bool,
+    pub shade_deepens: bool,
+    pub mines_bridge_gaps: bool,
+    pub wells: bool,
+    pub farms_mix_crops: bool,
+    pub warmth_blends: bool,
+    pub lakes_reach_bedrock: bool,
     pub temples: bool,
     pub sandstone_towns: bool,
     pub emeralds: bool,
@@ -153,6 +186,9 @@ pub struct Ground {
 pub struct Rooms {
     pub loot: fn(Loot) -> &'static [Entry],
     pub fortress_chests: bool,
+    pub smithy_chests: bool,
+    pub lowest_house: i32,
+    pub firm_roads: bool,
     pub mine_chests_ride: bool,
     pub never_in_chests: &'static [i16],
     pub stock_dungeon: fn(&mut [Slot], &mut dyn Dice),
@@ -246,6 +282,22 @@ pub struct Olden {
     pub villagers_never_trade: bool,
     pub no_adventures: bool,
     pub creative_players_get_chased: bool,
+    pub mirrored_doors_stand_open: bool,
+    pub steps_never_flip: bool,
+    pub tall_grass_stays: bool,
+    pub levers_never_hang: bool,
+    pub mushrooms_sprout_in_light: bool,
+    pub plain_blocks: &'static [u16],
+    pub snowmen_never_melt: bool,
+    pub ore_needs_a_step: bool,
+    pub steps_trample_crops: bool,
+    pub gates_ignore_redstone: bool,
+    pub new_rails_stay_unpowered: bool,
+    pub stems_need_farmland: bool,
+    pub oaks_bear_no_apples: bool,
+    pub arrows_never_ignite: bool,
+    pub lucky_enchanting: bool,
+    pub brewing_ticks: i32,
 }
 
 pub struct Wild {
@@ -280,6 +332,17 @@ pub struct Wild {
     pub lightning_makes_witches: bool,
     pub simple_minded: &'static [MobKind],
     pub pigmen_leave_portals: bool,
+    pub mobs_ignore_villages: bool,
+    pub wolves_never_mate: bool,
+    pub own_sizes: &'static [(MobKind, (f64, f64))],
+    pub slime_width: f64,
+    pub wither_skeleton_height: f64,
+    pub big_babies: bool,
+    pub big_children: bool,
+    pub sheep_never_graze: bool,
+    pub fleece: [i32; 2],
+    pub magma_cubes_keep_cream: bool,
+    pub creeper_records: i32,
     pub zombies_infect: bool,
 }
 
@@ -320,6 +383,8 @@ pub struct Rules {
     pub tnt_blast_height: f64,
     pub charged_creepers_behead: bool,
     pub numbered_saves: bool,
+    pub saves_columns: bool,
+    pub build_height: i32,
     pub one_clock: bool,
     pub exact_numbers: bool,
     pub plain_texts: bool,

@@ -5,7 +5,7 @@ import { gunzipSync, gzipSync } from 'node:zlib';
 import nbt from 'prismarine-nbt';
 
 export const PROTOCOLS = {
-    '1.2.1': 28, '1.2.2': 28, '1.2.3': 28, '1.2.4': 29, '1.2.5': 29,
+    '1.0': 22, '1.0.1': 22, '1.1': 23, '1.2.1': 28, '1.2.2': 28, '1.2.3': 28, '1.2.4': 29, '1.2.5': 29,
     '1.3': 39, '1.3.1': 39, '1.3.2': 39,
     '1.4': 47, '1.4.1': 47, '1.4.2': 47, '1.4.3': 48, '1.4.4': 49, '1.4.5': 49, '1.4.6': 51, '1.4.7': 51,
     '1.5': 60, '1.5.1': 60, '1.5.2': 61, '1.6.1': 73, '1.6.2': 74, '1.6.4': 78
@@ -145,6 +145,27 @@ const FROM_1_2 = {
 const FROM_1_2_3 = { ...FROM_1_2 };
 delete FROM_1_2_3[0xca];
 
+const LEVEL = 'dimension:byte difficulty:byte gamemode:byte height:short seed:long levelType:text';
+const LOGIN = 'seed:long levelType:text gameMode:int dimension:byte difficulty:byte height:byte maxPlayers:byte';
+
+const FROM_1_1 = {
+    ...FROM_1_2_3,
+    0x01: `login entityId:int unused:text ${LOGIN}`,
+    0x09: `respawn ${LEVEL}`,
+    0x18: 'spawn_entity_living entityId:int type:byte x:int y:int z:int yaw:byte pitch:byte metadata:metadata',
+    0x33: 'map_chunk x:int y:short z:int width:ubyte height:ubyte depth:ubyte compressedChunkData:data',
+    0x34: 'multi_block_change chunkX:int chunkZ:int records:changes'
+};
+[0x23, 0x84].forEach(id => delete FROM_1_1[id]);
+
+const typeless = fields => fields.replace(' levelType:text', '');
+const FROM_1_0 = {
+    ...FROM_1_1,
+    0x01: typeless(FROM_1_1[0x01]),
+    0x09: typeless(FROM_1_1[0x09])
+};
+delete FROM_1_0[0xfa];
+
 const TO_SERVER = {
     keep_alive: '0x00 keepAliveId:int',
     set_protocol: '0x02 protocolVersion:byte username:text serverHost:text serverPort:int',
@@ -191,9 +212,23 @@ const TO_1_2 = {
 };
 ['tab_complete', 'settings', 'encrypted'].forEach(name => delete TO_1_2[name]);
 
+const TO_1_1 = {
+    ...TO_1_2,
+    login: `0x01 protocolVersion:int username:text ${LOGIN}`,
+    client_command: `0x09 ${LEVEL}`
+};
+delete TO_1_1.abilities;
+
+const TO_1_0 = {
+    ...TO_1_1,
+    login: typeless(TO_1_1.login),
+    client_command: typeless(TO_1_1.client_command)
+};
+delete TO_1_0.custom_payload;
+
 const DIALECTS = [[78, FROM_SERVER], [61, FROM_1_5], [51, FROM_1_4_7], [49, FROM_1_4_5], [48, FROM_1_4_2], [39, FROM_1_3],
-    [29, FROM_1_2], [28, FROM_1_2_3]];
-const SPEECHES = [[78, TO_SERVER], [61, TO_1_5], [29, TO_1_2]];
+    [29, FROM_1_2], [28, FROM_1_2_3], [23, FROM_1_1], [22, FROM_1_0]];
+const SPEECHES = [[78, TO_SERVER], [61, TO_1_5], [29, TO_1_2], [23, TO_1_1], [22, TO_1_0]];
 
 export const isFive = version => PROTOCOLS[version] < 72;
 export const isFour = version => PROTOCOLS[version] < 60;
@@ -244,6 +279,15 @@ class Reader {
     motion = () => ({ x: this.short(), y: this.short(), z: this.short() });
     ids = () => times(this.byte(), this.int);
     slots = () => times(this.short(), this.slot);
+    changes() {
+        const count = this.short();
+        const spots = times(count, this.ushort);
+        const ids = times(count, this.ubyte);
+        const metas = times(count, this.ubyte);
+
+        return spots.map((spot, idx) => ({ x: spot >> 12, y: spot & 255, z: spot >> 8 & 15, id: ids[idx], meta: metas[idx] }));
+    }
+
     offsets = () => times(this.int(), () => [this.byte(), this.byte(), this.byte()]);
     horse = () => this.known.inventoryType === 11 ? this.int() : undefined;
     score = () => this.known.action === 1 ? undefined : { scoreName: this.text(), value: this.int() };
@@ -347,6 +391,7 @@ const number = (size, method) => value => {
 };
 const byte = value => Buffer.from([value]);
 const short = number(2, 'writeInt16BE');
+const long = number(8, 'writeBigInt64BE');
 const int = number(4, 'writeInt32BE');
 const spot = y => value => Buffer.concat([int(value.x), y(value.y), int(value.z)]);
 
@@ -355,6 +400,7 @@ const tag = value => value ? blob(gzipSync(nbt.writeUncompressed(value))) : shor
 
 const WRITERS = {
     byte, short, int,
+    long: value => long(BigInt(value)),
     bool: value => byte(value ? 1 : 0),
     float: number(4, 'writeFloatBE'),
     double: number(8, 'writeDoubleBE'),

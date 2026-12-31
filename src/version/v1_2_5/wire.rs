@@ -26,7 +26,7 @@ fn chunk_room(pos: ChunkPos, loaded: bool) -> Bytes {
     PacketWriter::new(CHUNK_ROOM).i32(pos.x).i32(pos.z).bool(loaded).finish()
 }
 
-fn cut(packet: &Bytes, from: usize, len: usize) -> Bytes {
+pub fn cut(packet: &Bytes, from: usize, len: usize) -> Bytes {
     [&packet[..from], &packet[from + len..]].concat().into()
 }
 

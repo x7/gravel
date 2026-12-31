@@ -73,7 +73,7 @@ impl Game {
                 self.entities.get_mut(&id).unwrap().body.removed |= old;
             }
             MobKind::SnowMan => self.tick_snowman(id),
-            MobKind::Sheep => self.graze(id),
+            MobKind::Sheep if !rules().wild.sheep_never_graze => self.graze(id),
             MobKind::Zombie => self.tick_cure(id),
             MobKind::Villager => self.tick_villager(id),
             MobKind::Witch => self.heal_witch(id),
@@ -329,9 +329,10 @@ impl Game {
         let (dimension, pos) = (entity.body.dimension, entity.body.block());
         let world = self.world(dimension);
         let hot = matches!(world.biome(pos.x, pos.z), 2 | 8 | 17 | 35..=39);
+        let melts = hot && !rules().olden.snowmen_never_melt;
         let wet = in_water(world, &entity.body) || self.rains_on(dimension, pos);
-        if (hot || wet) && self.tick % 10 == 0 {
-            self.hurt(id, Damage::plain([Cause::Drowning, Cause::Burning][hot as usize], 1.0));
+        if (melts || wet) && self.tick % 10 == 0 {
+            self.hurt(id, Damage::plain([Cause::Drowning, Cause::Burning][melts as usize], 1.0));
         }
 
         let snow = BlockState::new(blocks::SNOW_LAYER, 0);
@@ -508,7 +509,9 @@ impl Game {
         let iron = iron.next().filter(|_| is(chest, blocks::IRON_BLOCK) && is(feet, blocks::IRON_BLOCK));
         let (kind, extra) = match (snow, iron) {
             (true, _) => (MobKind::SnowMan, Vec::new()),
-            (_, Some(arms)) => (MobKind::IronGolem, arms.to_vec()),
+            (_, Some(arms)) if !rules().missing_mobs.contains(&MobKind::IronGolem) => {
+                (MobKind::IronGolem, arms.to_vec())
+            }
             _ => return,
         };
         for pos in [head, chest, feet].into_iter().chain(extra) {

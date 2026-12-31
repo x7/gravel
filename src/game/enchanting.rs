@@ -49,7 +49,11 @@ impl World {
 
 fn cost(random: &mut Random, option: i32, shelves: i32) -> i32 {
     let harsh = rules().olden.harsh_enchanting;
-    let base = random.below([8, 5][harsh as usize]) + 1 + (shelves >> 1) + random.below(shelves + 1);
+    let sure = match rules().olden.lucky_enchanting {
+        true => random.below((shelves >> 1) + 1),
+        false => shelves >> 1,
+    };
+    let base = random.below([8, 5][harsh as usize]) + 1 + sure + random.below(shelves + 1);
     let cost = match option {
         0 if harsh => base / 2 + 1,
         2 if harsh => base,

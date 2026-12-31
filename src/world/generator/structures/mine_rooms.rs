@@ -17,6 +17,10 @@ const TORCH: BlockState = BlockState::new(blocks::TORCH, 1);
 const AIR: BlockState = BlockState::AIR;
 
 fn floor(painter: &mut Painter, width: i32, length: i32) {
+    if !rules().ground.mines_bridge_gaps {
+        return;
+    }
+
     for idx in 0..width * length {
         let spot = [idx / length, -1, idx % length];
         if painter.block(spot).is_air() {

@@ -133,6 +133,24 @@ const second = [
         await until(async () => !(await matches('@e[type=Cow]', '{Age:0}')) || [...mobs.values()].filter(mob => mob.type === 92).length === 3, 'a calf', 15000);
         await until(() => [...mobs.values()].filter(mob => mob.type === 92).length === 3, 'a calf', 15000);
     }],
+    ['a falling cow ruins farmland, unless mobs may not', async () => {
+        await fresh();
+        for(const [allowed, left] of [[false, 'farmland'], [true, 'dirt']]) {
+            await server.command(`gamerule mobGriefing ${allowed}`);
+            await server.command('setblock 3 3 3 farmland 7');
+            await server.command('summon Cow 3.5 9 3.5');
+            await sleep(1500);
+            const floor = await server.command(`testforblock 3 3 3 ${left}`, /Found|Successfully|block/i);
+            check(/Found|Successfully/.test(floor), `${allowed}: ${floor}`);
+            await server.command('kill @e[type=Cow]');
+        }
+    }],
+    ['redstone ore glows under a walking cow', async () => {
+        await fresh();
+        await server.command('fill -8 3 -8 8 3 8 redstone_ore');
+        await server.command('summon Cow 3.5 4 3.5');
+        await until(() => alice.findBlocks({ matching: 74, maxDistance: 20, count: 1 }).length, 'a glow', 15000);
+    }],
     ['an iron golem and a snowman are built', async () => {
         await fresh('pumpkin 2');
         await server.command('fill 2 4 3 2 5 3 iron_block');

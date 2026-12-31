@@ -4,7 +4,9 @@ mod loot;
 mod trades;
 pub mod wire;
 
-use super::{Copies, Data, Gear, Ground, Handling, Missing, Place, Rooms, Rules, Vein, Version, Wild, v1_8_9};
+use super::{
+    Copies, Data, Gear, Ground, Handling, Missing, Olden, OwnBoxes, Place, Rooms, Rules, Vein, Version, Wild, v1_8_9,
+};
 use crate::data::blocks::{self, BlockState};
 use crate::data::items;
 use crate::game::cats::Cats;
@@ -78,6 +80,8 @@ pub const RULES: Rules = Rules {
     tnt_blast_height: 0.49,
     charged_creepers_behead: false,
     numbered_saves: true,
+    saves_columns: false,
+    build_height: 256,
     one_clock: false,
     exact_numbers: false,
     plain_texts: true,
@@ -109,10 +113,25 @@ pub const RULES: Rules = Rules {
         mushroom_cap: 0,
         ..v1_8_9::RULES.handling
     },
-    olden: v1_8_9::RULES.olden,
+    olden: Olden {
+        ore_needs_a_step: true,
+        ..v1_8_9::RULES.olden
+    },
     wild: Wild {
         cats: Cats::Hesitant,
         lightning_makes_witches: false,
+        own_sizes: &[
+            (MobKind::Zombie, (0.6, 1.8)),
+            (MobKind::PigZombie, (0.6, 1.8)),
+            (MobKind::Witch, (0.6, 1.8)),
+            (MobKind::SnowMan, (0.4, 1.8)),
+            (MobKind::Chicken, (0.3, 0.7)),
+            (MobKind::Ocelot, (0.6, 0.8)),
+            (MobKind::Silverfish, (0.3, 0.7)),
+            (MobKind::Wither, (0.9, 4.0)),
+        ],
+        slime_width: 0.6,
+        wither_skeleton_height: 2.34,
         simple_minded: &[
             MobKind::Spider,
             MobKind::CaveSpider,
@@ -145,6 +164,16 @@ pub const RULES: Rules = Rules {
         red_sandstone: false,
         monuments: false,
         own_shapes: &[],
+        jungles: true,
+        hills_and_beaches: true,
+        homes: v1_8_9::RULES.ground.homes,
+        taigas_freeze: false,
+        shade_deepens: false,
+        mines_bridge_gaps: true,
+        wells: true,
+        farms_mix_crops: true,
+        warmth_blends: false,
+        lakes_reach_bedrock: false,
         temples: true,
         sandstone_towns: true,
         emeralds: true,
@@ -178,6 +207,9 @@ pub const RULES: Rules = Rules {
     rooms: Rooms {
         loot: loot::loot,
         fortress_chests: true,
+        smithy_chests: true,
+        lowest_house: 64,
+        firm_roads: false,
         mine_chests_ride: true,
         never_in_chests: &[],
         stock_dungeon,
@@ -192,7 +224,17 @@ pub const RULES: Rules = Rules {
     },
 };
 
+pub const CRACKED_BRICKS: (i16, i16) = (blocks::STONE_BRICK as i16, 2);
+
+const fn cake(eaten: u8) -> [f64; 6] {
+    [0.0625 + eaten as f64 * 0.125, 0.0, 0.0625, 0.9375, 0.4375, 0.9375]
+}
+
+pub const CAKE: OwnBoxes = (blocks::CAKE, &[&[cake(0)], &[cake(1)], &[cake(2)], &[cake(3)], &[cake(4)], &[cake(5)]]);
+
 pub const DATA: Data = Data {
+    own_boxes: &[CAKE],
+    unknown_recipes: &[CRACKED_BRICKS],
     blocks: include_str!("../../../data/1.7.10/blocks.json"),
     items: include_str!("../../../data/1.7.10/items.json"),
     foods: include_str!("../../../data/1.7.10/foods.json"),

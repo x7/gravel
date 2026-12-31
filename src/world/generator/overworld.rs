@@ -1,6 +1,6 @@
 use std::sync::{Arc, LazyLock};
 
-use super::biome::{self, *};
+use super::biome;
 use super::canvas::{Canvas, is_firm};
 use super::caves;
 use super::decorator;
@@ -14,7 +14,7 @@ use super::trees::Ground;
 use crate::data::blocks::{self, BlockState};
 use crate::random::JavaRandom;
 use crate::version::rules;
-use crate::world::chunk::Chunk;
+use crate::world::chunk::{BIOMES, Chunk};
 use crate::world::position::{BlockPos, ChunkPos};
 
 const SCALE: f64 = 684.412;
@@ -35,6 +35,15 @@ pub struct Overworld {
     depth: Perlin,
     surface: Surface,
     stages: Stages,
+}
+
+fn square(x: i32, z: i32, side: i32) -> Area {
+    Area {
+        x,
+        z,
+        width: side,
+        depth: side,
+    }
 }
 
 fn lift(noise: f64) -> f64 {
@@ -94,6 +103,7 @@ impl Overworld {
     }
 
     fn freeze(&self, canvas: &mut Canvas) {
+        let warmths = self.layers.warmths(square(canvas.corner.x + 8, canvas.corner.z + 8, 16));
         for idx in 0..256 {
             let (x, z) = (canvas.corner.x + 8 + (idx & 15), canvas.corner.z + 8 + (idx >> 4));
             let stops = |y: &i32| {
@@ -101,7 +111,8 @@ impl Overworld {
                 is_firm(state) || state.is_liquid()
             };
             let top = BlockPos::new(x, (0..256).rev().find(stops).unwrap_or(-1), z);
-            let cold = |y: i32| self.surface.warmth(canvas.biome(x, z), x, y, z) <= 0.15;
+            let usual = |y: i32| self.surface.warmth(canvas.biome(x, z), x, y, z);
+            let cold = |y: i32| warmths.get(idx as usize).copied().unwrap_or_else(|| usual(y)) <= 0.15;
             let ground = canvas.block(top);
             if ground.is_water() && ground.meta() == 0 && cold(top.y) {
                 canvas.set(top, BlockState::new(blocks::ICE, 0));
@@ -156,8 +167,7 @@ impl Overworld {
 
     pub fn find_spawn(&self) -> BlockPos {
         let mut random = JavaRandom::new(self.seed);
-        let friendly =
-            |biome: u8| matches!(biome, FOREST | PLAINS | TAIGA | TAIGA_HILLS | FOREST_HILLS | JUNGLE | JUNGLE_HILLS);
+        let friendly = |biome: u8| rules().ground.homes.contains(&biome);
         let (mut x, mut z) = self.layers.pick((0, 0), 256, &mut random, friendly).unwrap_or_default();
         for _ in 0..1000 {
             if let Some(spawn) = self.grassy_spot(x, z) {
@@ -169,6 +179,16 @@ impl Overworld {
         }
 
         BlockPos::new(x, self.surface(x, z).0, z)
+    }
+
+    pub fn biomes(&self, pos: ChunkPos) -> [u8; BIOMES] {
+        self.layers.fine(square(pos.x * 16, pos.z * 16, 16)).try_into().unwrap()
+    }
+
+    pub fn warmth(&self, biome: u8, pos: BlockPos) -> f32 {
+        let blended = self.layers.warmths(square(pos.x, pos.z, 1));
+
+        blended.first().copied().unwrap_or_else(|| self.surface.warmth(biome, pos.x, pos.y, pos.z))
     }
 
     fn grassy_spot(&self, x: i32, z: i32) -> Option<BlockPos> {
@@ -198,13 +218,7 @@ impl Terrain for Overworld {
             }
         });
 
-        let biomes = self.layers.fine(Area {
-            x: pos.x * 16,
-            z: pos.z * 16,
-            width: 16,
-            depth: 16,
-        });
-        chunk.biomes.copy_from_slice(&biomes);
+        chunk.biomes = self.biomes(pos);
         self.surface.paint(&mut chunk, &mut JavaRandom::for_ground(pos.x, pos.z));
         caves::carve(&mut chunk, self.seed);
         chunk.rebuild_heights();
@@ -259,14 +273,7 @@ impl Site for Overworld {
     }
 
     fn biome(&self, x: i32, z: i32) -> u8 {
-        let area = Area {
-            x,
-            z,
-            width: 1,
-            depth: 1,
-        };
-
-        self.layers.fine(area)[0]
+        self.layers.fine(square(x, z, 1))[0]
     }
 
     fn biomes_near(&self, x: i32, z: i32, reach: i32) -> Vec<u8> {
@@ -296,9 +303,12 @@ mod tests {
 
     #[test]
     fn spawn_is_where_the_real_game_puts_it() {
-        let known = match rules().ground.classic {
-            true => [(12, -157, 235), (1, 188, 252), (20261, -76, 248), (77, 16, 84)],
-            false => [
+        let ground = &rules().ground;
+        let known = match (ground.classic, ground.jungles) {
+            _ if !ground.hills_and_beaches => [(12, 46, 304), (1, -256, 252), (20261, -60, 252), (77, 248, 252)],
+            (true, false) => [(12, 132, 252), (1, -252, 232), (20261, 28, -134), (77, 152, 256)],
+            (true, true) => [(12, -157, 235), (1, 188, 252), (20261, -76, 248), (77, 16, 84)],
+            _ => [
                 (12, -128, 252),
                 (-4530634556500121041, 236, 224),
                 (2151901553968352745, -156, 244),
@@ -321,6 +331,8 @@ mod tests {
             checksum(&EndIsland::new(12, false).shape(ChunkPos::new(1, 2))),
         ];
         let expected = match current().name {
+            "1.0" => [1198821072, 786246464, 3142882096, 1267684256],
+            "1.1" => [2121613296, 2008481312, 3142882096, 1267684256],
             "1.2.3" | "1.2.5" => [2706880960, 2052756396, 3142882096, 1267684256],
             "1.3.2" | "1.4.2" | "1.4.3" | "1.4.5" | "1.4.7" => [2706880960, 3763902487, 3142882096, 1267684256],
             "1.5.1" | "1.5.2" | "1.6.1" | "1.6.2" | "1.6.4" => [2706880960, 3763902487, 2422478976, 1267684256],

@@ -155,10 +155,14 @@ impl Level {
         let mut chosen = Compound::new();
         self.rules.iter().for_each(|(name, value)| chosen.set(name, value.as_str()));
         let (terrain, edition) = [("default", 1), ("flat", 0)][(world.generator == "flat") as usize];
+        let (terrain, version) = match rules().saves_columns {
+            true => (terrain.to_uppercase(), 19132),
+            false => (terrain.to_string(), 19133),
+        };
         let mut data = Compound::new()
-            .with("version", 19133)
+            .with("version", version)
             .with("LevelName", world.folder.as_str())
-            .with("generatorName", terrain)
+            .with("generatorName", terrain.as_str())
             .with("generatorVersion", edition)
             .with("initialized", true)
             .with("MapFeatures", world.structures)

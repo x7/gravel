@@ -1,4 +1,6 @@
-use super::{Data, Handling, Rules, Version, v1_4_3, v1_4_5, v1_4_7};
+use super::v1_7_10::CAKE;
+use super::{Data, Handling, OwnBoxes, Rules, Version, Wild, v1_4_3, v1_4_5, v1_4_7};
+use crate::data::blocks;
 
 pub const RULES: Rules = Rules {
     handling: Handling {
@@ -8,10 +10,18 @@ pub const RULES: Rules = Rules {
         frames_hold_things: false,
         ..v1_4_3::RULES.handling
     },
+    wild: Wild {
+        creeper_records: 10,
+        ..v1_4_3::RULES.wild
+    },
     ..v1_4_3::RULES
 };
 
+pub const WHOLE: &[&[[f64; 6]]] = &[&[[0.0, 0.0, 0.0, 1.0, 1.0, 1.0]]];
+pub const CHEST: OwnBoxes = (blocks::CHEST, WHOLE);
+
 pub const DATA: Data = Data {
+    own_boxes: &[CAKE, CHEST],
     unknown_ids: &[146..=199, 401..=1000, 2267..=2267],
     ..v1_4_5::DATA
 };

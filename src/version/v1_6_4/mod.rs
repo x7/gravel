@@ -58,6 +58,7 @@ pub const RULES: Rules = Rules {
     wild: Wild {
         chicken_jockeys: false,
         mooshrooms_wear_shears: false,
+        big_children: true,
         ..v1_7_10::RULES.wild
     },
     ..v1_7_10::RULES

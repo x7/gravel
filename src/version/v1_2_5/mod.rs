@@ -1,8 +1,9 @@
-mod incoming;
+pub mod incoming;
 pub mod wire;
 
 use super::v1_3_2::{self, BUTTON, MAP, STRONG_STEW};
 use super::v1_4_5::NETHER_BRICK_SLAB;
+use super::v1_7_10::CRACKED_BRICKS;
 use super::{Data, Ground, Olden, OwnRecipe, Rules, Version, Wild};
 use crate::data::items::PAPER;
 use crate::data::{blocks, items};
@@ -61,6 +62,9 @@ pub const RULES: Rules = Rules {
         villagers_never_trade: true,
         no_adventures: true,
         creative_players_get_chased: true,
+        levers_never_hang: true,
+        plain_blocks: &[blocks::MONSTER_EGG],
+        ..v1_3_2::RULES.olden
     },
     wild: Wild {
         pork: [0, 2],
@@ -69,6 +73,8 @@ pub const RULES: Rules = Rules {
     },
     ..v1_3_2::RULES
 };
+
+pub const STALE_COOKIE: (i16, i32, f32) = (items::COOKIE, 1, 0.2);
 
 pub const BOOK: OwnRecipe = OwnRecipe {
     width: 1,
@@ -97,6 +103,7 @@ pub const WOODEN_SLAB: OwnRecipe = OwnRecipe {
 pub const DATA: Data = Data {
     unknown_ids: &[125..=199, 386..=1000, 2267..=2267],
     unknown_recipes: &[
+        CRACKED_BRICKS,
         (blocks::STONE_BUTTON as i16, 0),
         (blocks::SNOW_LAYER as i16, 0),
         (blocks::STONE_SLAB as i16, NETHER_BRICK_SLAB),
@@ -106,7 +113,7 @@ pub const DATA: Data = Data {
     ],
     own_recipes: &[BUTTON, MAP, BOOK, SIGN, STAIRS, WOODEN_SLAB],
     enchantments: include_str!("../../../data/1.2.5/enchantments.json"),
-    own_foods: &[STRONG_STEW, (items::COOKIE, 1, 0.2)],
+    own_foods: &[STRONG_STEW, STALE_COOKIE],
     never_stacked: &[items::FILLED_MAP, items::SIGN, items::BUCKET],
     ..v1_3_2::DATA
 };

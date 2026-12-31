@@ -252,7 +252,8 @@ fn leaf_drops(state: BlockState, tool: &Tool, fortune: i32, random: &mut Random)
 
     let oak = state.id() == LEAVES && kind == 0 || state.id() == LEAVES2 && kind == 1;
     let luck = [0, fortune][rules().handling.fortune_grows_food as usize];
-    if oak && random.below((200 - (10 << luck) * (luck > 0) as i32).max(40)) == 0 {
+    if oak && !rules().olden.oaks_bear_no_apples && random.below((200 - (10 << luck) * (luck > 0) as i32).max(40)) == 0
+    {
         ret.extend(item(items::APPLE, 1, 0));
     }
 

@@ -5,21 +5,21 @@ use super::plugins::wire::{Place, Spot};
 use crate::data::blocks::{self, BlockState};
 use crate::net::packets;
 use crate::version::{rules, wire};
-use crate::world::Dimension;
 use crate::world::generator::climate;
 use crate::world::level::Border;
 use crate::world::position::{BlockPos, ChunkPos, Vec3};
+use crate::world::{Dimension, World};
 use crate::{fire, refused};
 
 const DAY: i64 = 24000;
 const SNOW_WARMTH: f32 = 0.15;
 
-fn warmth_at(biome: u8, y: i32) -> f32 {
-    climate(biome).0 - (y - 64).max(0) as f32 * 0.05 / 30.0
+fn warmth_at(world: &World, pos: BlockPos) -> f32 {
+    world.loader.warmth(world.biome(pos.x, pos.z), pos)
 }
 
-fn pours(biome: u8, y: i32) -> bool {
-    warmth_at(biome, y) >= SNOW_WARMTH && climate(biome).1 > 0.0
+fn pours(world: &World, pos: BlockPos) -> bool {
+    climate(world.biome(pos.x, pos.z)).1 > 0.0 && warmth_at(world, pos) >= SNOW_WARMTH
 }
 
 impl Game {
@@ -128,7 +128,7 @@ impl Game {
 
     pub fn rains_on(&self, dimension: Dimension, pos: BlockPos) -> bool {
         let world = self.world(dimension);
-        if !self.level.raining || !world.sees_sky(pos) || !pours(world.biome(pos.x, pos.z), pos.y) {
+        if !self.level.raining || !world.sees_sky(pos) || !pours(world, pos) {
             return false;
         }
 
@@ -151,14 +151,13 @@ impl Game {
         let (x, z) = (chunk.x * 16 + self.random.below(16), chunk.z * 16 + self.random.below(16));
         let world = self.world(dimension);
         let pos = BlockPos::new(x, world.rain_height(x, z), z);
-        let biome = world.biome(x, z);
         let below = world.block(pos.down());
         if below.id() == blocks::CAULDRON {
-            let fills = pours(biome, pos.y) && !rules().olden.cauldrons_ignore_rain;
+            let fills = pours(world, pos) && !rules().olden.cauldrons_ignore_rain;
             return self.rain_into(dimension, pos.down(), below, fills);
         }
 
-        if warmth_at(biome, pos.y) >= SNOW_WARMTH {
+        if warmth_at(world, pos) >= SNOW_WARMTH {
             return;
         }
 

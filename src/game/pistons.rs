@@ -4,7 +4,7 @@ use super::blocks::is_diode;
 use super::plugins::wire::{Spot, spots_tag};
 use crate::data::blocks::{self, BlockState};
 use crate::refused;
-use crate::version::wire;
+use crate::version::{rules, wire};
 use crate::world::aabb::Aabb;
 use crate::world::position::{BlockPos, FACES, Face, Vec3};
 use crate::world::{Dimension, World};
@@ -34,7 +34,8 @@ fn is_slime(state: BlockState) -> bool {
 impl Push<'_> {
     fn can_move(&self, pos: BlockPos) -> bool {
         let state = self.world.block(pos);
-        let inside = (1..255).contains(&pos.side(self.facing).y) && (0..256).contains(&pos.y);
+        let height = rules().build_height;
+        let inside = (1..height - 1).contains(&pos.side(self.facing).y) && (0..height).contains(&pos.y);
 
         inside && can_be_pushed(state) && !breaks_when_pushed(state)
     }

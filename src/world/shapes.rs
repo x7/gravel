@@ -36,14 +36,24 @@ pub fn stairs_facing(state: BlockState) -> Face {
     [Face::East, Face::West, Face::South, Face::North][state.meta() as usize & 3]
 }
 
+pub fn door_halves(facing: u8, hinge: bool) -> [u8; 2] {
+    let upper = 8 | hinge as u8;
+    match (rules().olden.mirrored_doors_stand_open, hinge) {
+        (false, _) => [facing, upper],
+        (true, false) => [facing, facing | 8],
+        (true, true) => [(facing + 3) & 3 | 4, (facing + 3) & 3 | 12],
+    }
+}
+
 fn door_shape(lower: u8, upper: u8) -> Shape {
     let closed = [Face::West, Face::North, Face::East, Face::South][lower as usize & 3];
     if lower & 4 == 0 {
         return side_slab(closed, DOOR);
     }
 
-    let open = match upper & 1 {
-        0 => closed.clockwise(),
+    let hinge = upper & 1 != 0 && !rules().olden.mirrored_doors_stand_open;
+    let open = match hinge {
+        false => closed.clockwise(),
         _ => closed.clockwise().opposite(),
     };
 
@@ -139,7 +149,7 @@ impl World {
         }
     }
 
-    fn door_halves(&self, pos: BlockPos, state: BlockState) -> (u8, u8) {
+    fn door_metas(&self, pos: BlockPos, state: BlockState) -> (u8, u8) {
         match state.meta() & 8 {
             0 => (state.meta(), self.block(pos.up()).meta()),
             _ => (self.block(pos.down()).meta(), state.meta()),
@@ -173,7 +183,7 @@ impl World {
         }
 
         if state.is_door() {
-            let (lower, upper) = self.door_halves(pos, state);
+            let (lower, upper) = self.door_metas(pos, state);
             return out.push(door_shape(lower, upper));
         }
 

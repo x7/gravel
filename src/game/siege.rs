@@ -3,6 +3,7 @@ use std::f64::consts::TAU;
 use super::Game;
 use super::entity::EntityKind;
 use super::mob::MobKind;
+use crate::version::rules;
 use crate::world::Dimension;
 use crate::world::aabb::Aabb;
 use crate::world::position::{BlockPos, Vec3};
@@ -23,7 +24,8 @@ pub struct Siege {
 impl Game {
     pub fn tick_siege(&mut self) {
         if self.level.day_time.rem_euclid(24000) == MIDNIGHT && self.level.rule("doMobSpawning") {
-            let starts = self.difficulty > 0 && self.config.world.monsters && self.random.below(10) == 0;
+            let hunted = self.difficulty > 0 && !rules().wild.mobs_ignore_villages;
+            let starts = hunted && self.config.world.monsters && self.random.below(10) == 0;
             self.siege = starts.then(|| self.plan_siege()).flatten();
         }
 

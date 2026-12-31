@@ -214,7 +214,7 @@ impl Wire for Packets {
         PacketWriter::new(0x06).f32(health).varint(food).f32(saturation).finish()
     }
 
-    fn respawn(&self, dimension: i32, difficulty: u8, mode: u8, level_type: &str) -> Bytes {
+    fn respawn(&self, dimension: i32, difficulty: u8, mode: u8, level_type: &str, _seed: i64) -> Bytes {
         PacketWriter::new(0x07).i32(dimension).u8(difficulty).u8(mode).string(level_type).finish()
     }
 

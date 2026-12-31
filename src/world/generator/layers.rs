@@ -10,6 +10,27 @@ const LUSH: i32 = 2;
 const COLD: i32 = 3;
 const FREEZING: i32 = 4;
 const RARE: i32 = 0xf00;
+const WHOLE: f32 = 65536.0;
+
+const COASTS: &[(Step, i64)] = &[
+    (Step::Zoom, 1000),
+    (Step::OldLand, 3),
+    (Step::Zoom, 1001),
+    (Step::OldShores, 1000),
+    (Step::Streams, 1000),
+    (Step::Zoom, 1002),
+    (Step::Zoom, 1003),
+    (Step::Smooth, 1000),
+];
+const PLAIN_COASTS: &[(Step, i64)] = &[
+    (Step::Zoom, 1000),
+    (Step::OldLand, 3),
+    (Step::OldShores, 1000),
+    (Step::Zoom, 1001),
+    (Step::Zoom, 1002),
+    (Step::Zoom, 1003),
+    (Step::Smooth, 1000),
+];
 
 type Grid = Vec<i32>;
 
@@ -51,6 +72,9 @@ enum Step {
     OldHills,
     OldShores,
     Streams,
+    Warmth,
+    Smear,
+    Blend(i32),
 }
 
 struct Layer {
@@ -63,6 +87,8 @@ struct Layer {
 pub struct Layers {
     layers: Vec<Layer>,
     coarse: usize,
+    fine: usize,
+    warmth: Option<usize>,
 }
 
 struct Dice {
@@ -124,19 +150,21 @@ impl Layers {
         let mut ret = Layers {
             layers: Vec::new(),
             coarse: 0,
+            fine: 0,
+            warmth: None,
         };
         let (land, rivers) = match rules().ground.classic {
             true => ret.classic(seed),
             false => ret.modern(seed),
         };
         ret.coarse = ret.add(seed, Step::MixRivers, 100, [land, rivers]);
-        ret.add(seed, Step::Voronoi, 10, [ret.coarse; 2]);
+        ret.fine = ret.add(seed, Step::Voronoi, 10, [ret.coarse; 2]);
 
         ret
     }
 
     fn classic(&mut self, seed: i64) -> (usize, usize) {
-        let start = self.add(seed, Step::Continents, 1, [0; 2]);
+        let sea = self.add(seed, Step::Continents, 1, [0; 2]);
         let world = [
             (Step::FuzzyZoom, 2000),
             (Step::OldLand, 1),
@@ -149,20 +177,13 @@ impl Layers {
             (Step::OldLand, 4),
             (Step::Mushroom, 5),
         ];
-        let tip = self.chain(seed, start, &world);
+        let tip = self.chain(seed, sea, &world);
         let seeds = self.add(seed, Step::OldRiverSeeds, 100, [tip; 2]);
         let base = self.chain(seed, tip, &[(Step::OldBiomes, 200), (Step::Zoom, 1000), (Step::Zoom, 1001)]);
-        let hills = self.add(seed, Step::OldHills, 1000, [base; 2]);
-        let details = [
-            (Step::Zoom, 1000),
-            (Step::OldLand, 3),
-            (Step::Zoom, 1001),
-            (Step::OldShores, 1000),
-            (Step::Streams, 1000),
-            (Step::Zoom, 1002),
-            (Step::Zoom, 1003),
-            (Step::Smooth, 1000),
-        ];
+        let (start, details, shares) = match rules().ground.hills_and_beaches {
+            true => (self.add(seed, Step::OldHills, 1000, [base; 2]), COASTS, [(2, 1), (5, 3), (6, 5), (7, 7)]),
+            false => (base, PLAIN_COASTS, [(3, 1), (4, 3), (5, 5), (6, 7)]),
+        };
         let streams = [
             (Step::Zoom, 1000),
             (Step::Zoom, 1001),
@@ -174,7 +195,23 @@ impl Layers {
             (Step::Smooth, 1000),
         ];
 
-        (self.chain(seed, hills, &details), self.chain(seed, seeds, &streams))
+        let land = self.chain(seed, start, details);
+        let rivers = self.chain(seed, seeds, &streams);
+        if rules().ground.warmth_blends {
+            self.warmth = Some(self.blend_warmth(seed, start, shares));
+        }
+
+        (land, rivers)
+    }
+
+    fn blend_warmth(&mut self, seed: i64, start: usize, shares: [(usize, i32); 4]) -> usize {
+        let raw = self.add(seed, Step::Warmth, 0, [start; 2]);
+        let blended = shares.into_iter().fold(raw, |tip, (land, share)| {
+            let smeared = self.add(seed, Step::Smear, 0, [tip; 2]);
+            self.add(seed, Step::Blend(share), 0, [smeared, start + land])
+        });
+
+        self.chain(seed, blended, &[(Step::Smear, 1000), (Step::Smear, 1001)])
     }
 
     fn modern(&mut self, seed: i64) -> (usize, usize) {
@@ -288,7 +325,13 @@ impl Layers {
     }
 
     pub fn fine(&self, area: Area) -> Vec<u8> {
-        self.finished(self.layers.len() - 1, area)
+        self.finished(self.fine, area)
+    }
+
+    pub fn warmths(&self, area: Area) -> Vec<f32> {
+        let grid = self.warmth.map(|index| self.grid(index, area)).unwrap_or_default();
+
+        grid.into_iter().map(|warmth| (warmth as f32 / WHOLE).min(1.0)).collect()
     }
 
     fn finished(&self, index: usize, area: Area) -> Vec<u8> {
@@ -300,7 +343,7 @@ impl Layers {
         let parent = layer.parents[0];
         match layer.step {
             Step::Continents => continents(layer, area),
-            Step::FuzzyZoom | Step::Zoom => self.zoom(layer, area),
+            Step::FuzzyZoom | Step::Zoom | Step::Smear => self.zoom(layer, area),
             Step::Voronoi => self.voronoi(layer, area),
             Step::Special
             | Step::Biomes
@@ -309,6 +352,7 @@ impl Layers {
             | Step::OldBiomes
             | Step::OldRiverSeeds
             | Step::OldClimate
+            | Step::Warmth
             | Step::Streams => {
                 let mut ret = self.grid(parent, area);
                 for (cell, (x, z)) in ret.iter_mut().zip(area.cells()) {
@@ -322,6 +366,12 @@ impl Layers {
                 let land = self.grid(parent, area).into_iter().zip(rivers);
 
                 land.map(|(land, river)| with_river(land, river)).collect()
+            }
+            Step::Blend(share) => {
+                let land = self.grid(layer.parents[1], area);
+                let smeared = self.grid(parent, area).into_iter().zip(land);
+
+                smeared.map(|(warmth, biome)| warmth + (warmth_of(biome) - warmth) / share).collect()
             }
             step => self.look_around(layer, step, area),
         }
@@ -376,7 +426,6 @@ impl Layers {
             depth: (area.depth >> 1) + 2,
         };
         let grid = self.grid(layer.parents[0], source);
-        let fuzzy = matches!(layer.step, Step::FuzzyZoom);
         let width = source.width as usize;
         let doubled = (width - 1) * 2;
         let mut fine = vec![0; doubled * (source.depth as usize - 1) * 2];
@@ -385,7 +434,10 @@ impl Layers {
             let from = row * width + column;
             let near = [grid[from], grid[from + 1], grid[from + width], grid[from + width + 1]];
             let dice = || layer.dice((source.x + column as i32) * 2, (source.z + row as i32) * 2);
-            let split = split(near, fuzzy, dice);
+            let split = match layer.step {
+                Step::Smear => smear(near, dice),
+                _ => split(near, matches!(layer.step, Step::FuzzyZoom), dice),
+            };
             let to = row * 2 * doubled + column * 2;
             fine[to..to + 2].copy_from_slice(&split[..2]);
             fine[to + doubled..to + doubled + 2].copy_from_slice(&split[2..]);
@@ -475,6 +527,21 @@ fn split(near: [i32; 4], fuzzy: bool, dice: impl Fn() -> Dice) -> [i32; 4] {
     [first, beside, under, last]
 }
 
+fn smear(near: [i32; 4], dice: impl Fn() -> Dice) -> [i32; 4] {
+    let [first, right, below, corner] = near;
+    let mut dice = dice();
+    let mut between = |from: i32, to: i32| from + (to - from) * dice.below(256) / 256;
+    let under = between(first, below);
+    let beside = between(first, right);
+    let (top, bottom) = (between(first, right), between(below, corner));
+
+    [first, beside, under, between(top, bottom)]
+}
+
+fn warmth_of(biome: i32) -> i32 {
+    (shape_of(biome as u8).warmth * WHOLE) as i32
+}
+
 fn common([first, right, below, corner]: [i32; 4]) -> Option<i32> {
     let first_count = (first == right) as i32 + (first == below) as i32 + (first == corner) as i32;
     let right_count = (right == below) as i32 + (right == corner) as i32;
@@ -507,6 +574,7 @@ fn change(step: Step, cell: i32, dice: impl Fn() -> Dice) -> i32 {
         Step::OldBiomes => pick_old_biome(cell, dice),
         Step::OldRiverSeeds if cell > 0 => dice().below(2) + 2,
         Step::OldClimate if cell != 0 => [PLAINS, ICE_PLAINS][(dice().below(5) == 0) as usize] as i32,
+        Step::Warmth => warmth_of(cell),
         Step::Streams => {
             let chance = match cell as u8 {
                 SWAMP => 6,
@@ -545,8 +613,10 @@ fn pick_old_biome(cell: i32, dice: impl Fn() -> Dice) -> i32 {
         return cell;
     }
 
-    let found = [DESERT, FOREST, EXTREME_HILLS, SWAMP, PLAINS, TAIGA, JUNGLE][dice().below(7) as usize];
-    let frozen = cell != PLAINS as i32 && found != TAIGA;
+    let kinds = [DESERT, FOREST, EXTREME_HILLS, SWAMP, PLAINS, TAIGA, JUNGLE];
+    let found = kinds[dice().below(6 + rules().ground.jungles as i64) as usize];
+    let stays = found == TAIGA && !rules().ground.taigas_freeze;
+    let frozen = cell != PLAINS as i32 && !stays;
 
     [found, ICE_PLAINS][frozen as usize] as i32
 }
@@ -605,6 +675,7 @@ fn old_shore(cell: u8, sides: [u8; 4]) -> u8 {
     let coastal = sides.contains(&OCEAN);
     match cell {
         MUSHROOM_ISLAND => [MUSHROOM_ISLAND, MUSHROOM_SHORE][coastal as usize],
+        _ if !rules().ground.hills_and_beaches => cell,
         EXTREME_HILLS => [EXTREME_HILLS_EDGE, EXTREME_HILLS][(sides == [cell; 4]) as usize],
         OCEAN | RIVER | SWAMP => cell,
         _ => [cell, BEACH][coastal as usize],

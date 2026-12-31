@@ -9,6 +9,7 @@ use super::overworld::Overworld;
 use super::stages::Terrain;
 use super::structures::{Bounds, Labelled, NETHER, OVERWORLD, Site, Structures, labelled};
 use crate::data::blocks::{self, BlockState};
+use crate::version::rules;
 use crate::world::chunk::Chunk;
 use crate::world::level::Level;
 use crate::world::position::{BlockPos, ChunkPos};
@@ -57,7 +58,11 @@ fn read_reference(server: &Path, part: &str) -> Reference {
     let storage = Storage::new(regions.clone());
     let places = positions(&regions);
     let loaded = places.iter().filter_map(|pos| storage.load(*pos, true).unwrap());
-    let (chunks, ticks): (Vec<Chunk>, Vec<_>) = loaded.unzip();
+    let (mut chunks, ticks): (Vec<Chunk>, Vec<_>) = loaded.unzip();
+    if rules().saves_columns {
+        let world = Overworld::new(seed, false);
+        chunks.iter_mut().for_each(|chunk| chunk.biomes = world.biomes(chunk.pos));
+    }
 
     Reference {
         seed,

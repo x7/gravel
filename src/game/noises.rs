@@ -262,13 +262,21 @@ impl Game {
             return;
         }
 
+        let touches = body.on_ground && !rules().olden.ore_needs_a_step;
         let body = self.body_mut(id).unwrap();
         body.walked += distance;
-        if body.walked <= body.next_step || floor.is_air() {
+        let steps = body.walked > body.next_step && !floor.is_air();
+        if touches || steps {
+            self.light_underfoot(id);
+        }
+
+        if !steps {
             return;
         }
 
+        let body = self.body_mut(id).unwrap();
         body.next_step = body.walked.floor() + 1.0;
+        self.wear_crops(id);
         if wet {
             self.water_sound(id, "swim", (water_speed(moved) * 0.35).min(1.0));
         }

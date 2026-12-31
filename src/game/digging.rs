@@ -140,9 +140,7 @@ impl Game {
     fn touch_block(&mut self, id: i32, pos: BlockPos) {
         let dimension = self.players[&id].body.dimension;
         match self.world(dimension).block(pos).id() {
-            blocks::REDSTONE_ORE => {
-                self.change_block(dimension, pos, BlockState::new(blocks::LIT_REDSTONE_ORE, 0));
-            }
+            blocks::REDSTONE_ORE => self.light_ore(dimension, pos),
             blocks::NOTEBLOCK => self.play_note(dimension, pos),
             blocks::DRAGON_EGG => self.move_dragon_egg(dimension, pos),
             _ => {}

@@ -1,5 +1,6 @@
 pub mod wire;
 
+use super::v1_7_10::CRACKED_BRICKS;
 use super::{Data, Gear, GearOdds, Ground, Handling, Missing, Rooms, Rules, Version, Wild, v1_5_2};
 use crate::data::blocks;
 use crate::game::fight::Fight;
@@ -33,6 +34,8 @@ pub const RULES: Rules = Rules {
     },
     wild: Wild {
         slimes_follow_moon: false,
+        wither_skeleton_height: 2.16,
+        big_babies: true,
         skilled_archers: false,
         zombie_sight: 16.0,
         bites: &[(MobKind::Wolf, 2.0), (MobKind::Zombie, 4.0)],
@@ -62,7 +65,7 @@ pub const RULES: Rules = Rules {
 
 pub const DATA: Data = Data {
     unknown_ids: &[146..=199, 404..=1000],
-    unknown_recipes: &[(blocks::SNOW_LAYER as i16, 0)],
+    unknown_recipes: &[CRACKED_BRICKS, (blocks::SNOW_LAYER as i16, 0)],
     ..v1_5_2::DATA
 };
 

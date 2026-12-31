@@ -81,8 +81,8 @@ const fn info(
 }
 
 pub const MOBS: [MobInfo; 32] = [
-    info(MobKind::Creeper, 50, "Creeper", 20.0, (0.6, 1.7), (0.25, 0.0), true),
-    info(MobKind::Skeleton, 51, "Skeleton", 20.0, (0.6, 1.95), (0.25, 2.0), true),
+    info(MobKind::Creeper, 50, "Creeper", 20.0, (0.6, 1.8), (0.25, 0.0), true),
+    info(MobKind::Skeleton, 51, "Skeleton", 20.0, (0.6, 1.8), (0.25, 2.0), true),
     info(MobKind::Spider, 52, "Spider", 16.0, (1.4, 0.9), (0.3, 2.0), true),
     info(MobKind::Zombie, 54, "Zombie", 20.0, (0.6, 1.95), (0.23, 3.0), true),
     info(MobKind::Slime, 55, "Slime", 4.0, (1.02, 1.02), (0.3, 2.0), true),
@@ -489,21 +489,24 @@ impl Mob {
     }
 
     pub fn size(&self) -> (f64, f64) {
-        let (width, height) = self.info().size;
+        let wild = &rules().wild;
         if self.is_slime() {
-            let size = 0.51 * self.size as f64;
+            let size = wild.slime_width * self.size as f64;
             return (size, size);
         }
 
         if self.is_wither_skeleton() {
-            return (0.72, 2.535);
+            return (0.72, wild.wither_skeleton_height);
         }
 
         if self.kind == MobKind::Guardian && self.variant == ELDER {
             return (1.9975, 1.9975);
         }
 
-        match self.is_baby() {
+        let own = wild.own_sizes.iter().find(|(kind, _)| *kind == self.kind);
+        let (width, height) = own.map_or(self.info().size, |(_, size)| *size);
+        let stays_big = [wild.big_children, wild.big_babies][self.grows() as usize];
+        match self.is_baby() && !stays_big {
             true => (width / 2.0, height / 2.0),
             false => (width, height),
         }
@@ -631,7 +634,9 @@ impl Mob {
             MobKind::Spider | MobKind::CaveSpider => &[(items::STRING, 0, 2), (items::SPIDER_EYE, -1, 1)],
             MobKind::Zombie => &[(items::ROTTEN_FLESH, 0, 2)],
             MobKind::Slime if self.size == 1 => &[(items::SLIME_BALL, 0, 2)],
-            MobKind::MagmaCube if self.size > 1 => &[(items::MAGMA_CREAM, -2, 1)],
+            MobKind::MagmaCube if self.size > 1 && !rules().wild.magma_cubes_keep_cream => {
+                &[(items::MAGMA_CREAM, -2, 1)]
+            }
             MobKind::PigZombie => &[(items::ROTTEN_FLESH, 0, 1), (items::GOLD_NUGGET, 0, 1)],
             MobKind::Enderman => &[(items::ENDER_PEARL, 0, 1)],
             MobKind::Blaze => &[(items::BLAZE_ROD, 0, 1)],

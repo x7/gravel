@@ -1,6 +1,7 @@
 pub mod aabb;
 pub mod chunk;
 pub mod colors;
+pub mod columns;
 pub mod generator;
 pub mod level;
 pub mod light;
@@ -15,6 +16,7 @@ use std::hash::{BuildHasherDefault, Hasher};
 
 use crate::data::blocks::BlockState;
 use crate::game::block_entity::BlockEntity;
+use crate::version::rules;
 use chunk::Chunk;
 use loader::ChunkLoader;
 use position::{BlockPos, ChunkPos, Vec3};
@@ -196,7 +198,7 @@ impl World {
 
         let (x, z) = (pos.x as usize & 15, pos.z as usize & 15);
         let old = chunk.block(x, pos.y, z);
-        if !(0..256).contains(&pos.y) || old == state {
+        if !(0..rules().build_height).contains(&pos.y) || old == state {
             return false;
         }
 

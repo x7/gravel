@@ -20,7 +20,7 @@ pub use structures::nearest_stronghold;
 pub use trees::{Ground, TreeKind, grow};
 
 use super::Dimension;
-use super::chunk::Chunk;
+use super::chunk::{BIOMES, Chunk};
 use super::position::{BlockPos, ChunkPos};
 use crate::data::blocks::{self, BlockState};
 use end::EndIsland;
@@ -54,6 +54,22 @@ impl Generator {
             Generator::End(generator) => generator.generate(pos),
             Generator::Flat => flat(pos),
             Generator::Void => void(pos),
+        }
+    }
+
+    pub fn biomes(&self, pos: ChunkPos) -> [u8; BIOMES] {
+        match self {
+            Generator::Overworld(generator) => generator.biomes(pos),
+            Generator::Nether(_) => [biome::HELL; BIOMES],
+            Generator::End(_) => [biome::END; BIOMES],
+            _ => [biome::PLAINS; BIOMES],
+        }
+    }
+
+    pub fn warmth(&self, biome: u8, pos: BlockPos) -> f32 {
+        match self {
+            Generator::Overworld(generator) => generator.warmth(biome, pos),
+            _ => biome::climate(biome).0,
         }
     }
 

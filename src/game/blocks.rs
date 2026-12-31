@@ -265,7 +265,10 @@ impl Game {
             self.world_mut(dimension).schedule(pos, blocks::FIRE, delay);
         }
 
-        self.redstone_changed(dimension, pos);
+        let dormant = state.id() == blocks::GOLDEN_RAIL && rules().olden.new_rails_stay_unpowered;
+        if !dormant {
+            self.redstone_changed(dimension, pos);
+        }
     }
 
     fn neighbour_changed(&mut self, dimension: Dimension, pos: BlockPos) -> bool {

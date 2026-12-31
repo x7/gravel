@@ -784,7 +784,7 @@ fn seed(game: &mut Game, _: &Call) -> Outcome {
 }
 
 fn loaded(game: &Game, dimension: Dimension, pos: BlockPos) -> Result<(), String> {
-    let inside = (0..256).contains(&pos.y) && game.world(dimension).is_loaded(pos);
+    let inside = (0..rules().build_height).contains(&pos.y) && game.world(dimension).is_loaded(pos);
 
     inside.then_some(()).ok_or_else(|| "That place is not loaded".to_string())
 }

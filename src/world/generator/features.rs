@@ -445,8 +445,9 @@ fn lake_shape(random: &mut JavaRandom) -> Vec<bool> {
 }
 
 pub fn lake(canvas: &mut Canvas, pos: BlockPos, liquid: u16, random: &mut JavaRandom) -> bool {
-    let start = drop_through(canvas, pos.offset(-8, 0, -8), BlockState::is_air, 5);
-    if start.y <= 4 {
+    let lowest = [5, 0][rules().ground.lakes_reach_bedrock as usize];
+    let start = drop_through(canvas, pos.offset(-8, 0, -8), BlockState::is_air, lowest);
+    if start.y < lowest {
         return false;
     }
 

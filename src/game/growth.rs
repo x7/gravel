@@ -238,8 +238,11 @@ impl Game {
 
         let target = pos.side(SIDES[self.random.below(4) as usize]);
         let world = self.world(dimension);
-        let soil = matches!(world.block(target.down()).id(), blocks::DIRT | blocks::GRASS | blocks::FARMLAND);
-        if soil && world.block(target).is_air() {
+        let soil: &[u16] = match rules().olden.stems_need_farmland {
+            true => &[blocks::FARMLAND],
+            false => &[blocks::DIRT, blocks::GRASS, blocks::FARMLAND],
+        };
+        if soil.contains(&world.block(target.down()).id()) && world.block(target).is_air() {
             self.alter("grow", dimension, target, BlockState::new(fruit, 0));
         }
     }
@@ -480,10 +483,45 @@ impl Game {
         self.change_block(dimension, pos, next);
     }
 
-    pub fn trample(&mut self, id: i32, dimension: Dimension, pos: BlockPos) {
-        if self.may_press(id, dimension, pos) {
+    fn trample(&mut self, id: i32, dimension: Dimension, pos: BlockPos) {
+        let allowed = self.players.contains_key(&id) || self.level.rule("mobGriefing");
+        if allowed && self.may_press(id, dimension, pos) {
             self.change_block(dimension, pos, BlockState::new(blocks::DIRT, 0));
         }
+    }
+
+    pub fn trample_landing(&mut self, id: i32, distance: f32) {
+        let (dimension, spot, floor) = self.floor_of(id);
+        let soft = floor.id() == blocks::FARMLAND && !rules().olden.steps_trample_crops;
+        if soft && self.random.double() < distance as f64 - 0.5 {
+            self.trample(id, dimension, spot);
+        }
+    }
+
+    pub fn wear_crops(&mut self, id: i32) {
+        let (dimension, spot, floor) = self.floor_of(id);
+        let worn = floor.id() == blocks::FARMLAND && rules().olden.steps_trample_crops;
+        if worn && self.random.below(4) == 0 {
+            self.trample(id, dimension, spot);
+        }
+    }
+
+    pub fn light_underfoot(&mut self, id: i32) {
+        let (dimension, spot, floor) = self.floor_of(id);
+        if floor.id() == blocks::REDSTONE_ORE && self.may_press(id, dimension, spot) {
+            self.light_ore(dimension, spot);
+        }
+    }
+
+    fn floor_of(&self, id: i32) -> (Dimension, BlockPos, BlockState) {
+        let body = self.body(id).unwrap();
+        let spot = BlockPos::containing(body.pos.raised(-0.2));
+
+        (body.dimension, spot, self.world(body.dimension).block(spot))
+    }
+
+    pub fn light_ore(&mut self, dimension: Dimension, pos: BlockPos) {
+        self.change_block(dimension, pos, BlockState::new(blocks::LIT_REDSTONE_ORE, 0));
     }
 
     fn melt(&mut self, dimension: Dimension, pos: BlockPos, state: BlockState) {

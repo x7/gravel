@@ -202,10 +202,7 @@ impl Game {
 
         let dimension = player.body.dimension;
         let below = self.world(dimension).block_at(ground);
-        if below.id() == blocks::FARMLAND && self.random.double() < distance as f64 - 0.5 {
-            self.trample(id, dimension, BlockPos::containing(ground));
-        }
-
+        self.trample_landing(id, distance);
         if below.id() == blocks::SLIME && !self.players[&id].sneaking {
             return;
         }
@@ -319,7 +316,7 @@ impl Game {
 
         self.close_window(id, true);
         self.forget_viewers(id);
-        let (difficulty, level_type) = (self.difficulty, self.level_type());
+        let (difficulty, level_type, seed) = (self.difficulty, self.level_type(), self.level.seed);
         let player = self.players.get_mut(&id).unwrap();
         for pos in player.chunks.drain() {
             player.outgoing.send(wire().unload_chunk(pos));
@@ -327,7 +324,7 @@ impl Game {
 
         player.body.dimension = dimension;
         (player.body.pos, player.body.yaw, player.body.pitch) = (pos, to.yaw, to.pitch);
-        player.send(wire().respawn(dimension.id(), difficulty, player.mode.id(), level_type));
+        player.send(wire().respawn(dimension.id(), difficulty, player.mode.id(), level_type, seed));
         player.send_abilities();
         player.send(wire().held_slot(player.inventory.held));
         self.settle(id);

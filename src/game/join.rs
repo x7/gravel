@@ -182,6 +182,7 @@ impl Game {
             difficulty: self.difficulty,
             max_players: self.config.max_players.min(100) as u8,
             level_type: self.level_type(),
+            seed: self.level.seed,
             reduced_debug: self.level.rule("reducedDebugInfo"),
         }));
         player.send(wire().brand("Gravel"));

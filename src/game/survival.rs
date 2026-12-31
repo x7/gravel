@@ -792,7 +792,7 @@ impl Game {
         let bed = bed.and_then(|bed| self.bed_exit(bed));
         let home = player_home(&self.players[&id]);
         let spot = bed.or(home).unwrap_or_else(|| self.spawn_spot());
-        let (difficulty, level_type) = (self.difficulty, self.level_type());
+        let (difficulty, level_type, seed) = (self.difficulty, self.level_type(), self.level.seed);
         let place = Place {
             dimension: Dimension::Overworld,
             pos: spot,
@@ -830,10 +830,10 @@ impl Game {
         player.shown_speed = (false, 0, 0);
         let dimension = place.dimension.id();
         if from == place.dimension && dimension != 0 {
-            player.send(wire().respawn(0, difficulty, player.mode.id(), level_type));
+            player.send(wire().respawn(0, difficulty, player.mode.id(), level_type, seed));
         }
 
-        player.send(wire().respawn(dimension, difficulty, player.mode.id(), level_type));
+        player.send(wire().respawn(dimension, difficulty, player.mode.id(), level_type, seed));
         player.send_abilities();
         player.send(wire().held_slot(player.inventory.held));
         self.settle(id);

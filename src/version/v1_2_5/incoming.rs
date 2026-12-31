@@ -9,7 +9,7 @@ const RESPAWN: u8 = 0x09;
 const PLACE: u8 = 0x0f;
 const ABILITIES: u8 = 0xca;
 
-fn parts(id: u8) -> Decoded<&'static [Part]> {
+pub fn parts(id: u8) -> Decoded<&'static [Part]> {
     match id {
         LOGIN => Ok(&[Part::Fixed(4), Part::Text, Part::Text, Part::Fixed(11)]),
         HANDSHAKE => Ok(&[Part::Text]),

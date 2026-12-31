@@ -146,7 +146,7 @@ impl Wire for Packets {
         }
     }
 
-    fn respawn(&self, dimension: i32, difficulty: u8, mode: u8, level_type: &str) -> Bytes {
+    fn respawn(&self, dimension: i32, difficulty: u8, mode: u8, level_type: &str, _seed: i64) -> Bytes {
         let writer = PacketWriter::new(0x07).i32(dimension).u8(difficulty).u8(mode);
 
         writer.i16(WORLD_HEIGHT).string(level_type).finish()

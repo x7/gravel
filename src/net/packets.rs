@@ -197,6 +197,7 @@ pub struct JoinGame {
     pub difficulty: u8,
     pub max_players: u8,
     pub level_type: &'static str,
+    pub seed: i64,
     pub reduced_debug: bool,
 }
 
@@ -301,7 +302,7 @@ packets! {
     equipment(entity: i32, slot: i16, item: &Slot) -> Bytes;
     spawn_point(pos: BlockPos) -> Bytes;
     health(health: f32, food: i32, saturation: f32) -> Bytes;
-    respawn(dimension: i32, difficulty: u8, mode: u8, level_type: &str) -> Bytes;
+    respawn(dimension: i32, difficulty: u8, mode: u8, level_type: &str, seed: i64) -> Bytes;
     position(spot: Vec3, yaw: f32, pitch: f32) -> Bytes;
     held_slot(slot: usize) -> Bytes;
     use_bed(entity: i32, pos: BlockPos) -> Bytes;

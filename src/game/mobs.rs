@@ -221,7 +221,7 @@ impl Game {
         let wild = mob.owner.is_none();
         let wanted = |other: &Mob| match mob.kind {
             MobKind::IronGolem | MobKind::SnowMan => other.info().hostile && other.kind != MobKind::Creeper,
-            MobKind::Zombie => other.kind == MobKind::Villager,
+            MobKind::Zombie => other.kind == MobKind::Villager && !rules().wild.mobs_ignore_villages,
             MobKind::Wolf => {
                 wild && matches!(other.kind, MobKind::Sheep | MobKind::Rabbit) || other.kind == MobKind::Skeleton
             }
@@ -264,6 +264,10 @@ impl Game {
         let mob = self.mob_of(id);
         mob.sitting = false;
         let timid = mob.is_animal() && kind != MobKind::Wolf && mob.variant != KILLER_RABBIT;
+        if kind == MobKind::Villager && rules().wild.mobs_ignore_villages {
+            return;
+        }
+
         if timid || matches!(kind, MobKind::Villager | MobKind::Bat | MobKind::Squid) {
             mob.panic = 100;
             mob.wander = None;
@@ -378,7 +382,7 @@ impl Game {
         let mob = entity.mob()?;
         let scary = |other: &Mob| match mob.kind {
             MobKind::Creeper => other.kind == MobKind::Ocelot,
-            MobKind::Villager => other.kind == MobKind::Zombie,
+            MobKind::Villager => other.kind == MobKind::Zombie && !rules().wild.mobs_ignore_villages,
             MobKind::Rabbit => other.kind == MobKind::Wolf,
             _ => false,
         };
@@ -532,7 +536,7 @@ impl Game {
                 entity.body.motion.y = 0.3;
             }
 
-            if let Some(door) = door {
+            if let Some(door) = door.filter(|_| !rules().wild.mobs_ignore_villages) {
                 self.push_door(id, door);
             }
         }
@@ -567,8 +571,9 @@ impl Game {
         let mob = entity.mob_mut().unwrap();
         mob.stuck = [0, mob.stuck + 1][(goal.is_some() && (still || blocked)) as usize];
         self.footsteps(id, moved);
-        if landed.is_some_and(|distance| distance > 0.0) {
+        if let Some(distance) = landed.filter(|distance| *distance > 0.0) {
             self.bounce_sound(id, true);
+            self.trample_landing(id, distance);
         }
 
         if let Some(distance) = landed.filter(|distance| *distance > 3.0) {
@@ -1105,8 +1110,7 @@ impl Game {
         let kind = self.mob_of(id).kind;
         let closed = state.id() != blocks::IRON_DOOR && bottom.is_door() && bottom.meta() & 4 == 0;
         if closed && kind == MobKind::Villager {
-            self.set_quietly(dimension, lower, bottom.with_meta(bottom.meta() | 4));
-            return self.world_event(dimension, lower, 1003, 0, None);
+            return self.turn_door(dimension, lower, None);
         }
 
         if !closed || kind != MobKind::Zombie || self.mob_of(id).target.is_none() {

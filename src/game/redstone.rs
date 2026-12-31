@@ -265,7 +265,11 @@ impl Game {
         spots.dedup();
         spots.iter().for_each(|spot| self.redstone_changed(dimension, *spot));
         if rules().handling.simple_dispensers && gives_power(self.world(dimension).block(pos)) {
-            spots.into_iter().for_each(|spot| self.nudge_dispenser(dimension, spot));
+            spots.iter().for_each(|spot| self.nudge_dispenser(dimension, *spot));
+        }
+
+        if rules().olden.mirrored_doors_stand_open {
+            spots.into_iter().for_each(|spot| self.power_olden_door(dimension, spot));
         }
     }
 
@@ -319,7 +323,8 @@ impl Game {
             blocks::COMMAND_BLOCK => self.trigger_command(dimension, pos),
             blocks::TRIPWIRE | blocks::TRIPWIRE_HOOK => self.check_tripwire(dimension, pos),
             _ if is_diode(state) => self.check_diode(dimension, pos, state),
-            _ if state.is_door() => self.power_door(dimension, pos, state),
+            _ if state.is_door() && !rules().olden.mirrored_doors_stand_open => self.power_door(dimension, pos, state),
+            _ if state.is_fence_gate() && rules().olden.gates_ignore_redstone => {}
             _ if state.is_fence_gate() || matches!(state.id(), blocks::TRAPDOOR | blocks::IRON_TRAPDOOR) => {
                 self.power_flap(dimension, pos, state);
             }
@@ -564,9 +569,32 @@ impl Game {
 
         self.set_quietly(dimension, lower.up(), top.with_meta(top.meta() & !2 | (powered as u8) << 1));
         if powered != (bottom.meta() & 4 != 0) {
-            self.set_quietly(dimension, lower, bottom.with_meta(bottom.meta() ^ 4));
-            self.world_event(dimension, lower, [1006, 1003][powered as usize], 0, None);
+            self.turn_door(dimension, lower, None);
         }
+    }
+
+    fn power_olden_door(&mut self, dimension: Dimension, pos: BlockPos) {
+        let world = self.world(dimension);
+        let state = world.block(pos);
+        if !state.is_door() || state.meta() & 8 != 0 || world.block(pos.up()).id() != state.id() {
+            return;
+        }
+
+        let powered = world.is_powered(pos) || world.is_powered(pos.up());
+        if powered != (state.meta() & 4 != 0) && self.obeys(dimension, pos, powered) {
+            self.turn_door(dimension, pos, None);
+        }
+    }
+
+    pub fn turn_door(&mut self, dimension: Dimension, lower: BlockPos, by: Option<i32>) {
+        let bottom = self.world(dimension).block(lower);
+        let opened = bottom.meta() & 4 == 0;
+        self.set_quietly(dimension, lower, bottom.with_meta(bottom.meta() ^ 4));
+        if rules().olden.mirrored_doors_stand_open {
+            self.set_quietly(dimension, lower.up(), bottom.with_meta(bottom.meta() ^ 4 | 8));
+        }
+
+        self.world_event(dimension, lower, [1006, 1003][opened as usize], 0, by);
     }
 
     fn power_flap(&mut self, dimension: Dimension, pos: BlockPos, state: BlockState) {

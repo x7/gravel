@@ -671,7 +671,7 @@ impl Game {
             damage += self.random.below(damage / 2 + 2);
         }
 
-        if burning {
+        if burning && !rules().olden.arrows_never_ignite {
             self.ignite(target, 100, Some(id));
         }
 

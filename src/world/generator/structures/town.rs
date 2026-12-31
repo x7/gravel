@@ -2,6 +2,7 @@ use super::Site;
 use super::pieces::{Exit, any_facing};
 use super::plan::{Bounds, Spot};
 use crate::random::JavaRandom;
+use crate::version::rules;
 use crate::world::generator::biome;
 use crate::world::position::{BlockPos, ChunkPos, Face};
 
@@ -10,6 +11,7 @@ const FEWEST: usize = 2;
 const DEEPEST_ROAD: i32 = 3;
 const DEEPEST_HOUSE: i32 = 50;
 const WIDEST: i32 = 112;
+const WHEAT: i32 = 2;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Kind {
@@ -63,6 +65,13 @@ const CHOICES: [(Kind, i32, i32, i32); 9] = [
     (Kind::Longhouse, 8, 0, 3),
 ];
 
+fn crops(beds: usize, random: &mut JavaRandom) -> Vec<i32> {
+    match rules().ground.farms_mix_crops {
+        true => (0..beds).map(|_| random.below(5)).collect(),
+        false => vec![WHEAT; beds],
+    }
+}
+
 impl Kind {
     fn size(self) -> Spot {
         match self {
@@ -85,8 +94,8 @@ impl Kind {
         match self {
             Kind::Cottage => vec![random.bool() as i32],
             Kind::Hut => vec![random.bool() as i32, random.below(3)],
-            Kind::WideFarm => (0..4).map(|_| random.below(5)).collect(),
-            Kind::Farm => (0..2).map(|_| random.below(5)).collect(),
+            Kind::WideFarm => crops(4, random),
+            Kind::Farm => crops(2, random),
             _ => Vec::new(),
         }
     }

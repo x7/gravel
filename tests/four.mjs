@@ -3,7 +3,7 @@ import { OldBot, at, hold, stack, stand } from './old_bot.mjs';
 import { isThree, isTwo } from './old_client.mjs';
 
 const version = process.argv[2] ?? '1.4.7';
-const VERSIONS = ['1.4.7', '1.4.5', '1.4.2', '1.3.2', '1.2.5', '1.2.3'];
+const VERSIONS = ['1.4.7', '1.4.5', '1.4.2', '1.3.2', '1.2.5', '1.2.3', '1.1', '1.0'];
 const newest = version === '1.4.7';
 const three = isThree(version);
 const selfish = version === '1.4.2' || three;
@@ -74,7 +74,10 @@ const scenarios = [
     ['dispensers know only the old tricks', async () => {
         await stand(server, alice, 14.5, 4, 18.5);
         await dispense(12, 262, spawned('spawn_entity', 60));
-        await dispense(14, 385, spawned('spawn_entity', 64));
+        if(!['1.1', '1.0'].includes(version)) {
+            await dispense(14, 385, spawned('spawn_entity', 64));
+        }
+
         await dispense(16, 46, dropped(46));
         await dispense(18, 306, dropped(306));
     }],
@@ -171,7 +174,8 @@ const scenarios = [
     }]
 ];
 
-const known = scenarios.filter(([name]) => !isTwo(version) || name !== 'steps are heard');
+const unknown = { 'steps are heard': isTwo(version), 'babies hatch as babies': version === '1.0' };
+const known = scenarios.filter(([name]) => !unknown[name]);
 const failed = await run(`four ${version}`, known);
 const broken = alice.log.filter(([name]) => name === 'error' || name === 'kick_disconnect');
 check(broken.length === 0, JSON.stringify(broken));

@@ -1,4 +1,4 @@
-use crate::version::rules;
+use crate::version::{self, rules};
 use std::collections::HashMap;
 use std::sync::LazyLock;
 
@@ -206,8 +206,8 @@ impl BlockState {
 
     pub fn is_replaceable(self) -> bool {
         match self.id() {
-            AIR | FLOWING_WATER | WATER | FLOWING_LAVA | LAVA | DEAD_BUSH | FIRE | VINE => true,
-            TALL_GRASS => true,
+            AIR | FLOWING_WATER | WATER | FLOWING_LAVA | LAVA | FIRE | VINE => true,
+            TALL_GRASS | DEAD_BUSH => !rules().olden.tall_grass_stays,
             SNOW_LAYER => self.meta() & 7 == 0,
             DOUBLE_PLANT => matches!(self.meta(), 2 | 3),
             _ => false,
@@ -376,6 +376,12 @@ fn load() -> Vec<Option<BlockInfo>> {
     for entry in known(&list) {
         let id = entry["id"].as_u64().unwrap() as usize;
         ret[id] = Some(read_block(entry, &speeds, &collisions));
+    }
+
+    for (id, boxes) in version::current().data.own_boxes {
+        if let Some(block) = &mut ret[*id as usize] {
+            block.shapes = boxes.iter().map(|list| list.to_vec()).collect();
+        }
     }
 
     ret

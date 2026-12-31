@@ -3,7 +3,7 @@ import { OldBot, at, hold, speakLike, stack, stand } from './old_bot.mjs';
 import { PROTOCOLS, isFive, isFour, isThree, isTwo } from './old_client.mjs';
 
 const part = Number(process.argv[2] ?? 0);
-const version = ['1.7.10', '1.7.5', '1.6.4', '1.6.1', '1.5.2', '1.4.7', '1.4.2', '1.3.2', '1.2.5', '1.2.3'][Math.floor(part / 2)];
+const version = ['1.7.10', '1.7.5', '1.6.4', '1.6.1', '1.5.2', '1.4.7', '1.4.2', '1.3.2', '1.2.5', '1.2.3', '1.1', '1.0'][Math.floor(part / 2)];
 const ancient = Boolean(PROTOCOLS[version]);
 const four = isFour(version);
 const WAKES = ancient ? 3 : 2;
@@ -17,6 +17,9 @@ const alice = await new OldBot(server, 'Alice').join();
 const { client } = alice;
 
 const place = (...lines) => server.process.stdin.write(`${lines.join('\n')}\n`);
+const oldest = ['1.1', '1.0'].includes(version);
+const DARK = oldest ? ['golden_rail', 0] : ['redstone_lamp', 0];
+const LIT = oldest ? ['golden_rail', 8] : ['lit_redstone_lamp', 0];
 const row = (from, to, line) => Array.from({ length: to - from + 1 }, (_, idx) => line(from + idx));
 
 async function is(x, y, z, block, meta = -1) {
@@ -49,9 +52,12 @@ async function brew(ingredient, damage) {
     });
     const spot = Number(from.split(':')[1]);
     await alice.click(spot, alice.slots[from]);
-    const ready = alice.next('set_slot', () => {}, done, 25000);
+    const ready = alice.next('set_slot', () => {}, done, 35000);
     await alice.click(3);
+    const start = Date.now();
     await ready;
+    const took = Math.round((Date.now() - start) / 10000);
+    check(took === (version === '1.0' ? 3 : 2), `took ${took}0 seconds`);
 }
 
 const play = [
@@ -101,20 +107,20 @@ const play = [
         await server.command('setblock 1 4 31 redstone_wire');
         await server.command('setblock 2 4 31 unpowered_repeater 1');
         await server.command(`setblock 3 4 31 ${four ? 'redstone_wire' : 'unpowered_comparator 1'}`);
-        await server.command('setblock 4 4 31 redstone_lamp');
+        await server.command(`setblock 4 4 31 ${DARK[0]}`);
         alice.use(0, 4, 31, 1);
         await becomes(1, 4, 31, 'redstone_wire', 15);
-        await becomes(4, 4, 31, 'lit_redstone_lamp');
+        await becomes(4, 4, 31, ...LIT);
         alice.use(0, 4, 31, 1);
-        await becomes(4, 4, 31, 'redstone_lamp');
+        await becomes(4, 4, 31, ...DARK);
     }],
     ['a pressure plate and a button work', async () => {
         await server.command('setblock 10 4 31 stone_pressure_plate');
-        await server.command('setblock 11 4 31 redstone_lamp');
+        await server.command(`setblock 11 4 31 ${DARK[0]}`);
         await stand(server, alice, 10.5, 4, 31.5);
-        await becomes(11, 4, 31, 'lit_redstone_lamp');
+        await becomes(11, 4, 31, ...LIT);
         await stand(server, alice, 13.5, 4, 29.5);
-        await becomes(11, 4, 31, 'redstone_lamp');
+        await becomes(11, 4, 31, ...DARK);
         await server.command('setblock 14 4 31 stone');
         await server.command('setblock 14 4 30 stone_button 4');
         alice.use(14, 4, 30, 2);
@@ -276,7 +282,16 @@ const living = [
         place('setblock 50 4 23 iron_block', 'setblock 50 5 23 iron_block');
         place('setblock 49 5 23 iron_block', 'setblock 51 5 23 iron_block');
         await hold(server, alice, 'pumpkin', stack(86));
-        await mob(99, () => alice.use(50, 5, 23, 1, stack(86)));
+        const from = alice.log.length;
+        const build = () => alice.use(50, 5, 23, 1, stack(86));
+        if(!oldest) {
+            return mob(99, build);
+        }
+
+        build();
+        await sleep(1000);
+        const came = alice.log.slice(from).some(([name]) => name === 'spawn_entity_living');
+        check(await is(50, 6, 23, 'pumpkin') && !came, 'something came to life');
     }],
     ['fights a wither', async () => {
         await server.command('gamemode 1 Alice');

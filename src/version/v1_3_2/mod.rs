@@ -2,6 +2,7 @@ pub mod incoming;
 pub mod wire;
 
 use super::v1_4_5::NETHER_BRICK_SLAB;
+use super::v1_7_10::CRACKED_BRICKS;
 use super::{Data, Gear, Ground, Handling, Missing, OwnRecipe, Rare, Rules, Version, Wild, v1_4_2};
 use crate::data::items::{COMPASS, PAPER};
 use crate::data::{blocks, effects, items};
@@ -80,6 +81,7 @@ pub const RULES: Rules = Rules {
     },
     ground: Ground {
         silverfish_veins: 0,
+        farms_mix_crops: false,
         starts_mine: |random| random.below(100) == 0,
         ..v1_4_2::RULES.ground
     },
@@ -103,6 +105,7 @@ pub const STRONG_STEW: (i16, i32, f32) = (items::MUSHROOM_STEW, 8, 9.6);
 pub const DATA: Data = Data {
     unknown_ids: &[137..=199, 389..=1000, 2267..=2267],
     unknown_recipes: &[
+        CRACKED_BRICKS,
         (blocks::STONE_BUTTON as i16, 0),
         (blocks::SNOW_LAYER as i16, 0),
         (blocks::STONE_SLAB as i16, NETHER_BRICK_SLAB),

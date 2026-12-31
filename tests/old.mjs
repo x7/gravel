@@ -9,12 +9,13 @@ import { OldBot, at, hold, speakLike, stack, stand } from './old_bot.mjs';
 
 const REFUSED = /Unknown command|There is no|not a mob|cannot/i;
 
-const VERSIONS = ['1.7.10', '1.7.5', '1.6.4', '1.6.2', '1.6.1', '1.5.2', '1.5.1', '1.4.7', '1.4.5', '1.4.3', '1.4.2', '1.3.2', '1.2.5', '1.2.3'];
+const VERSIONS = ['1.7.10', '1.7.5', '1.6.4', '1.6.2', '1.6.1', '1.5.2', '1.5.1', '1.4.7', '1.4.5', '1.4.3', '1.4.2', '1.3.2', '1.2.5', '1.2.3', '1.1', '1.0'];
 const version = process.argv[2] ?? '1.7.10';
 const byName = version !== '1.7.10';
 const ancient = Boolean(PROTOCOLS[version]);
 const five = isFive(version);
 const three = isThree(version);
+const columns = ['1.1', '1.0'].includes(version);
 const UNKNOWN_IN_1_3 = ['turns item frames in quarters', 'places a head', 'fills a flower pot and turns a skull', 'renames in an anvil', 'edits a command block'];
 const UNKNOWN_IN_1_2 = ['trades with villagers'];
 const options = { top: { version, gamemode: 'survival' } };
@@ -26,7 +27,7 @@ const alice = await new OldBot(server, 'Alice').join();
 const bob = await new OldBot(server, 'Bob').join();
 
 function chunk(folder, x, z) {
-    const region = readFileSync(join(server.folder, folder, 'region', `r.${x >> 5}.${z >> 5}.mca`));
+    const region = readFileSync(join(server.folder, folder, 'region', `r.${x >> 5}.${z >> 5}.${columns ? 'mcr' : 'mca'}`));
     const start = (region.readUInt32BE(4 * ((x & 31) + (z & 31) * 32)) >> 8) * 4096;
     const data = inflateSync(region.subarray(start + 5, start + 4 + region.readUInt32BE(start)));
 
@@ -73,7 +74,7 @@ const scenarios = [
         await hold(server, alice, 'log 1 1', stack(17, 1, 1));
         await alice.click(36, stack(17, 1, 1));
         await alice.next('set_slot', () => alice.click(1), ({ slot, item }) => slot === 0 && item.blockId === 5);
-        check(alice.slots['0:0'].itemCount === 4 && alice.slots['0:0'].itemDamage === Number(version !== '1.2.3'), 'four planks');
+        check(alice.slots['0:0'].itemCount === 4 && alice.slots['0:0'].itemDamage === Number(!(columns || version === '1.2.3')), 'four planks');
         await alice.click(0, alice.slots['0:0']);
         await alice.click(37);
         alice.close();

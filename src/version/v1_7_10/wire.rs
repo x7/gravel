@@ -30,7 +30,7 @@ use crate::world::level::Border;
 use crate::world::position::{BlockPos, ChunkPos, Vec3};
 
 const EYES: f64 = 1.62;
-const CHUNK: i32 = 0x21;
+pub const CHUNK: i32 = 0x21;
 const CHUNK_HEADER: usize = 14;
 const SIGN_LINE: usize = 15;
 const LISTED_NAME: usize = 16;

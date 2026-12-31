@@ -16,7 +16,6 @@ use crate::world::position::{BlockPos, Face, Vec3};
 use crate::{fire, refused};
 
 const COOK_TICKS: i32 = 200;
-const BREW_TICKS: i32 = 400;
 const HOPPER_PAUSE: i32 = 8;
 
 #[derive(Clone, Copy, PartialEq)]
@@ -180,7 +179,7 @@ fn tick_brewing(brewing: &mut Brewing) -> bool {
     let ingredient = brewing.slots[3].as_ref().map_or(0, |stack| stack.id);
     if brewing.time_left == 0 {
         if can_brew(brewing) {
-            brewing.time_left = BREW_TICKS;
+            brewing.time_left = rules().olden.brewing_ticks;
             brewing.ingredient = ingredient;
         }
 

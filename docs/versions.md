@@ -4,7 +4,7 @@ The game code never asks which version is running. It asks for a rule, like `rul
 
 `src/version/v1_7_10` is a complete example, and `src/version/v1_7_5.rs` and `src/version/v1_6_1.rs` show how small a version can be when it is close to another one.
 
-Versions build on each other: 1.2 only lists what differs from 1.3, 1.3 only lists what differs from 1.4, 1.4 only lists what differs from 1.5, 1.5 only what differs from 1.6, 1.6 only what differs from 1.7, and 1.7 only what differs from 1.8.
+Versions build on each other: 1.0 only lists what differs from 1.1, 1.1 only lists what differs from 1.2, 1.2 only lists what differs from 1.3, 1.3 only lists what differs from 1.4, 1.4 only lists what differs from 1.5, 1.5 only what differs from 1.6, 1.6 only what differs from 1.7, and 1.7 only what differs from 1.8.
 
 ## The parts of a version
 
@@ -36,9 +36,13 @@ Versions build on each other: 1.2 only lists what differs from 1.3, 1.3 only lis
 
 `missing_commands` and `missing_game_rules` hold what came right after the version, and point to the list of the next newer one.
 
-`own_recipes` holds recipes only that version has, `own_foods` foods that fill differently, and `never_stacked` the items it does not stack. `own_shapes` in `Ground` holds biomes with other heights.
+`own_recipes` holds recipes only that version has, `own_foods` foods that fill differently, `never_stacked` the items it does not stack, and `own_boxes` the blocks with other collision boxes, one list per metadata value. `own_shapes` in `Ground` holds biomes with other heights.
+
+Lists can not be spread like the rest. `with` adds entries to the list of another version.
 
 A version without JSON files of its own can leave things out of another version's with `unknown_ids`, `unknown_recipes` and `unknown_enchantments`.
+
+Before 1.2 worlds are saved in the older `.mcr` files and are 128 blocks high, which `saves_columns` and `build_height` switch on.
 
 Items a version does not have are left out of its chests and of what mobs drop on their own.
 
@@ -47,7 +51,7 @@ Commands a version does not have are hidden from players and command blocks. The
 ## Checking it
 
 - `GRAVEL_VERSION=1.x cargo test` runs the unit tests as that version.
-- `tests/old.mjs` and `tests/old_play.mjs` play 1.2 to 1.7 with a small client, `tests/old_client.mjs` speaks the packets of 1.2 to 1.6 and `tests/four.mjs` checks what only 1.2 to 1.4 do. Copy the parts you need for the new version.
+- `tests/old.mjs` and `tests/old_play.mjs` play 1.0 to 1.7 with a small client, `tests/old_client.mjs` speaks the packets of 1.0 to 1.6 and `tests/four.mjs` checks what only 1.0 to 1.4 do. `tests/first.mjs` checks where 1.0 and 1.1 differ. Copy the parts you need for the new version.
 - `src/world/generator/reference.rs` compares generated worlds with worlds made by a real server. Put those in a folder and run:
 
   ```sh

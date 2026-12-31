@@ -164,7 +164,8 @@ fn floor_height(bounds: Bounds, site: &dyn Site) -> i32 {
     let area = tile(x, z);
     let (right, front) = (bounds.high.x.min(area.high.x), bounds.high.z.min(area.high.z));
     let spots = (bounds.low.x..=right).flat_map(|x| (bounds.low.z..=front).map(move |z| (x, z)));
-    let heights: Vec<i32> = spots.map(|(x, z)| site.floor(x, z).max(64)).collect();
+    let lowest = rules().rooms.lowest_house;
+    let heights: Vec<i32> = spots.map(|(x, z)| site.floor(x, z).max(lowest)).collect();
 
     heights.iter().sum::<i32>() / heights.len() as i32
 }
@@ -233,6 +234,17 @@ fn was_wet(part: &Part, current: (i32, i32), site: &dyn Site) -> bool {
     })
 }
 
+fn span(parts: &[Part]) -> Option<Bounds> {
+    parts.iter().map(|part| part.bounds).reduce(|whole, bounds| {
+        let (low, high) = (whole.low, whole.high);
+
+        Bounds::between(
+            BlockPos::new(low.x.min(bounds.low.x), low.y.min(bounds.low.y), low.z.min(bounds.low.z)),
+            BlockPos::new(high.x.max(bounds.high.x), high.y.max(bounds.high.y), high.z.max(bounds.high.z)),
+        )
+    })
+}
+
 impl Structures {
     fn parts(&self, kind: Kind, pos: ChunkPos, site: &dyn Site) -> Parts {
         let mut known = self.parts.lock().unwrap();
@@ -252,8 +264,8 @@ impl Structures {
         let mut village = false;
         for (kind, start) in self.starts(origin, site) {
             let parts = self.parts(kind, start, site);
+            village |= kind == Kind::Village && span(parts.get().unwrap()).is_some_and(|span| span.overlaps(&area));
             for part in parts.get().unwrap().iter().filter(|part| part.bounds.overlaps(&area)) {
-                village |= kind == Kind::Village;
                 let sunk = part.dry
                     && (is_wet(part, area, |pos| canvas.block(pos)) || was_wet(part, (origin.x, origin.z), site));
                 if !sunk {

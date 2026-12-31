@@ -240,8 +240,12 @@ impl Painter<'_> {
 
     pub fn pave(&mut self, x: i32, z: i32) {
         let top = self.canvas.on_floor(x, z).down();
-        if self.reaches(BlockPos::new(x, 64, z)) {
-            self.canvas.set(top, self.skinned(BlockState::new(blocks::GRAVEL, 0)));
+        if !self.reaches(BlockPos::new(x, 64, z)) {
+            return;
+        }
+
+        self.canvas.set(top, self.skinned(BlockState::new(blocks::GRAVEL, 0)));
+        if rules().rooms.firm_roads {
             self.canvas.set(top.down(), self.skinned(BlockState::new(blocks::COBBLESTONE, 0)));
         }
     }

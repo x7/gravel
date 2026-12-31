@@ -4,7 +4,7 @@ use std::thread;
 
 use crossbeam_channel::{Receiver, Sender, unbounded};
 
-use super::chunk::Chunk;
+use super::chunk::{Chunk, UNKNOWN_BIOME};
 use super::generator::Generator;
 use super::light::light_chunk;
 use super::position::{BlockPos, ChunkPos};
@@ -91,6 +91,10 @@ impl ChunkLoader {
         self.shared.generate(pos)
     }
 
+    pub fn warmth(&self, biome: u8, pos: BlockPos) -> f32 {
+        self.shared.generator.warmth(biome, pos)
+    }
+
     pub fn spawn_height(&self) -> Option<BlockPos> {
         self.shared.generator.find_spawn()
     }
@@ -139,7 +143,8 @@ impl Shared {
         }
 
         match self.storage.load(pos, self.has_sky) {
-            Ok(Some((chunk, ticks))) => {
+            Ok(Some((mut chunk, ticks))) => {
+                self.name_biomes(&mut chunk);
                 return Loaded {
                     chunk,
                     ticks,
@@ -161,6 +166,16 @@ impl Shared {
             ticks,
             fresh: true,
         }
+    }
+
+    fn name_biomes(&self, chunk: &mut Chunk) {
+        if !chunk.biomes.contains(&UNKNOWN_BIOME) {
+            return;
+        }
+
+        let made = self.generator.biomes(chunk.pos);
+        let unknown = chunk.biomes.iter_mut().zip(made).filter(|(biome, _)| **biome == UNKNOWN_BIOME);
+        unknown.for_each(|(biome, made)| *biome = made);
     }
 
     fn generate(&self, pos: ChunkPos) -> Chunk {

@@ -7,6 +7,7 @@ use crate::nbt::Compound;
 use crate::version::rules;
 use crate::world::generator::trees::Ground;
 use crate::world::position::Face;
+use crate::world::shapes::door_halves;
 
 const AIR: BlockState = BlockState::AIR;
 const COBBLE: BlockState = BlockState::new(blocks::COBBLESTONE, 0);
@@ -49,8 +50,8 @@ fn door(painter: &mut Painter, [x, y, z]: Spot) {
         let beside = pos.side(side);
         [beside, beside.up()].into_iter().filter(|pos| is_full(painter.canvas.block(*pos))).count()
     };
-    let hinge = (solid(right) > solid(right.opposite())) as u8;
-    painter.door([x, y, z], blocks::WOODEN_DOOR, [meta, 8 | hinge]);
+    let hinge = solid(right) > solid(right.opposite());
+    painter.door([x, y, z], blocks::WOODEN_DOOR, door_halves(meta, hinge));
 }
 
 fn doorstep(painter: &mut Painter, x: i32) {
@@ -380,7 +381,9 @@ fn smithy(painter: &mut Painter) {
     painter.set([1, 1, 5], PLANKS);
     painter.set([2, 1, 5], stairs(2));
     painter.set([1, 1, 4], stairs(1));
-    painter.chest([5, 1, 5], Loot::Smithy, 3, 6);
+    if rules().rooms.smithy_chests {
+        painter.chest([5, 1, 5], Loot::Smithy, 3, 6);
+    }
     (6..=8).for_each(|x| doorstep(painter, x));
     ground(painter, [10, 7], 6, COBBLE);
     villager(painter, [7, 1, 1], Some(SMITH));

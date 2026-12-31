@@ -563,7 +563,7 @@ impl Decorator<'_> {
 
     fn after(&mut self) {
         match self.biome {
-            DESERT | DESERT_HILLS if self.random.below(1000) == 0 => {
+            DESERT | DESERT_HILLS if rules().ground.wells && self.random.below(1000) == 0 => {
                 let pos = self.ground();
                 features::desert_well(self.canvas, pos.up());
             }

@@ -4,6 +4,7 @@ use std::sync::Arc;
 use super::structures::{Plan, put};
 use super::trees::Ground;
 use crate::data::blocks::{self, BlockState};
+use crate::version::rules;
 use crate::world::chunk::Chunk;
 use crate::world::position::{BlockPos, ChunkPos};
 
@@ -73,10 +74,11 @@ impl Canvas {
     }
 
     pub fn sky_light(&self, pos: BlockPos) -> i32 {
-        let above = (pos.y..self.height(pos.x, pos.z)).map(|y| self.block(BlockPos::new(pos.x, y, pos.z)));
-        let shade: i32 = above.map(|state| state.opacity() as i32).sum();
+        let step = rules().ground.shade_deepens as i32;
+        let above = (pos.y..self.height(pos.x, pos.z)).rev();
+        let shades = above.map(|y| self.block(BlockPos::new(pos.x, y, pos.z)).opacity() as i32);
 
-        (15 - shade).max(0)
+        shades.fold(15, |light, shade| light - shade.max((light < 15) as i32 * step)).max(0)
     }
 
     #[cfg(test)]

@@ -6,6 +6,7 @@ use crate::game::block_entity::BlockEntity;
 use crate::nbt::Compound;
 
 pub const BIOMES: usize = 256;
+pub const UNKNOWN_BIOME: u8 = 255;
 pub const SECTION_BLOCKS: usize = 4096;
 pub const LIGHT_BYTES: usize = 2048;
 
@@ -30,15 +31,15 @@ pub struct Chunk {
     pub inhabited: i64,
 }
 
-fn section_index(x: usize, y: usize, z: usize) -> usize {
+pub fn section_index(x: usize, y: usize, z: usize) -> usize {
     (y & 15) << 8 | z << 4 | x
 }
 
-fn nibble(data: &[u8; LIGHT_BYTES], index: usize) -> u8 {
+pub fn nibble(data: &[u8], index: usize) -> u8 {
     data[index >> 1] >> ((index & 1) * 4) & 15
 }
 
-fn set_nibble(data: &mut [u8; LIGHT_BYTES], index: usize, value: u8) {
+pub fn set_nibble(data: &mut [u8], index: usize, value: u8) {
     let shift = (index & 1) * 4;
     let byte = &mut data[index >> 1];
     *byte = *byte & !(15 << shift) | value << shift;

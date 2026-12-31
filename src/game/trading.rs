@@ -483,7 +483,7 @@ impl Game {
             }
         }
 
-        if (tick + id as i64) % 200 == 0 {
+        if (tick + id as i64) % 200 == 0 && !rules().wild.mobs_ignore_villages {
             self.tend_village(id);
         }
     }
