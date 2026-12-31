@@ -11,7 +11,7 @@ use crate::data::items;
 use crate::fire;
 use crate::item::{ItemStack, take_from};
 use crate::nbt::Tag;
-use crate::version::wire;
+use crate::version::{rules, wire};
 use crate::world::Dimension;
 use crate::world::position::BlockPos;
 
@@ -23,7 +23,8 @@ impl Game {
             0 => self.start_digging(id, pos, face),
             1 => self.stop_digging(id),
             2 => self.finish_digging(id, pos),
-            3 | 4 => self.drop_held(id, status == 3),
+            3 if rules().handling.drops_whole_stacks => self.drop_held(id, true),
+            4 => self.drop_held(id, false),
             5 => self.release_item(id),
             _ => {}
         }
@@ -104,6 +105,7 @@ impl Game {
             pos,
             started,
             stage: -1,
+            released: false,
         });
     }
 
@@ -148,8 +150,11 @@ impl Game {
         let held = player.inventory.held_item().as_ref();
         let mut speed = held.and_then(|stack| state.info().speeds.get(&stack.id)).copied().unwrap_or(1.0);
         let efficiency = held.map_or(0, |stack| stack.enchantment(enchant::EFFICIENCY)) as f32;
-        if speed > 1.0 && efficiency > 0.0 {
-            speed += efficiency * efficiency + 1.0;
+        let elsewhere = rules().handling.efficiency_elsewhere;
+        let harvests = Tool { stack: held }.can_harvest(state);
+        if efficiency > 0.0 && (harvests || elsewhere == 0.0) {
+            let share = [elsewhere, 1.0][(speed > 1.0) as usize];
+            speed += (efficiency * efficiency + 1.0) * share;
         }
 
         speed *= 1.0 + 0.2 * player.living.level(effects::HASTE) as f32;
@@ -165,7 +170,7 @@ impl Game {
             speed /= 5.0;
         }
 
-        let divisor = match (Tool { stack: held }).can_harvest(state) {
+        let divisor = match harvests {
             true => 30.0,
             false => 100.0,
         };
@@ -183,16 +188,29 @@ impl Game {
     fn finish_digging(&mut self, id: i32, pos: BlockPos) {
         let player = &self.players[&id];
         let dimension = player.body.dimension;
-        let started = player.digging.as_ref().filter(|digging| digging.pos == pos).map(|digging| digging.started);
-        self.stop_digging(id);
-        let state = self.world(dimension).block(pos);
-        let elapsed = started.map_or(0, |started| self.tick - started + 1);
-        let done = self.dig_progress(id, state) * elapsed as f32 >= 0.7;
-        if !done || !self.can_reach(id, pos) || !self.may_build(id, pos) {
+        let Some(digging) = player.digging.as_ref().filter(|digging| digging.pos == pos) else {
+            return self.world_mut(dimension).resend(pos);
+        };
+
+        let started = digging.started;
+        if !self.can_reach(id, pos) || !self.may_build(id, pos) {
+            self.stop_digging(id);
             return self.world_mut(dimension).resend(pos);
         }
 
+        if self.dug_since(id, pos, started) < 0.7 {
+            self.players.get_mut(&id).unwrap().digging.as_mut().unwrap().released = true;
+            return self.world_mut(dimension).resend(pos);
+        }
+
+        self.stop_digging(id);
         self.break_by_player(id, pos);
+    }
+
+    fn dug_since(&self, id: i32, pos: BlockPos, started: i64) -> f32 {
+        let state = self.world(self.players[&id].body.dimension).block(pos);
+
+        self.dig_progress(id, state) * (self.tick - started + 1) as f32
     }
 
     pub fn tick_digging(&mut self, id: i32) {
@@ -201,13 +219,18 @@ impl Game {
             return;
         };
 
-        let (pos, started, stage) = (digging.pos, digging.started, digging.stage);
+        let (pos, started, stage, released) = (digging.pos, digging.started, digging.stage, digging.released);
         let state = self.world(player.body.dimension).block(pos);
         if state.is_air() {
             return self.stop_digging(id);
         }
 
-        let progress = self.dig_progress(id, state) * (self.tick - started + 1) as f32;
+        let progress = self.dug_since(id, pos, started);
+        if released && progress >= 1.0 {
+            self.stop_digging(id);
+            return self.break_by_player(id, pos);
+        }
+
         let now = ((progress * 10.0) as i8).min(9);
         if now == stage {
             return;

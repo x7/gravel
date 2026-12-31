@@ -129,6 +129,15 @@ impl World {
         self.chunks.get_mut(&pos)
     }
 
+    pub fn live_in(&mut self, pos: ChunkPos) {
+        const WORTH_SAVING: i64 = 6000;
+
+        if let Some(chunk) = self.chunk_mut(pos) {
+            chunk.inhabited += 1;
+            chunk.dirty |= chunk.inhabited % WORTH_SAVING == 0;
+        }
+    }
+
     pub fn chunk_positions(&self) -> Vec<ChunkPos> {
         self.chunks.keys().copied().collect()
     }

@@ -4,6 +4,7 @@ use serde_json::Value;
 
 use super::{blocks, items, smelting, special, table};
 use crate::item::{ItemStack, Slot};
+use crate::version;
 
 pub const ANY: i16 = -1;
 
@@ -111,11 +112,18 @@ fn read_recipe(entry: &Value) -> Option<Recipe> {
     })
 }
 
+fn is_known(recipe: &Recipe) -> bool {
+    let result = &recipe.result;
+    let mut ids = recipe.parts.iter().flatten().map(|part| part.id).chain([result.id]);
+
+    ids.all(items::exists) && !version::current().data.unknown_recipes.contains(&(result.id, result.damage))
+}
+
 fn load() -> Vec<Recipe> {
     let list = table(|data| data.recipes);
     let entries = list.as_object().unwrap().values().flat_map(|group| group.as_array().unwrap());
 
-    entries.filter_map(read_recipe).chain(smelting::recipes()).collect()
+    entries.filter_map(read_recipe).chain(smelting::recipes()).filter(is_known).collect()
 }
 
 pub fn all() -> RwLockReadGuard<'static, Vec<Recipe>> {

@@ -12,7 +12,51 @@ pub struct Strike {
     pub critical: bool,
 }
 
+pub struct Protection {
+    pub general: Shield,
+    pub fire: Shield,
+    pub fall: Shield,
+    pub blast: Shield,
+    pub projectile: Shield,
+}
+
+#[derive(Clone, Copy)]
+pub struct Shield {
+    pub factor: f32,
+    pub times: i32,
+}
+
+impl Shield {
+    const fn new(factor: f32, times: i32) -> Self {
+        Shield { factor, times }
+    }
+
+    pub fn points(self, level: i32) -> i32 {
+        let base = (6 + level * level) as f32 / 3.0;
+
+        (base * self.factor).floor() as i32 * self.times
+    }
+}
+
+pub const PROTECTION: Protection = Protection {
+    general: Shield::new(0.75, 1),
+    fire: Shield::new(1.25, 1),
+    fall: Shield::new(2.5, 1),
+    blast: Shield::new(1.5, 1),
+    projectile: Shield::new(1.5, 1),
+};
+
+pub const STRONG_PROTECTION: Protection = Protection {
+    general: Shield::new(1.5, 1),
+    fire: Shield::new(1.5, 1),
+    fall: Shield::new(1.5, 2),
+    blast: Shield::new(1.5, 1),
+    projectile: Shield::new(1.5, 1),
+};
+
 pub struct Fight {
+    pub protection: Protection,
+    pub armor_perks: bool,
     pub strike: fn(&Strike, &mut Random) -> (f32, f32),
     pub whole_hearts: bool,
     pub hurt_zombies_rage: bool,
@@ -24,6 +68,8 @@ pub struct Fight {
 }
 
 pub const MODERN: Fight = Fight {
+    protection: PROTECTION,
+    armor_perks: true,
     strike: modern_strike,
     whole_hearts: false,
     hurt_zombies_rage: false,

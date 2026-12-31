@@ -9,7 +9,7 @@ import { OldBot, at, hold, speakLike, stack, stand } from './old_bot.mjs';
 
 const REFUSED = /Unknown command|There is no|not a mob|cannot/i;
 
-const VERSIONS = ['1.7.10', '1.7.5', '1.6.4', '1.6.2', '1.6.1', '1.5.2', '1.5.1'];
+const VERSIONS = ['1.7.10', '1.7.5', '1.6.4', '1.6.2', '1.6.1', '1.5.2', '1.5.1', '1.4.7', '1.4.5', '1.4.3', '1.4.2'];
 const version = process.argv[2] ?? '1.7.10';
 const byName = version !== '1.7.10';
 const ancient = Boolean(PROTOCOLS[version]);
@@ -264,9 +264,10 @@ const scenarios = [
         await server.command('clear Alice');
     }],
     ['edits a command block', async () => {
-        await server.command('setblock 4 4 16 command_block');
-        await server.command('op Alice');
         await server.command('gamemode 1 Alice');
+        await hold(server, alice, 'command_block', stack(137));
+        await alice.next('block_change', () => alice.use(4, 3, 16, 1, stack(137)), data => at(data, 4, 4, 16) && data.type === 137);
+        await server.command('op Alice');
         const line = 'say from a block';
         const text = ancient
             ? Buffer.concat([Buffer.from([0, line.length]), Buffer.from(line, 'utf16le').swap16()])

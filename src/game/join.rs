@@ -15,7 +15,7 @@ use crate::nbt::{Compound, Tag};
 use crate::net::packets::{JoinGame, Listed};
 use crate::net::{self, Joined, PacketSender, Profile, Question, Status, format_uuid};
 use crate::text;
-use crate::version::wire;
+use crate::version::{rules, wire};
 use crate::world::Dimension;
 use crate::world::level::{double_list, read_player, write_player};
 use crate::world::position::{BlockPos, Vec3};
@@ -157,7 +157,7 @@ impl Game {
 
         self.send_scores(id);
         self.settle(id);
-        let line = format!("§e{} joined the game", self.styled_name(id));
+        let line = self.travel_line(id, "joined");
         if let Some(line) = self.line_for("join", id, line) {
             self.broadcast(&line);
         }
@@ -230,13 +230,19 @@ impl Game {
         free.unwrap_or(spawn).middle()
     }
 
+    fn travel_line(&self, id: i32, verb: &str) -> String {
+        let end = ["", "."][rules().handling.joins_end_with_dot as usize];
+
+        format!("§e{} {verb} the game{end}", self.styled_name(id))
+    }
+
     pub fn kick(&mut self, id: i32, reason: &str) {
         if self.players.get(&id).is_none_or(|player| player.kicked.is_some()) {
             return;
         }
 
         let reply = match self.wants("kick") {
-            true => fire!(self, "kick", id, reason, format!("§e{} left the game", self.styled_name(id))),
+            true => fire!(self, "kick", id, reason, self.travel_line(id, "left")),
             false => None,
         };
         if reply.as_ref().is_some_and(Tag::is_refusal) {
@@ -252,7 +258,7 @@ impl Game {
 
     pub fn remove_player(&mut self, id: i32) {
         let line = match self.players.contains_key(&id) {
-            true => format!("§e{} left the game", self.styled_name(id)),
+            true => self.travel_line(id, "left"),
             false => return,
         };
         let line = self.line_for("quit", id, line);

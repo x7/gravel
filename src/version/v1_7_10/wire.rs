@@ -91,7 +91,7 @@ pub fn shortened(text: &str, limit: usize) -> String {
     text.chars().take(limit).collect()
 }
 
-pub fn map_parts(scale: u8, icons: &[Icon], pixels: Option<(u8, u8, Vec<u8>)>) -> Vec<Vec<u8>> {
+fn map_parts(scale: u8, icons: &[Icon], pixels: Option<(u8, u8, Vec<u8>)>) -> Vec<Vec<u8>> {
     const PIXELS: u8 = 0;
     const ICONS: u8 = 1;
     const SCALE: u8 = 2;
@@ -126,6 +126,8 @@ fn squeezed(data: &[u8]) -> Vec<u8> {
 
     encoder.finish().unwrap()
 }
+
+const CHILDHOOD: i32 = 24000;
 
 impl Wire for Packets {
     fn based_on(&self) -> &dyn Wire {
@@ -199,7 +201,7 @@ impl Wire for Packets {
             (Field::NameShown, _) => (11, value.clone()),
             (Field::FrameItem, _) => (2, value.clone()),
             (Field::FrameTurn, Meta::Byte(turn)) => (3, Meta::Byte(turn / 2)),
-            (Field::Age, Meta::Byte(age)) => (12, Meta::Int(*age as i32)),
+            (Field::Age, Meta::Byte(age)) => (12, Meta::Int(*age as i32 * CHILDHOOD)),
             (Field::Collar, Meta::Byte(dye)) => (20, Meta::Byte(15 - dye)),
             (Field::Skin, Meta::Byte(parts)) => (16, Meta::Byte([HIDDEN_CAPE, 0][*parts as usize & 1])),
             (Field::Carried, Meta::Short(state)) => {
@@ -546,10 +548,11 @@ impl Wire for Packets {
     }
 
     fn map(&self, id: i16, scale: u8, icons: &[Icon], pixels: Option<(u8, u8, Vec<u8>)>) -> Vec<Bytes> {
-        let write =
-            |part: Vec<u8>| PacketWriter::new(0x34).varint(id as i32).i16(part.len() as i16).raw(&part).finish();
+        map_parts(scale, icons, pixels).iter().map(|part| wire().map_part(id, part)).collect()
+    }
 
-        map_parts(scale, icons, pixels).into_iter().map(write).collect()
+    fn map_part(&self, id: i16, part: &[u8]) -> Bytes {
+        PacketWriter::new(0x34).varint(id as i32).i16(part.len() as i16).raw(part).finish()
     }
 
     fn title_json(&self, _action: i32, _json: &str) -> Bytes {

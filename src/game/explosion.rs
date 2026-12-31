@@ -193,13 +193,7 @@ impl Game {
     }
 
     fn blast_reduction(&self, id: i32, impact: f64) -> f64 {
-        let Some(player) = self.players.get(&id) else {
-            return impact;
-        };
-
-        let levels =
-            player.inventory.armor().iter().flatten().map(|stack| stack.enchantment(enchant::BLAST_PROTECTION));
-        let level = levels.max().unwrap_or(0) as f64;
+        let level = self.worn_level(id, enchant::BLAST_PROTECTION) as f64;
 
         impact - (impact * level * 0.15).floor()
     }

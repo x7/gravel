@@ -6,7 +6,7 @@ mod bosses;
 mod cart;
 mod chat;
 mod chunks;
-mod combat;
+pub mod combat;
 mod commands;
 mod containers;
 mod creatures;

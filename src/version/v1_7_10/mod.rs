@@ -4,7 +4,7 @@ mod loot;
 mod trades;
 pub mod wire;
 
-use super::{Data, Ground, Rooms, Rules, Vein, Version, v1_8_9};
+use super::{Data, Gear, Ground, Missing, Place, Rooms, Rules, Vein, Version, Wild, v1_8_9};
 use crate::data::blocks::{self, BlockState};
 use crate::game::mob::MobKind;
 use crate::game::trading::Market;
@@ -30,37 +30,47 @@ const VEINS: &[Vein] = &[
     (BlockState::new(blocks::DIAMOND_ORE, 0), 8, 1, 16),
 ];
 
-pub const NEWER_COMMANDS: &[&str] = &[
-    "blockdata",
-    "clone",
-    "entitydata",
-    "execute",
-    "fill",
-    "particle",
-    "replaceitem",
-    "stats",
-    "testforblocks",
-    "title",
-    "trigger",
-    "worldborder",
-];
+fn danger(place: &Place) -> f32 {
+    let hard = place.difficulty == 3;
+    let lived_in = (place.inhabited as f32 / 3600000.0).min(1.0) * [0.75, 1.0][hard as usize];
+    let ret = (lived_in + place.moonlight * 0.25) * [1.0, 0.5][(place.difficulty == 1) as usize];
 
-pub const NEWER_GAME_RULES: &[&str] = &[
-    "doEntityDrops",
-    "logAdminCommands",
-    "randomTickSpeed",
-    "reducedDebugInfo",
-    "sendCommandFeedback",
-    "showDeathMessages",
-];
+    ret.min([1.0, 1.5][hard as usize])
+}
 
 pub const RULES: Rules = Rules {
     spectators: false,
     picks_entities: false,
     lifts_whole_heights: true,
     enchanting_takes_lapis: false,
-    missing_commands: &[NEWER_COMMANDS],
-    missing_game_rules: &[NEWER_GAME_RULES],
+    missing_commands: Missing {
+        names: &[
+            "blockdata",
+            "clone",
+            "entitydata",
+            "execute",
+            "fill",
+            "particle",
+            "replaceitem",
+            "stats",
+            "testforblocks",
+            "title",
+            "trigger",
+            "worldborder",
+        ],
+        newer: None,
+    },
+    missing_game_rules: Missing {
+        names: &[
+            "doEntityDrops",
+            "logAdminCommands",
+            "randomTickSpeed",
+            "reducedDebugInfo",
+            "sendCommandFeedback",
+            "showDeathMessages",
+        ],
+        newer: None,
+    },
     last_effect: v1_8_9::RULES.last_effect,
     missing_mobs: &[MobKind::Endermite, MobKind::Guardian, MobKind::Rabbit],
     tnt_blast_height: 0.49,
@@ -69,6 +79,7 @@ pub const RULES: Rules = Rules {
     exact_numbers: false,
     plain_texts: true,
     hooks_saved_in_wall: true,
+    carts_saved_by_number: false,
     people_by_name: false,
     clients_keep_stats: false,
     only_fish_bite: false,
@@ -80,6 +91,11 @@ pub const RULES: Rules = Rules {
     level_cost,
     anvil: anvil::work_on,
     trades: Market::Luck(&trades::JOBS),
+    handling: v1_8_9::RULES.handling,
+    wild: Wild {
+        gear: Gear::ByPlace(danger),
+        ..v1_8_9::RULES.wild
+    },
     fight: v1_8_9::RULES.fight,
     ground: Ground {
         classic: false,
@@ -95,6 +111,8 @@ pub const RULES: Rules = Rules {
         boulders_sink_last: true,
         swamp_puddles: false,
         deserts_have_lakes: false,
+        nether_hides_treasure: true,
+        nether_forks_share_dice: false,
         tall_plant_top: 8,
         tulips: [4, 5, 6, 7],
         pumpkin_faces: [0, 1, 2, 3],
@@ -113,6 +131,7 @@ pub const RULES: Rules = Rules {
     rooms: Rooms {
         loot: loot::loot,
         fortress_chests: true,
+        mine_chests_ride: true,
         never_in_chests: &[],
         stock_dungeon,
         chest_facing: paint::away_from_walls,

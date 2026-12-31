@@ -2,6 +2,7 @@ use super::Game;
 use super::plugins::wire::Spot;
 use crate::data::blocks::{self, BlockState};
 use crate::refused;
+use crate::version::rules;
 use crate::world::position::{BlockPos, FACES, Face, SIDES};
 use crate::world::{Dimension, World};
 
@@ -177,7 +178,8 @@ impl Game {
         let around: Vec<u8> = SIDES.iter().filter_map(|side| world.liquid_level(pos.side(*side), water)).collect();
         let sources = around.iter().filter(|level| **level == 0).count();
         let below = world.block(pos.down());
-        if water && sources >= 2 && (below.is_cube() || below.is_water() && below.meta() == 0) {
+        let spring = below.is_water() && below.meta() == 0 && rules().handling.springs_stack;
+        if water && sources >= 2 && (below.is_cube() || spring) {
             return Some(0);
         }
 

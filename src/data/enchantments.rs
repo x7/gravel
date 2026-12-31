@@ -4,6 +4,7 @@ use serde_json::Value;
 
 use super::items::{self, ToolKind};
 use super::table;
+use crate::version;
 
 pub struct Enchantment {
     pub id: i16,
@@ -18,8 +19,10 @@ pub struct Enchantment {
 
 static ENCHANTMENTS: LazyLock<Vec<Enchantment>> = LazyLock::new(|| {
     let list = table(|data| data.enchantments);
+    let unknown = version::current().data.unknown_enchantments;
+    let entries = list.as_array().unwrap().iter().map(read);
 
-    list.as_array().unwrap().iter().map(read).collect()
+    entries.filter(|enchantment| !unknown.contains(&enchantment.id)).collect()
 });
 
 fn read(entry: &Value) -> Enchantment {

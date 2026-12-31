@@ -16,7 +16,7 @@ pub fn stock_dungeon(slots: &mut [Slot], random: &mut dyn Dice) {
 }
 
 fn find(random: &mut dyn Dice) -> Option<ItemStack> {
-    let kind = random.below(12);
+    let kind = random.below(11 + items::exists(items::ENCHANTED_BOOK) as i32);
     let odds = match kind {
         7 => 100,
         8 => 2,

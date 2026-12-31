@@ -1,8 +1,10 @@
 use crate::data::effects;
-use crate::game::fight::{Fight, Strike};
+use crate::game::fight::{Fight, PROTECTION, Strike};
 use crate::random::Random;
 
 pub const FIGHT: Fight = Fight {
+    protection: PROTECTION,
+    armor_perks: true,
     strike,
     whole_hearts: true,
     hurt_zombies_rage: true,

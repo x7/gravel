@@ -1,11 +1,11 @@
 # Gravel
 
-A Minecraft server written from scratch in Rust. You pick the version, any 1.8, 1.7, 1.6 or 1.5. One file, and Java only if you want plugins.
+A Minecraft server written from scratch in Rust. You pick the version, any from 1.4 to 1.8.9. One file, and Java only if you want plugins.
 
 > [!WARNING]
 > **Gravel is experimental.** There will be bugs, and it is not ready for proper use. Do not run a real server on it yet, and keep a backup of any world you open with it.
 >
-> Only **Minecraft 1.5 to 1.5.2**, **1.6.1 to 1.6.4**, **1.7.2 to 1.7.10** and **1.8 to 1.8.9** are supported right now. Other versions are coming soon.
+> Only **Minecraft 1.4 to 1.4.7**, **1.5 to 1.5.2**, **1.6.1 to 1.6.4**, **1.7.2 to 1.7.10** and **1.8 to 1.8.9** are supported right now. Other versions are coming soon.
 
 It starts in under a second and works with the normal client of the version you picked.
 
@@ -37,6 +37,10 @@ Set `version` in `gravel.toml`, or start with `gravel --version 1.7.10`. Players
 | `1.6.1` | Only 1.6.1 |
 | `1.5.2` | Only 1.5.2 |
 | `1.5` to `1.5.1` | Everyone from 1.5 to 1.5.1 |
+| `1.4.6` to `1.4.7` | Everyone from 1.4.6 to 1.4.7 |
+| `1.4.4` to `1.4.5` | Everyone from 1.4.4 to 1.4.5 |
+| `1.4.3` | Only 1.4.3 |
+| `1.4` to `1.4.2` | Everyone from 1.4 to 1.4.2 |
 
 Gravel then plays like it: the blocks, items, recipes, trades, commands and the world it generates.
 
@@ -69,13 +73,15 @@ In 1.6 the additions of 1.7 are gone as well, like stained glass, packed ice, ac
 
 In 1.5 there are no horses, leads, name tags, carpets, hay bales, coal blocks or hardened clay either, and health only changes in half hearts.
 
+In 1.4 there are no comparators, hoppers, droppers, daylight sensors, trapped chests, quartz, redstone blocks, scoreboards or teams either, and bone meal grows crops at once. Fireworks and enchanted books start with 1.4.6.
+
 ## Plugins
 
 Gravel runs Spigot plugins made for 1.8. Put them in the `plugins` folder and install Java 8, everything else stays the same. Without plugins Java is never started.
 
 The first start with plugins downloads the Spigot API and the libraries it needs. Set `java` in `gravel.toml` if Java 8 is not found on its own.
 
-EssentialsX and Vault work. Plugins that reach into the original server's own code (`net.minecraft.server`) mostly do not. Extra worlds and custom world generators are not supported either. On 1.7, 1.6 and 1.5 plugins still see the 1.8 API, and this has been tested much less.
+EssentialsX and Vault work. Plugins that reach into the original server's own code (`net.minecraft.server`) mostly do not. Extra worlds and custom world generators are not supported either. On 1.7 and older plugins still see the 1.8 API, and this has been tested much less.
 
 ## Worlds
 
@@ -99,6 +105,7 @@ GRAVEL_VERSION=1.7.10 cargo test
 GRAVEL_VERSION=1.7.5 cargo test
 GRAVEL_VERSION=1.6.4 cargo test
 GRAVEL_VERSION=1.5.2 cargo test
+GRAVEL_VERSION=1.4.7 cargo test
 cd tests && npm install && cd ..
 tests/all.sh
 ```

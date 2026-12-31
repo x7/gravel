@@ -107,12 +107,16 @@ pub fn choose(random: &mut (impl Dice + ?Sized), item: i16, cost: i32) -> Vec<(i
 
 pub fn roll(random: &mut Random, item: i16, cost: i32) -> Vec<(i16, i16)> {
     let mut ret = choose(random, item, cost);
-    if item == items::BOOK && ret.len() > 1 {
-        let dropped = random.below(ret.len() as i32) as usize;
-        ret.remove(dropped);
+    if item != items::BOOK || ret.len() < 2 {
+        return ret;
     }
 
-    ret
+    let picked = ret.remove(random.below(ret.len() as i32) as usize);
+
+    match rules().handling.books_take_one_enchantment {
+        true => vec![picked],
+        false => ret,
+    }
 }
 
 fn offers(item: &ItemStack, shelves: i32, seed: u64) -> [Offer; 3] {

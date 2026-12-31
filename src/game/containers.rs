@@ -9,6 +9,7 @@ use crate::data::blocks::{self, BlockState};
 use crate::data::items;
 use crate::data::smelting;
 use crate::item::{ItemStack, Slot, take_from};
+use crate::version::rules;
 use crate::world::Dimension;
 use crate::world::aabb::Aabb;
 use crate::world::position::{BlockPos, Face, Vec3};
@@ -675,6 +676,7 @@ impl Game {
 
         let state = self.world(dimension).block(front);
         let filling = BUCKET_CONTENTS.iter().find(|(bucket, _)| *bucket == stack.id);
+        let simple = rules().handling.simple_dispensers;
         match stack.id {
             _ if filling.is_some() && !state.blocks_movement() => {
                 self.pour_bucket(dimension, front, filling.unwrap().1);
@@ -685,7 +687,7 @@ impl Game {
                 let full = [items::LAVA_BUCKET, items::WATER_BUCKET][state.is_water() as usize];
                 return Some(ItemStack::new(full, 1, 0));
             }
-            items::FLINT_AND_STEEL if state.is_air() => {
+            items::FLINT_AND_STEEL if state.is_air() && !simple => {
                 if !self.may_ignite(dimension, front, "FLINT_AND_STEEL", None, Some(pos)) {
                     return Some(stack);
                 }
@@ -695,19 +697,19 @@ impl Game {
                 super::inventory::damage_item(&mut slot, 1, &mut self.random);
                 return slot;
             }
-            items::DYE if stack.damage == 15 && self.fertilize(dimension, front, None) => {
+            items::DYE if stack.damage == 15 && !simple && self.fertilize(dimension, front, None) => {
                 self.world_event(dimension, front, 2005, 0, None);
                 return None;
             }
             items::SPAWN_EGG => {
                 if let Some(kind) = mob::by_id(stack.damage as i64) {
-                    let id = self.spawn_mob(dimension, front.middle(), kind);
-                    self.announce(id, "DISPENSE_EGG");
+                    let name = stack.display_name().map(str::to_string);
+                    self.hatch(dimension, front.middle(), kind, name, "DISPENSE_EGG");
                 }
 
                 return None;
             }
-            id if id == blocks::TNT as i16 => {
+            id if id == blocks::TNT as i16 && !simple => {
                 self.prime_tnt(dimension, front, 80, None);
                 return None;
             }
@@ -725,8 +727,9 @@ impl Game {
         let world = self.world(dimension);
         let state = world.block(front);
         let spot = front.middle();
+        let simple = rules().handling.simple_dispensers;
         if items::armor(stack.id).is_some() {
-            return self.dress_from_dispenser(dimension, front, stack);
+            return !simple && self.dress_from_dispenser(dimension, front, stack);
         }
 
         match stack.id {
@@ -751,7 +754,7 @@ impl Game {
                 self.spawn(dimension, spot, Vec3::ZERO, EntityKind::Stand(Box::default()));
                 true
             }
-            id if id == blocks::PUMPKIN as i16 && state.is_air() => {
+            id if id == blocks::PUMPKIN as i16 && state.is_air() && !simple => {
                 self.change_block(dimension, front, BlockState::new(blocks::PUMPKIN, facing.horizontal_index()));
                 self.build_golem(dimension, front);
                 true

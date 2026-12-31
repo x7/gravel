@@ -6,7 +6,7 @@ use crate::data::effects;
 use crate::data::items;
 use crate::item::ItemStack;
 use crate::nbt::Tag;
-use crate::version::wire;
+use crate::version::{rules, wire};
 use crate::world::Dimension;
 use crate::world::position::{BlockPos, Vec3};
 use crate::{fire, refused};
@@ -164,7 +164,7 @@ impl Game {
         let mob = entity.mob().unwrap();
         let kind = mob.kind;
         let grows = mob.is_animal() || matches!(kind, MobKind::Villager | MobKind::Zombie);
-        if super::mob::by_id(egg.damage as i64) != Some(kind) || !grows {
+        if super::mob::by_id(egg.damage as i64) != Some(kind) || !grows || !rules().wild.eggs_make_babies {
             return false;
         }
 

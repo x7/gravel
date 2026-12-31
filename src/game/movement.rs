@@ -8,7 +8,7 @@ use crate::data::effects;
 use crate::fire;
 use crate::log;
 use crate::nbt::Tag;
-use crate::version::wire;
+use crate::version::{rules, wire};
 use crate::world::aabb::Aabb;
 use crate::world::position::{BlockPos, Vec3};
 use crate::world::{Dimension, World};
@@ -24,7 +24,11 @@ pub fn on_ladder(world: &World, body: &Body) -> bool {
 }
 
 pub fn in_water(world: &World, body: &Body) -> bool {
-    body.aabb().grown(-0.001, -0.4, -0.001).blocks().any(|pos| world.block(pos).is_water())
+    touches_water(world, body.aabb())
+}
+
+fn touches_water(world: &World, area: Aabb) -> bool {
+    area.grown(-0.001, -0.4, -0.001).blocks().any(|pos| world.block(pos).is_water())
 }
 
 pub fn in_lava(world: &World, body: &Body) -> bool {
@@ -142,6 +146,8 @@ impl Game {
         let slipperiness = world.block(BlockPos::containing(from).down()).slipperiness();
         let jump_boost = player.living.level(effects::JUMP_BOOST);
         let step = to - from;
+        let splashes =
+            rules().handling.shallow_water_breaks_falls && touches_water(world, player.body.aabb().moved(step));
         let player = self.players.get_mut(&id).unwrap();
         simulate_drag(player, slipperiness);
         if player.body.on_ground && !on_ground && step.y > 0.0 {
@@ -169,7 +175,7 @@ impl Game {
             player.body.fall_distance -= step.y as f32;
         }
 
-        if wet || climbing || player.flying || player.is_spectator() {
+        if wet || splashes || climbing || player.flying || player.is_spectator() {
             player.body.fall_distance = 0.0;
         }
 

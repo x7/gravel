@@ -906,11 +906,11 @@ impl Game {
 
     pub fn creative_slot(&mut self, id: i32, slot: i16, item: Slot) {
         let player = self.players.get_mut(&id).unwrap();
-        if !player.is_creative() {
+        let fits = |stack: &ItemStack| items::exists(stack.id) && stack.damage >= 0 && (1..=64).contains(&stack.count);
+        if !player.is_creative() || !item.as_ref().is_none_or(fits) {
             return;
         }
 
-        let item = item.map(|stack| stack.with_count(stack.count.min(stack.max_stack())));
         let kind = self.slot_type(id, usize::try_from(slot).ok().filter(|slot| *slot < player_places().len()));
         let reply = fire!(self, "creative", id, kind, slot as i32, &item);
         let changed = reply.is_some();
@@ -1308,7 +1308,8 @@ impl Game {
             BlockEntity::Brewing(_) => (WindowKind::Brewing, "minecraft:brewing_stand", "container.brewing"),
             _ => return,
         };
-        let title = entity.name().map_or_else(|| translated(title), text::json);
+        let name = entity.name().filter(|_| rules().handling.names_are_shown);
+        let title = name.map_or_else(|| translated(title), text::json);
         let count = entity.slots().map_or(0, Vec::len);
         let places: Vec<Place> =
             halves.iter().flat_map(|half| (0..count).map(|slot| Place::Block(*half, slot))).collect();

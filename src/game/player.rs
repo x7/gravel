@@ -59,6 +59,7 @@ pub struct Digging {
     pub pos: BlockPos,
     pub started: i64,
     pub stage: i8,
+    pub released: bool,
 }
 
 pub struct Player {

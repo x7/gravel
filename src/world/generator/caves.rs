@@ -134,7 +134,7 @@ impl Digger<'_> {
                 length: -1,
                 squash: 0.5,
             };
-            self.tunnel(room, seed);
+            self.tunnel(room, seed, random);
             tunnels += random.below(4);
         }
 
@@ -160,7 +160,7 @@ impl Digger<'_> {
                 length: 0,
                 squash,
             };
-            self.tunnel(tunnel, random.long());
+            self.tunnel(tunnel, random.long(), random);
         }
     }
 
@@ -186,7 +186,7 @@ impl Digger<'_> {
             length: 0,
             squash: 3.0,
         };
-        self.tunnel(tunnel, random.long());
+        self.tunnel(tunnel, random.long(), random);
     }
 
     fn grow_ribs(&mut self, random: &mut JavaRandom) {
@@ -201,7 +201,7 @@ impl Digger<'_> {
         }
     }
 
-    fn tunnel(&mut self, mut tunnel: Tunnel, seed: i64) {
+    fn tunnel(&mut self, mut tunnel: Tunnel, seed: i64, shared: &mut JavaRandom) {
         let mut random = JavaRandom::new(seed);
         if tunnel.length <= 0 {
             let limit = REACH * 16 - 16;
@@ -247,7 +247,7 @@ impl Digger<'_> {
             pitch_drift = pitch_drift * pitch_keep + swerve(&mut random, 2.0);
             yaw_drift = yaw_drift * yaw_keep + swerve(&mut random, 4.0);
             if !room && tunnel.step == split && tunnel.width > 1.0 {
-                return self.fork(tunnel, &mut random);
+                return self.fork(tunnel, &mut random, shared);
             }
 
             tunnel.step += 1;
@@ -263,9 +263,13 @@ impl Digger<'_> {
         }
     }
 
-    fn fork(&mut self, parent: Tunnel, random: &mut JavaRandom) {
+    fn fork(&mut self, parent: Tunnel, random: &mut JavaRandom, shared: &mut JavaRandom) {
+        let shares = parent.kind == Kind::NetherCave && rules().ground.nether_forks_share_dice;
         for turn in [-PI / 2.0, PI / 2.0] {
-            let seed = random.long();
+            let seed = match shares {
+                true => shared.long(),
+                false => random.long(),
+            };
             let branch = Tunnel {
                 width: random.float() * 0.5 + 0.5,
                 yaw: parent.yaw + turn,
@@ -273,7 +277,7 @@ impl Digger<'_> {
                 squash: [1.0, parent.squash][(parent.kind == Kind::Ravine) as usize],
                 ..parent
             };
-            self.tunnel(branch, seed);
+            self.tunnel(branch, seed, shared);
         }
     }
 

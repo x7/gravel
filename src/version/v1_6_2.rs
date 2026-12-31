@@ -1,9 +1,10 @@
-use super::{Rules, Version, v1_6_4, v1_7_10};
-
-pub const NEWER_COMMANDS: &[&str] = &["setidletimeout"];
+use super::{Missing, Rules, Version, v1_6_4};
 
 pub const RULES: Rules = Rules {
-    missing_commands: &[v1_7_10::NEWER_COMMANDS, v1_6_4::NEWER_COMMANDS, NEWER_COMMANDS],
+    missing_commands: Missing {
+        names: &["setidletimeout"],
+        newer: Some(&v1_6_4::RULES.missing_commands),
+    },
     ..v1_6_4::RULES
 };
 

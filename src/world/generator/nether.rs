@@ -13,6 +13,7 @@ use super::surface::SEA_LEVEL;
 use super::trees::Ground;
 use crate::data::blocks::{self, BlockState};
 use crate::random::JavaRandom;
+use crate::version::rules;
 use crate::world::chunk::Chunk;
 use crate::world::position::{BlockPos, ChunkPos, FACES};
 
@@ -231,6 +232,10 @@ impl Terrain for Nether {
             if random.bool() {
                 features::mushrooms(canvas, open(random, 0, 128), mushroom, random);
             }
+        }
+
+        if !rules().ground.nether_hides_treasure {
+            return;
         }
 
         for _ in 0..16 {

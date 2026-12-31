@@ -1,7 +1,7 @@
 mod incoming;
 pub mod wire;
 
-use super::{Data, Ground, Rooms, Rules, Vein, Version};
+use super::{Data, Gear, Ground, Handling, Missing, Place, Rooms, Rules, Vein, Version, Wild};
 use crate::data::blocks::{self, BlockState};
 use crate::data::effects;
 use crate::game::trading::Market;
@@ -30,13 +30,30 @@ const VEINS: &[Vein] = &[
     (BlockState::new(blocks::DIAMOND_ORE, 0), 8, 1, 16),
 ];
 
+fn danger(place: &Place) -> f32 {
+    const CALM_DAYS: i64 = 72000;
+
+    let time = ((place.day_time - CALM_DAYS) as f32 / 1440000.0).clamp(0.0, 1.0) * 0.25;
+    let lived_in = (place.inhabited as f32 / 3600000.0).min(1.0) * [0.75, 1.0][(place.difficulty == 3) as usize];
+    let local = (lived_in + (place.moonlight * 0.25).min(time)) * [1.0, 0.5][(place.difficulty == 1) as usize];
+    let whole = (0.75 + time + local) * place.difficulty as f32;
+
+    ((whole - 2.0) / 2.0).clamp(0.0, 1.0)
+}
+
 pub const RULES: Rules = Rules {
     spectators: true,
     picks_entities: true,
     lifts_whole_heights: false,
     enchanting_takes_lapis: true,
-    missing_commands: &[],
-    missing_game_rules: &[],
+    missing_commands: Missing {
+        names: &[],
+        newer: None,
+    },
+    missing_game_rules: Missing {
+        names: &[],
+        newer: None,
+    },
     last_effect: effects::SATURATION,
     missing_mobs: &[],
     tnt_blast_height: 0.061_25,
@@ -45,6 +62,7 @@ pub const RULES: Rules = Rules {
     exact_numbers: false,
     plain_texts: false,
     hooks_saved_in_wall: false,
+    carts_saved_by_number: false,
     people_by_name: false,
     clients_keep_stats: false,
     only_fish_bite: false,
@@ -56,6 +74,36 @@ pub const RULES: Rules = Rules {
     level_cost,
     anvil: anvil::work_on,
     trades: Market::Careers,
+    handling: Handling {
+        simple_dispensers: false,
+        beacon_step: 10.0,
+        springs_stack: true,
+        meal_ripens: false,
+        fortune_grows_food: true,
+        snow_piles_up: true,
+        efficiency_elsewhere: 0.0,
+        sneaking_skips_blocks: true,
+        drops_whole_stacks: true,
+        armor_goes_on_by_hand: true,
+        names_are_shown: true,
+        deaths_tell_more: true,
+        joins_end_with_dot: false,
+        liquids_are_items: false,
+        books_take_one_enchantment: false,
+        shallow_water_breaks_falls: true,
+    },
+    wild: Wild {
+        baby_zombies: true,
+        chicken_jockeys: true,
+        slimes_follow_moon: true,
+        squids_need_water: true,
+        eggs_make_babies: true,
+        skilled_archers: true,
+        zombie_sight: 40.0,
+        zombies_call_for_help: true,
+        burning_zombies_ignite: true,
+        gear: Gear::ByPlace(danger),
+    },
     fight: fight::MODERN,
     ground: Ground {
         classic: false,
@@ -71,6 +119,8 @@ pub const RULES: Rules = Rules {
         boulders_sink_last: false,
         swamp_puddles: true,
         deserts_have_lakes: false,
+        nether_hides_treasure: true,
+        nether_forks_share_dice: false,
         tall_plant_top: 10,
         tulips: [5, 4, 7, 6],
         pumpkin_faces: [2, 3, 0, 1],
@@ -90,6 +140,7 @@ pub const RULES: Rules = Rules {
     rooms: Rooms {
         loot: loot::table,
         fortress_chests: true,
+        mine_chests_ride: true,
         never_in_chests: &[],
         stock_dungeon: loot::stock_dungeon,
         chest_facing: paint::chest_facing,
@@ -111,6 +162,9 @@ pub const DATA: Data = Data {
     shapes: include_str!("../../../data/1.8.9/blockCollisionShapes.json"),
     recipes: include_str!("../../../data/1.8.9/recipes.json"),
     enchantments: include_str!("../../../data/1.8.9/enchantments.json"),
+    unknown_ids: &[],
+    unknown_recipes: &[],
+    unknown_enchantments: &[],
 };
 
 pub static VERSION: Version = Version {

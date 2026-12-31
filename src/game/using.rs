@@ -18,7 +18,7 @@ use crate::{fire, refused, values};
 
 const REACH: f64 = 5.0;
 fn is_record(stack: &ItemStack) -> bool {
-    (2256..=2267).contains(&stack.id)
+    items::RECORDS.contains(&stack.id)
 }
 
 impl Game {
@@ -63,6 +63,7 @@ impl Game {
             items::BUCKET | items::GLASS_BOTTLE => self.scoop(id, stack.id),
             items::WATER_BUCKET | items::LAVA_BUCKET => self.empty_bucket(id, stack.id),
             _ if stack.id == blocks::WATERLILY as i16 => self.float_lily(id),
+            _ if items::armor(stack.id).is_some() && !rules().handling.armor_goes_on_by_hand => self.resend_held(id),
             _ if items::armor(stack.id).is_some() => self.put_on(id, stack),
             _ if self.can_keep_using(id, &stack) => {
                 self.players.get_mut(&id).unwrap().using.get_or_insert(0);

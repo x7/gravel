@@ -10,7 +10,7 @@ use crate::data::items;
 use crate::item::{ItemStack, Slot};
 use crate::nbt::Compound;
 use crate::net::packets::{Field, Meta, Metadata};
-use crate::version::wire;
+use crate::version::{rules, wire};
 use crate::world::position::{BlockPos, Vec3};
 use crate::world::{Dimension, World};
 
@@ -53,7 +53,19 @@ const KINDS: [(CartKind, &str, i16, u16); 7] = [
 
 impl CartKind {
     pub fn from_name(name: &str) -> Option<CartKind> {
-        KINDS.iter().find(|entry| entry.1.eq_ignore_ascii_case(name)).map(|entry| entry.0)
+        let named = KINDS.iter().find(|entry| entry.1.eq_ignore_ascii_case(name));
+
+        named.map(|entry| entry.0).filter(|kind| kind.exists())
+    }
+
+    pub fn from_number(number: i64) -> CartKind {
+        [CartKind::Empty, CartKind::Chest, CartKind::Furnace][number.clamp(0, 2) as usize]
+    }
+
+    fn exists(self) -> bool {
+        let numbered = matches!(self, CartKind::Empty | CartKind::Chest | CartKind::Furnace);
+
+        items::exists(KINDS[self as usize].2) && (numbered || !rules().carts_saved_by_number)
     }
 
     pub fn from_item(item: i16) -> Option<CartKind> {

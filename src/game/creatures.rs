@@ -1,14 +1,15 @@
 use super::Game;
 use super::combat::{Cause, Damage};
+use super::enchanting;
 use super::entity::EntityKind;
 use super::mob::{Mob, MobKind, WITHER_SKELETON, ZOMBIE_VILLAGER};
 use super::movement::in_water;
 use crate::data::blocks::{self, BlockState};
 use crate::data::effects::{self, Effect};
-use crate::data::enchantments;
+use crate::data::items;
 use crate::item::ItemStack;
 use crate::refused;
-use crate::version::wire;
+use crate::version::{Gear, Place, rules, wire};
 use crate::world::Dimension;
 use crate::world::aabb::Aabb;
 use crate::world::position::{BlockPos, FACES, Vec3};
@@ -364,47 +365,74 @@ impl Game {
         }
     }
 
-    pub fn outfit(&mut self, mob: &mut Mob) {
-        let wears = matches!(mob.kind, MobKind::Zombie | MobKind::Skeleton) && mob.variant != WITHER_SKELETON;
-        let power = [0.0, 0.25, 0.6, 1.0][self.difficulty as usize];
-        if !wears {
-            return;
-        }
+    fn gear_odds(&self, dimension: Dimension, spot: Vec3) -> (f32, [f32; 3]) {
+        let level = self.difficulty as usize;
+        let measure = match &rules().wild.gear {
+            Gear::ByDifficulty(odds) => {
+                let odds = [odds.armor, odds.enchanted_armor, odds.enchanted_weapon].map(|odds| odds[level]);
+                return (level as f32 / 3.0, odds);
+            }
+            Gear::ByPlace(measure) => measure,
+        };
 
-        if mob.kind == MobKind::Zombie && self.random.float() < [0.01, 0.05][(self.difficulty == 3) as usize] {
-            let tool = [267, 256][(self.random.below(3) != 0) as usize];
+        let chunk = self.world(dimension).chunk(BlockPos::containing(spot).chunk());
+        let danger = measure(&Place {
+            difficulty: self.difficulty,
+            day_time: self.level.day_time,
+            inhabited: chunk.map_or(0, |chunk| chunk.inhabited),
+            moonlight: self.moonlight(),
+        });
+
+        (danger, [0.15, 0.5, 0.25].map(|odds| odds * danger))
+    }
+
+    pub fn moonlight(&self) -> f32 {
+        let phase = self.level.day_time / 24000 % 8;
+
+        (phase - 4).abs() as f32 / 4.0
+    }
+
+    pub fn outfit(&mut self, mob: &mut Mob, dimension: Dimension, spot: Vec3) {
+        let hard = (self.difficulty == 3) as usize;
+        let wears = matches!(mob.kind, MobKind::Zombie | MobKind::Skeleton) && mob.variant != WITHER_SKELETON;
+        let (danger, [armor, enchanted_armor, enchanted_weapon]) = self.gear_odds(dimension, spot);
+        if mob.kind == MobKind::Zombie && self.random.float() < [0.01, 0.05][hard] {
+            let tool = [items::IRON_SWORD, items::IRON_SHOVEL][(self.random.below(3) != 0) as usize];
             mob.gear[0] = Some(ItemStack::new(tool, 1, 0));
         }
 
-        if self.random.float() >= 0.15 * power {
+        if (wears || mob.kind == MobKind::PigZombie) && self.random.float() < enchanted_weapon {
+            mob.gear[0].iter_mut().for_each(|weapon| self.enchant_gear(weapon, danger));
+        }
+
+        if !wears || self.random.float() >= armor {
             return;
         }
 
         let better = (0..3).filter(|_| self.random.float() < 0.095).count() as i32;
         let set = [298, 314, 302, 306, 310][(self.random.below(2) + better).min(4) as usize];
         for piece in 0..4 {
-            if piece > 0 && self.random.float() < [0.25, 0.1][(self.difficulty == 3) as usize] {
+            if piece > 0 && self.random.float() < [0.25, 0.1][hard] {
                 break;
             }
 
             let mut stack = ItemStack::new(set + piece, 1, 0);
-            if self.random.float() < 0.5 * power {
-                self.enchant_randomly(&mut stack, 5 + (power * 18.0) as i32);
+            if self.random.float() < enchanted_armor {
+                self.enchant_gear(&mut stack, danger);
             }
 
             mob.gear[4 - piece as usize] = Some(stack);
         }
     }
 
+    fn enchant_gear(&mut self, stack: &mut ItemStack, danger: f32) {
+        let power = 5 + (danger * self.random.below(18) as f32) as i32;
+        self.enchant_randomly(stack, power);
+    }
+
     pub fn enchant_randomly(&mut self, stack: &mut ItemStack, power: i32) {
-        let fitting: Vec<_> = enchantments::all()
-            .iter()
-            .filter(|enchantment| enchantment.fits(stack.id))
-            .filter_map(|enchantment| Some((enchantment.id, enchantment.level_for(power)?)))
-            .collect();
-        if let Some((id, level)) = fitting.get(self.random.below(fitting.len() as i32) as usize) {
-            stack.set_enchantment(*id, *level);
-        }
+        let list = enchanting::choose(&mut self.random, stack.id, power);
+        *stack = enchanting::enchanted(stack, &list);
     }
 
     pub fn build_golem(&mut self, dimension: Dimension, head: BlockPos) {

@@ -337,8 +337,9 @@ impl Game {
             random.float() < chance.min(USUAL_LIMIT * 2.0 - chance)
         };
         let random = &mut self.random;
-        let picked: Vec<Deal> =
-            chances.iter().filter(|(_, chance)| lucky(random, *chance)).map(|(deal, _)| *deal).collect();
+        let known = |deal: &Deal| !matches!(deal, Book) || items::exists(items::ENCHANTED_BOOK);
+        let known = chances.iter().filter(|(deal, _)| known(deal));
+        let picked: Vec<Deal> = known.filter(|(_, chance)| lucky(random, *chance)).map(|(deal, _)| *deal).collect();
         let deal = match picked.len() {
             0 => Buys(items::GOLD_INGOT, 8, 9),
             count => picked[self.random.below(count as i32) as usize],

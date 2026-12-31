@@ -133,7 +133,7 @@ pub fn drops(state: BlockState, tool: &Tool, random: &mut Random) -> Vec<ItemSta
         BOOKSHELF => item(items::BOOK, 3, 0),
         CLAY => item(items::CLAY_BALL, 4, 0),
         SNOW => item(items::SNOWBALL, 4, 0),
-        SNOW_LAYER => item(items::SNOWBALL, (meta & 7) as i32 + 1, 0),
+        SNOW_LAYER => item(items::SNOWBALL, (meta & 7) as i32 * rules().handling.snow_piles_up as i32 + 1, 0),
         ENDER_CHEST => item(OBSIDIAN as i16, 8, 0),
         SAPLING => itself(state, meta & 7),
         QUARTZ_BLOCK => itself(state, meta.min(2)),
@@ -215,7 +215,8 @@ fn leaf_drops(state: BlockState, tool: &Tool, fortune: i32, random: &mut Random)
     }
 
     let oak = state.id() == LEAVES && kind == 0 || state.id() == LEAVES2 && kind == 1;
-    if oak && random.below((200 - (10 << fortune) * (fortune > 0) as i32).max(40)) == 0 {
+    let luck = [0, fortune][rules().handling.fortune_grows_food as usize];
+    if oak && random.below((200 - (10 << luck) * (luck > 0) as i32).max(40)) == 0 {
         ret.extend(item(items::APPLE, 1, 0));
     }
 
@@ -247,6 +248,8 @@ fn grass_drops(state: BlockState, tool: &Tool, fortune: i32, random: &mut Random
 
 fn crop_drops(state: BlockState, fortune: i32, random: &mut Random) -> Vec<ItemStack> {
     let meta = state.meta();
+    let luckless = state.id() == POTATOES && !rules().handling.fortune_grows_food;
+    let fortune = [fortune, 0][luckless as usize];
     let bonus = |random: &mut Random| (0..3 + fortune).filter(|_| random.below(15) <= 7).count() as i32;
     match state.id() {
         WHEAT if meta >= 7 => {

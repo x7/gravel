@@ -1,14 +1,15 @@
 import { Server, check, run, sleep, until } from './harness.mjs';
 import { OldBot, at, hold, speakLike, stack, stand } from './old_bot.mjs';
-import { PROTOCOLS, isFive } from './old_client.mjs';
+import { PROTOCOLS, isFive, isFour } from './old_client.mjs';
 
 const part = Number(process.argv[2] ?? 0);
-const version = ['1.7.10', '1.7.5', '1.6.4', '1.6.1', '1.5.2'][Math.floor(part / 2)];
+const version = ['1.7.10', '1.7.5', '1.6.4', '1.6.1', '1.5.2', '1.4.7', '1.4.2'][Math.floor(part / 2)];
 const ancient = Boolean(PROTOCOLS[version]);
+const four = isFour(version);
 const WAKES = ancient ? 3 : 2;
 const RESPAWN = { payload: ancient ? 1 : 0 };
 const top = { version, gamemode: 'survival', difficulty: 'normal' };
-const server = new Server(`old_play${part}`, 25690 + part, { top });
+const server = new Server(`old_play${part}`, 25730 + part, { top });
 server.speaks = ancient ? version : '1.7';
 speakLike(version);
 await server.start();
@@ -22,6 +23,16 @@ async function is(x, y, z, block, meta = -1) {
     const answer = await server.command(`testforblock ${x} ${y} ${z} ${block} ${meta}`, /block|There is|Found|not/i);
 
     return /Found|Successfully|is there/i.test(answer);
+}
+
+async function power(x, y, z, on = true) {
+    if(!four) {
+        return server.command(`setblock ${x} ${y} ${z} ${on ? 'redstone_block' : 'air'}`);
+    }
+
+    await server.command(`setblock ${x} ${y - 1} ${z} stone`);
+
+    return server.command(`setblock ${x} ${y} ${z} ${on ? 'redstone_torch 5' : 'air'}`);
 }
 
 const becomes = (x, y, z, block, meta) => until(() => is(x, y, z, block, meta), `${block} at ${x} ${y} ${z}`);
@@ -61,13 +72,12 @@ const play = [
         alice.close();
     }],
     ['pushes and pulls with pistons', async () => {
-        const power = on => server.command(`setblock -1 5 20 ${on ? 'redstone_block' : 'air'}`);
         for(const [piston, kept] of [['sticky_piston', 'stone'], ['piston', 'air']]) {
             await server.command(`setblock 0 5 20 ${piston} 5`);
             await server.command('setblock 1 5 20 stone');
-            await alice.next('block_action', () => power(true), data => at(data, 0, 5, 20) && data.byte1 === 0);
+            await alice.next('block_action', () => power(-1, 5, 20), data => at(data, 0, 5, 20) && data.byte1 === 0);
             await becomes(2, 5, 20, 'stone');
-            await power(false);
+            await power(-1, 5, 20, false);
             await sleep(500);
             check(await is(1, 5, 20, kept), `${piston} leaves ${kept}`);
             await server.command('setblock 2 5 20 air');
@@ -77,11 +87,11 @@ const play = [
     ['a piston moves twelve blocks, not thirteen', async () => {
         await server.command('setblock 0 5 24 piston 5');
         place(...row(1, 12, x => `setblock ${x} 5 24 stone`));
-        await server.command('setblock -1 5 24 redstone_block');
+        await power(-1, 5, 24);
         await becomes(13, 5, 24, 'stone');
         await server.command('setblock 0 5 27 piston 5');
         place(...row(1, 13, x => `setblock ${x} 5 27 stone`));
-        await server.command('setblock -1 5 27 redstone_block');
+        await power(-1, 5, 27);
         await sleep(500);
         check(await is(14, 5, 27, 'air') && await is(1, 5, 27, 'stone'), 'nothing moved');
     }],
@@ -90,7 +100,7 @@ const play = [
         await server.command('setblock 0 4 31 lever 5');
         await server.command('setblock 1 4 31 redstone_wire');
         await server.command('setblock 2 4 31 unpowered_repeater 1');
-        await server.command('setblock 3 4 31 unpowered_comparator 1');
+        await server.command(`setblock 3 4 31 ${four ? 'redstone_wire' : 'unpowered_comparator 1'}`);
         await server.command('setblock 4 4 31 redstone_lamp');
         alice.use(0, 4, 31, 1);
         await becomes(1, 4, 31, 'redstone_wire', 15);
@@ -112,13 +122,16 @@ const play = [
         await becomes(14, 4, 30, 'stone_button', 4);
     }],
     ['a hopper feeds a chest and a dispenser shoots', async () => {
-        await server.command('setblock 0 4 36 chest');
-        await server.command('setblock 0 5 36 hopper');
-        await server.command('summon Item 0.5 6.2 36.5 {Item:{id:264,Count:2b,Damage:0}}');
-        await sleep(2500);
-        await server.command('testforblock 0 4 36 chest -1 {Items:[{id:264}]}', /Found|Successfully|is there/i);
+        if(!four) {
+            await server.command('setblock 0 4 36 chest');
+            await server.command('setblock 0 5 36 hopper');
+            await server.command('summon Item 0.5 6.2 36.5 {Item:{id:264,Count:2b,Damage:0}}');
+            await sleep(2500);
+            await server.command('testforblock 0 4 36 chest -1 {Items:[{id:264}]}', /Found|Successfully|is there/i);
+        }
+
         await server.command('setblock 4 4 36 dispenser 3 replace {Items:[{Slot:0b,id:262,Count:3b,Damage:0}]}');
-        await object(60, () => server.command('setblock 4 5 36 redstone_block'));
+        await object(60, () => power(5, 4, 36));
     }],
     ['a tripwire powers its hooks', async () => {
         place('setblock 19 5 36 stone', 'setblock 26 5 36 stone');
@@ -164,7 +177,7 @@ const play = [
         await alice.next('position', () => client.write('client_command', RESPAWN));
         const heard = alice.log.some(([name, data]) => name === 'chat' && data.message.includes('psst'));
         check(heard, 'tellraw arrives');
-        check(alice.last('scoreboard_objective') && alice.last('scoreboard_team'), 'the scoreboard shows');
+        check(four || alice.last('scoreboard_objective') && alice.last('scoreboard_team'), 'the scoreboard shows');
     }]
 ];
 
@@ -206,11 +219,15 @@ const living = [
     ['chest, hopper and tnt carts do their job', async () => {
         await stand(server, alice, 16.5, 4, 0.5);
         await server.command('setblock 16 4 2 rail');
-        const cart = await object(10, () => server.command('summon MinecartChest 16.5 4.1 2.5'));
-        check(cart.objectData.intField === 1, 'a chest cart');
+        const cart = await object(four ? 11 : 10, () => server.command('summon MinecartChest 16.5 4.1 2.5'));
+        check(four || cart.objectData.intField === 1, 'a chest cart');
         const window = await alice.next('open_window', () => alice.touch(cart.entityId));
         check(window.slotCount === 27, `${window.slotCount} slots`);
         alice.close();
+        if(four) {
+            return;
+        }
+
         await server.command('setblock 40 4 5 activator_rail');
         await server.command('setblock 40 3 5 redstone_block');
         await stand(server, alice, 36.5, 4, 20.5);

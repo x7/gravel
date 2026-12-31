@@ -4,7 +4,10 @@ import { connect } from 'node:net';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import nbt from 'prismarine-nbt';
 
-export const PROTOCOLS = { '1.5': 60, '1.5.1': 60, '1.5.2': 61, '1.6.1': 73, '1.6.2': 74, '1.6.4': 78 };
+export const PROTOCOLS = {
+    '1.4': 47, '1.4.1': 47, '1.4.2': 47, '1.4.3': 48, '1.4.4': 49, '1.4.5': 49, '1.4.6': 51, '1.4.7': 51,
+    '1.5': 60, '1.5.1': 60, '1.5.2': 61, '1.6.1': 73, '1.6.2': 74, '1.6.4': 78
+};
 
 const MOVE = 'x:double stance:double y:double z:double';
 const SIGN = 'location:tall text1:text text2:text text3:text text4:text';
@@ -93,6 +96,25 @@ const FROM_1_5 = {
 delete FROM_1_5[0x2c];
 delete FROM_1_5[0x85];
 
+const FROM_1_4_7 = {
+    ...FROM_1_5,
+    0x64: 'open_window windowId:byte inventoryType:byte windowTitle:text slotCount:byte'
+};
+[0x3f, 0xce, 0xcf, 0xd0, 0xd1].forEach(id => delete FROM_1_4_7[id]);
+
+const FROM_1_4_5 = {
+    ...FROM_1_4_7,
+    0x15: 'spawn_item entityId:int item:slot x:int y:int z:int yaw:byte pitch:byte roll:byte',
+    0x17: 'spawn_entity entityId:int type:byte x:int y:int z:int objectData:object',
+    0x38: 'map_chunk_bulk data:oldBulk'
+};
+delete FROM_1_4_5[0x10];
+
+const FROM_1_4_2 = {
+    ...FROM_1_4_5,
+    0x83: 'map item:short itemDamage:short data:shortBytes'
+};
+
 const TO_SERVER = {
     keep_alive: '0x00 keepAliveId:int',
     set_protocol: '0x02 protocolVersion:byte username:text serverHost:text serverPort:int',
@@ -129,7 +151,11 @@ const TO_1_5 = {
 };
 delete TO_1_5.steer_vehicle;
 
+const DIALECTS = [[78, FROM_SERVER], [61, FROM_1_5], [51, FROM_1_4_7], [49, FROM_1_4_5], [48, FROM_1_4_2]];
+
 export const isFive = version => PROTOCOLS[version] < 72;
+export const isFour = version => PROTOCOLS[version] < 60;
+const dialect = (version = '1.6.4') => DIALECTS.findLast(([newest]) => PROTOCOLS[version] <= newest)[1];
 const fields = spec => spec.split(' ').slice(1).map(field => field.split(':'));
 const times = (count, read) => Array.from({ length: count }, read);
 
@@ -137,8 +163,9 @@ class Reader {
     constructor(data, version) {
         this.data = data;
         this.pos = 0;
-        this.modifiers = !['1.5', '1.5.1', '1.5.2', '1.6.1'].includes(version);
-        this.specs = isFive(version) ? FROM_1_5 : FROM_SERVER;
+        this.modifiers = PROTOCOLS[version] > 73;
+        this.specs = dialect(version);
+        this.tagsShownItems = PROTOCOLS[version] !== 47;
         this.known = {};
     }
 
@@ -161,6 +188,7 @@ class Reader {
     double = () => this.take(8).readDoubleBE();
     text = () => Buffer.from(this.take(this.short() * 2)).swap16().toString('utf16le');
     bytes = () => this.take(this.short());
+    shortBytes = () => this.take(this.take(1)[0]);
     data32 = () => this.take(this.int());
     block = () => ({ x: this.int(), y: this.take(1)[0], z: this.int() });
     tall = () => ({ x: this.int(), y: this.short(), z: this.int() });
@@ -178,13 +206,17 @@ class Reader {
         return len < 0 ? undefined : nbt.parseUncompressed(gunzipSync(this.take(len)));
     }
 
-    slot = () => {
+    shownItem = () => this.slot(this.tagsShownItems);
+
+    slot = (tagged = true) => {
         const blockId = this.short();
         if(blockId < 0) {
             return { blockId };
         }
 
-        return { blockId, itemCount: this.byte(), itemDamage: this.short(), nbtData: this.nbt() };
+        const ret = { blockId, itemCount: this.byte(), itemDamage: this.short() };
+
+        return tagged ? { ...ret, nbtData: this.nbt() } : ret;
     };
 
     object() {
@@ -194,7 +226,7 @@ class Reader {
     }
 
     metadata() {
-        const kinds = [this.byte, this.short, this.int, this.float, this.text, this.slot, this.wide];
+        const kinds = [this.byte, this.short, this.int, this.float, this.text, this.shownItem, this.wide];
         const ret = [];
         for(let head = this.take(1)[0]; head !== 0x7f; head = this.take(1)[0]) {
             ret.push({ key: head & 31, type: head >> 5, value: kinds[head >> 5]() });
@@ -211,10 +243,12 @@ class Reader {
         }));
     }
 
-    bulk() {
+    oldBulk = () => this.bulk(true);
+
+    bulk(hidesLight) {
         const count = this.short();
         const size = this.int();
-        const skyLightSent = this.bool();
+        const skyLightSent = hidesLight || this.bool();
         const compressedChunkData = this.take(size);
         const meta = times(count, () => ({ x: this.int(), z: this.int(), bitMap: this.ushort(), addBitMap: this.ushort() }));
 

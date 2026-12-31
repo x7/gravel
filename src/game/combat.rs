@@ -159,17 +159,17 @@ impl Cause {
             return 0;
         }
 
-        let base = (6 + level * level) as f32 / 3.0;
-        let factor = match enchantment {
-            enchant::PROTECTION => 0.75,
-            enchant::FIRE_PROTECTION if self.is_fire() => 1.25,
-            enchant::FEATHER_FALLING if matches!(self, Cause::Fall | Cause::Pearl) => 2.5,
-            enchant::BLAST_PROTECTION if self == Cause::Explosion => 1.5,
-            enchant::PROJECTILE_PROTECTION if self.is_projectile() => 1.5,
+        let shields = &rules().fight.protection;
+        let shield = match enchantment {
+            enchant::PROTECTION => shields.general,
+            enchant::FIRE_PROTECTION if self.is_fire() => shields.fire,
+            enchant::FEATHER_FALLING if matches!(self, Cause::Fall | Cause::Pearl) => shields.fall,
+            enchant::BLAST_PROTECTION if self == Cause::Explosion => shields.blast,
+            enchant::PROJECTILE_PROTECTION if self.is_projectile() => shields.projectile,
             _ => return 0,
         };
 
-        (base * factor).floor() as i32
+        shield.points(level)
     }
 }
 
@@ -675,6 +675,15 @@ impl Game {
         );
     }
 
+    pub fn worn_level(&self, id: i32, enchantment: i16) -> i32 {
+        let Some(player) = self.players.get(&id).filter(|_| rules().fight.armor_perks) else {
+            return 0;
+        };
+        let levels = player.inventory.armor().iter().flatten().map(|stack| stack.enchantment(enchantment));
+
+        levels.max().unwrap_or(0) as i32
+    }
+
     pub fn ignite(&mut self, target: i32, ticks: i32, by: Option<i32>) {
         let fireproof = self.players.get(&target).is_some_and(|player| !player.mode.is_vulnerable());
         let cold = self.body(target).is_some_and(|body| body.fire <= 0) && !fireproof;
@@ -683,6 +692,8 @@ impl Game {
             false => None,
         };
         let ticks = reply.map_or(ticks, |reply| reply.number() * 20);
+        let quenched = self.worn_level(target, enchant::FIRE_PROTECTION) as f32 * 0.15 * ticks as f32;
+        let ticks = ticks - quenched.floor() as i32;
         if ticks <= 0 {
             return;
         }
@@ -793,7 +804,8 @@ impl Game {
             (MobKind::Villager, Some((MobKind::Zombie, _))) => self.infect(target),
             (_, Some((MobKind::Creeper, 1))) if rules().charged_creepers_behead => self.drop_head(dimension, pos, kind),
             (MobKind::Creeper, Some((MobKind::Skeleton, _))) => {
-                let record = 2256 + self.random.below(12) as i16;
+                let records = items::RECORDS.filter(|record| items::exists(*record)).count();
+                let record = items::RECORDS.start() + self.random.below(records as i32) as i16;
                 self.scatter_item(dimension, BlockPos::containing(pos), ItemStack::new(record, 1, 0));
             }
             _ => {}

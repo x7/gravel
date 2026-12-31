@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::sync::LazyLock;
 
-use super::{blocks, ids, table};
+use super::{blocks, ids, known, table};
 use crate::nbt::Tag;
 use crate::version::rules;
 
@@ -33,6 +33,8 @@ ids! { i16;
     IRON_SHOVEL = 256, IRON_PICKAXE = 257, IRON_AXE = 258, IRON_SWORD = 267, DIAMOND_SHOVEL = 277, DIAMOND_PICKAXE = 278, DIAMOND_AXE = 279, IRON_HOE = 292, DIAMOND_HOE = 293, LEATHER_HELMET = 298, LEATHER_CHESTPLATE = 299, LEATHER_LEGGINGS = 300, LEATHER_BOOTS = 301, CHAIN_HELMET = 302, CHAIN_CHESTPLATE = 303, CHAIN_LEGGINGS = 304, CHAIN_BOOTS = 305, IRON_HELMET = 306, IRON_CHESTPLATE = 307, IRON_LEGGINGS = 308, IRON_BOOTS = 309, DIAMOND_HELMET = 310, DIAMOND_CHESTPLATE = 311, DIAMOND_LEGGINGS = 312, DIAMOND_BOOTS = 313,
 }
 
+pub const RECORDS: std::ops::RangeInclusive<i16> = 2256..=2267;
+
 struct ItemInfo {
     name: String,
     stack: u8,
@@ -45,13 +47,12 @@ pub struct Food {
 
 static ITEMS: LazyLock<HashMap<i16, ItemInfo>> = LazyLock::new(|| {
     let (blocks, items) = (table(|data| data.blocks), table(|data| data.items));
-    let entries = blocks.as_array().unwrap().iter().chain(items.as_array().unwrap());
-
-    entries
+    known(&blocks)
+        .chain(known(&items))
         .map(|entry| {
             let info = ItemInfo {
                 name: entry["name"].as_str().unwrap().to_string(),
-                stack: entry["stackSize"].as_u64().unwrap_or(64) as u8,
+                stack: entry["stackSize"].as_u64().filter(|size| *size > 0).unwrap_or(64) as u8,
             };
             (entry["id"].as_i64().unwrap() as i16, info)
         })
@@ -290,7 +291,8 @@ pub fn enchantability(id: i16) -> i32 {
         306..=309 => 9,
         310..=313 => 10,
         314..=317 => 25,
-        BOW | FISHING_ROD | BOOK => 1,
+        BOOK => exists(ENCHANTED_BOOK) as i32,
+        BOW | FISHING_ROD => 1,
         _ => 0,
     }
 }

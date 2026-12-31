@@ -74,7 +74,12 @@ fn spawn_entity(entity: &Entity, shown: &Shown) -> Vec<Bytes> {
         EntityKind::Crystal => object(51, 0),
         EntityKind::Rocket { .. } => object(76, 0),
         EntityKind::Eye { .. } => object(72, 0),
-        EntityKind::Item { .. } => object(2, 1),
+        EntityKind::Item { stack, .. } => {
+            let mut place = placed(&entity.body);
+            place.spot.y += lift(&entity.kind);
+
+            wire().spawn_item(id, &place, &Some(stack.clone()), &shown.metadata)
+        }
         EntityKind::Orb { value, .. } => {
             vec![wire().spawn_orb(id, entity.body.pos, *value as i16)]
         }

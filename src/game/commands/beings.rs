@@ -29,7 +29,7 @@ pub fn summon(game: &mut Game, call: &Call) -> Outcome {
 
     let tag = call.tag(4)?;
     if let (Some(kind), None) = (crate::game::mob::by_name(name), &tag) {
-        let id = game.spawn_mob(dimension, pos, kind);
+        let id = game.spawn_wild(dimension, pos, kind);
         game.announce(id, "DEFAULT");
         return Ok(format!("Summoned {name}"));
     }

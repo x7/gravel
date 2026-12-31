@@ -2,7 +2,7 @@ pub mod incoming;
 pub mod stats;
 pub mod wire;
 
-use super::{Data, Ground, Rooms, Rules, Vein, Version, v1_7_10};
+use super::{Data, Ground, Handling, Missing, Rooms, Rules, Vein, Version, Wild, v1_7_10};
 use crate::data::blocks::{self, BlockState};
 use crate::world::generator::structures::loot::plain_book;
 
@@ -16,17 +16,18 @@ const VEINS: &[Vein] = &[
     (BlockState::new(blocks::DIAMOND_ORE, 0), 8, 1, 16),
 ];
 
-pub const NEWER_COMMANDS: &[&str] = &[
-    "achievement",
-    "setblock",
-    "setworldspawn",
-    "summon",
-    "tellraw",
-    "testforblock",
-];
-
 pub const RULES: Rules = Rules {
-    missing_commands: &[v1_7_10::NEWER_COMMANDS, NEWER_COMMANDS],
+    missing_commands: Missing {
+        names: &[
+            "achievement",
+            "setblock",
+            "setworldspawn",
+            "summon",
+            "tellraw",
+            "testforblock",
+        ],
+        newer: Some(&v1_7_10::RULES.missing_commands),
+    },
     people_by_name: true,
     clients_keep_stats: true,
     only_fish_bite: true,
@@ -44,6 +45,15 @@ pub const RULES: Rules = Rules {
         enchant_book: plain_book,
         wells_never_sandy: true,
         ..v1_7_10::RULES.rooms
+    },
+    handling: Handling {
+        liquids_are_items: true,
+        books_take_one_enchantment: true,
+        ..v1_7_10::RULES.handling
+    },
+    wild: Wild {
+        chicken_jockeys: false,
+        ..v1_7_10::RULES.wild
     },
     ..v1_7_10::RULES
 };

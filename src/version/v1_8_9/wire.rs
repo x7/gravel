@@ -134,6 +134,10 @@ impl Wire for Packets {
         packet
     }
 
+    fn shown_item(&self, writer: PacketWriter, item: &Slot) -> PacketWriter {
+        writer.slot(item)
+    }
+
     fn lift(&self, _object: u8) -> f64 {
         0.0
     }
@@ -236,6 +240,15 @@ impl Wire for Packets {
         }
 
         write_motion(writer, placed.motion).finish()
+    }
+
+    fn spawn_item(&self, entity: i32, placed: &Placed, _item: &Slot, metadata: &Metadata) -> Vec<Bytes> {
+        const ITEM: u8 = 2;
+
+        vec![
+            wire().spawn_object(entity, ITEM, placed, 1),
+            wire().metadata(entity, metadata),
+        ]
     }
 
     fn spawn_mob(&self, entity: i32, kind: u8, placed: &Placed, metadata: &Metadata) -> Bytes {
@@ -518,6 +531,10 @@ impl Wire for Packets {
         };
 
         vec![packet.finish()]
+    }
+
+    fn map_part(&self, _id: i16, _part: &[u8]) -> Bytes {
+        Bytes::new()
     }
 
     fn title_json(&self, action: i32, json: &str) -> Bytes {

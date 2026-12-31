@@ -2,13 +2,13 @@ use super::Game;
 use super::block_entity::BlockEntity;
 use super::commands::Source;
 use super::entity::EntityKind;
-use super::mob::{self, Mob, MobKind};
+use super::mob::{self, MobKind};
 use super::window::WindowKind;
 use crate::data::blocks::{self, BlockState};
 use crate::data::effects::{self, Effect};
 use crate::nbt::Compound;
 use crate::net::codec::PacketReader;
-use crate::version::wire;
+use crate::version::{rules, wire};
 use crate::world::Dimension;
 use crate::world::aabb::Aabb;
 use crate::world::position::{BlockPos, Vec3};
@@ -139,7 +139,7 @@ impl Game {
         let mut shift = || (self.random.double() - self.random.double()) * range;
         let (x, z) = (shift(), shift());
         let goal = Vec3::new(spot.x + x, spot.y.floor() + self.random.between(-1, 1) as f64, spot.z + z);
-        let mut mob = Mob::new(kind, &mut self.random);
+        let mob = self.wild_mob(dimension, goal, kind);
         let (width, height) = mob.size();
         let world = self.world(dimension);
         let pos = BlockPos::containing(goal);
@@ -154,7 +154,6 @@ impl Game {
             return false;
         }
 
-        self.outfit(&mut mob);
         let id = self.spawn(dimension, goal, Vec3::ZERO, EntityKind::Mob(Box::new(mob)));
         let yaw = self.random.float() * 360.0;
         let body = &mut self.entities.get_mut(&id).unwrap().body;
@@ -164,8 +163,13 @@ impl Game {
             self.merge_entity(id, extra);
         }
 
-        if self.announce(id, "SPAWNER") {
-            self.send_viewers(id, false, wire().status(id, 20));
+        if !self.announce(id, "SPAWNER") {
+            return true;
+        }
+
+        self.send_viewers(id, false, wire().status(id, 20));
+        if extra.is_none() {
+            self.add_jockey(id);
         }
 
         true
@@ -180,11 +184,11 @@ impl Game {
         self.show_device(dimension, pos);
     }
 
-    pub fn hatch(&mut self, dimension: Dimension, spot: Vec3, kind: MobKind, name: Option<String>) {
-        let id = self.spawn_mob(dimension, spot, kind);
-        self.mob_of(id).persistent = name.is_some();
-        self.entities.get_mut(&id).unwrap().body.name = name;
-        self.announce(id, "SPAWNER_EGG");
+    pub fn hatch(&mut self, dimension: Dimension, spot: Vec3, kind: MobKind, name: Option<String>, reason: &str) {
+        let id = self.spawn_wild(dimension, spot, kind);
+        self.mob_of(id).persistent = name.is_some() && rules().handling.names_are_shown;
+        self.entities.get_mut(&id).unwrap().body.name = name.filter(|_| rules().handling.names_are_shown);
+        self.announce(id, reason);
     }
 
     fn beacon_levels(&self, dimension: Dimension, pos: BlockPos) -> i32 {
@@ -228,7 +232,7 @@ impl Game {
 
         let strong = levels >= 4 && primary == secondary;
         let second = Some(secondary).filter(|second| levels >= 4 && *second != primary && *second > 0);
-        let reach = levels as f64 * 10.0 + 10.0;
+        let reach = (levels + 1) as f64 * rules().handling.beacon_step;
         let area = Aabb::block(pos).grown(reach, reach, reach).stretched(Vec3::new(0.0, 256.0, 0.0));
         let near: Vec<i32> = self
             .players

@@ -1,3 +1,7 @@
+mod v1_4_2;
+mod v1_4_3;
+mod v1_4_5;
+mod v1_4_7;
 mod v1_5_1;
 mod v1_5_2;
 mod v1_6_1;
@@ -7,6 +11,7 @@ mod v1_7_10;
 mod v1_7_5;
 mod v1_8_9;
 
+use std::ops::RangeInclusive;
 use std::sync::OnceLock;
 
 use crate::data::blocks::BlockState;
@@ -29,6 +34,9 @@ pub struct Data {
     pub shapes: &'static str,
     pub recipes: &'static str,
     pub enchantments: &'static str,
+    pub unknown_ids: &'static [RangeInclusive<i64>],
+    pub unknown_recipes: &'static [(i16, i16)],
+    pub unknown_enchantments: &'static [i16],
 }
 
 pub struct Version {
@@ -41,7 +49,11 @@ pub struct Version {
     pub rules: Rules,
 }
 
-pub static ALL: [&Version; 8] = [
+pub static ALL: [&Version; 12] = [
+    &v1_4_2::VERSION,
+    &v1_4_3::VERSION,
+    &v1_4_5::VERSION,
+    &v1_4_7::VERSION,
     &v1_5_1::VERSION,
     &v1_5_2::VERSION,
     &v1_6_1::VERSION,
@@ -79,8 +91,15 @@ pub fn rules() -> &'static Rules {
     &current().rules
 }
 
-pub fn is_missing(lists: &[&[&str]], name: &str) -> bool {
-    lists.iter().any(|list| list.contains(&name))
+pub struct Missing {
+    pub names: &'static [&'static str],
+    pub newer: Option<&'static Missing>,
+}
+
+impl Missing {
+    pub fn has(&self, name: &str) -> bool {
+        self.names.contains(&name) || self.newer.is_some_and(|newer| newer.has(name))
+    }
 }
 
 pub type Vein = (BlockState, i32, i32, i32);
@@ -99,6 +118,8 @@ pub struct Ground {
     pub boulders_sink_last: bool,
     pub swamp_puddles: bool,
     pub deserts_have_lakes: bool,
+    pub nether_hides_treasure: bool,
+    pub nether_forks_share_dice: bool,
     pub tall_plant_top: u8,
     pub tulips: [u8; 4],
     pub pumpkin_faces: [u8; 4],
@@ -108,6 +129,7 @@ pub struct Ground {
 pub struct Rooms {
     pub loot: fn(Loot) -> &'static [Entry],
     pub fortress_chests: bool,
+    pub mine_chests_ride: bool,
     pub never_in_chests: &'static [i16],
     pub stock_dungeon: fn(&mut [Slot], &mut dyn Dice),
     pub chest_facing: fn(&Canvas, BlockPos) -> Face,
@@ -120,13 +142,63 @@ pub struct Rooms {
     pub hut_pot: u8,
 }
 
+pub struct Handling {
+    pub simple_dispensers: bool,
+    pub beacon_step: f64,
+    pub springs_stack: bool,
+    pub meal_ripens: bool,
+    pub fortune_grows_food: bool,
+    pub snow_piles_up: bool,
+    pub efficiency_elsewhere: f32,
+    pub sneaking_skips_blocks: bool,
+    pub drops_whole_stacks: bool,
+    pub armor_goes_on_by_hand: bool,
+    pub names_are_shown: bool,
+    pub deaths_tell_more: bool,
+    pub joins_end_with_dot: bool,
+    pub liquids_are_items: bool,
+    pub books_take_one_enchantment: bool,
+    pub shallow_water_breaks_falls: bool,
+}
+
+pub struct Wild {
+    pub baby_zombies: bool,
+    pub chicken_jockeys: bool,
+    pub slimes_follow_moon: bool,
+    pub squids_need_water: bool,
+    pub eggs_make_babies: bool,
+    pub skilled_archers: bool,
+    pub zombie_sight: f64,
+    pub zombies_call_for_help: bool,
+    pub burning_zombies_ignite: bool,
+    pub gear: Gear,
+}
+
+pub enum Gear {
+    ByDifficulty(&'static GearOdds),
+    ByPlace(fn(&Place) -> f32),
+}
+
+pub struct GearOdds {
+    pub armor: [f32; 4],
+    pub enchanted_armor: [f32; 4],
+    pub enchanted_weapon: [f32; 4],
+}
+
+pub struct Place {
+    pub difficulty: u8,
+    pub day_time: i64,
+    pub inhabited: i64,
+    pub moonlight: f32,
+}
+
 pub struct Rules {
     pub spectators: bool,
     pub picks_entities: bool,
     pub lifts_whole_heights: bool,
     pub enchanting_takes_lapis: bool,
-    pub missing_commands: &'static [&'static [&'static str]],
-    pub missing_game_rules: &'static [&'static [&'static str]],
+    pub missing_commands: Missing,
+    pub missing_game_rules: Missing,
     pub last_effect: u8,
     pub missing_mobs: &'static [MobKind],
     pub tnt_blast_height: f64,
@@ -135,6 +207,7 @@ pub struct Rules {
     pub exact_numbers: bool,
     pub plain_texts: bool,
     pub hooks_saved_in_wall: bool,
+    pub carts_saved_by_number: bool,
     pub people_by_name: bool,
     pub clients_keep_stats: bool,
     pub only_fish_bite: bool,
@@ -146,6 +219,8 @@ pub struct Rules {
     pub level_cost: fn(i32) -> i32,
     pub anvil: fn(&ItemStack, Option<&ItemStack>, Option<&str>, bool) -> Option<Work>,
     pub trades: Market,
+    pub handling: Handling,
+    pub wild: Wild,
     pub fight: Fight,
     pub ground: Ground,
     pub rooms: Rooms,

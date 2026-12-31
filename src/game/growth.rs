@@ -127,6 +127,10 @@ impl Game {
             chunks.extend(center.around(TICK_RADIUS.min(player.view_distance)));
         }
 
+        for chunk in &chunks {
+            self.worlds[dimension as usize].live_in(*chunk);
+        }
+
         let mut picked: Vec<BlockPos> = Vec::new();
         for chunk in chunks {
             let world = &self.worlds[dimension as usize];
@@ -574,18 +578,22 @@ impl Game {
 
     pub fn fertilize(&mut self, dimension: Dimension, pos: BlockPos, by: Option<i32>) -> bool {
         let state = self.world(dimension).block(pos);
+        let ripens = rules().handling.meal_ripens;
         match state.id() {
             blocks::WHEAT | blocks::CARROTS | blocks::POTATOES | blocks::PUMPKIN_STEM | blocks::MELON_STEM => {
                 if state.meta() >= 7 {
                     return false;
                 }
 
-                let grown = (state.meta() + self.random.between(2, 5) as u8).min(7);
+                let by = [self.random.between(2, 5) as u8, 7][ripens as usize];
+                let grown = (state.meta() + by).min(7);
                 self.change_block(dimension, pos, state.with_meta(grown));
             }
             blocks::COCOA if state.meta() < 8 => {
-                self.change_block(dimension, pos, state.with_meta(state.meta() + 4));
+                let grown = [state.meta() + 4, state.meta() & 3 | 8][ripens as usize];
+                self.change_block(dimension, pos, state.with_meta(grown));
             }
+            blocks::SAPLING if ripens => self.grow_tree(dimension, pos, state, by),
             blocks::SAPLING => {
                 if self.random.below(100) < 45 {
                     self.advance_sapling(dimension, pos, state, by);

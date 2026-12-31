@@ -129,6 +129,7 @@ fn state_for(block: u16, damage: i16, aim: &Aim) -> Option<BlockState> {
         blocks::LADDER if face.is_horizontal() => face.index(),
         blocks::LADDER => return None,
         blocks::CHEST | blocks::TRAPPED_CHEST | blocks::ENDER_CHEST | blocks::FURNACE => back.index(),
+        blocks::DISPENSER if rules().handling.simple_dispensers => back.index(),
         blocks::DISPENSER | blocks::DROPPER | blocks::PISTON | blocks::STICKY_PISTON => aim.towards_player().index(),
         blocks::PUMPKIN | blocks::LIT_PUMPKIN | blocks::END_PORTAL_FRAME => back.horizontal_index(),
         blocks::UNPOWERED_REPEATER | blocks::UNPOWERED_COMPARATOR => back.horizontal_index(),
@@ -163,7 +164,9 @@ fn state_for(block: u16, damage: i16, aim: &Aim) -> Option<BlockState> {
                 _ => Some(BlockState::new(blocks::WALL_BANNER, face.index())),
             };
         }
-        blocks::FLOWING_WATER..=blocks::LAVA | blocks::FIRE | blocks::PORTAL | blocks::END_PORTAL => return None,
+        blocks::FLOWING_WATER..=blocks::LAVA | blocks::FIRE | blocks::PORTAL | blocks::END_PORTAL => {
+            return rules().handling.liquids_are_items.then_some(BlockState::new(block, 0));
+        }
         blocks::CAKE | blocks::REEDS | blocks::FLOWER_POT | blocks::CAULDRON | blocks::BREWING_STAND => 0,
         _ => damage as u8 & 15,
     };
@@ -234,7 +237,8 @@ impl Game {
 
     fn use_block(&mut self, id: i32, pos: BlockPos, face: Face, cursor: [f32; 3], answer: Answer) -> bool {
         let player = &self.players[&id];
-        let skips = answer.block || player.sneaking && player.inventory.held_item().is_some();
+        let sneaks = player.sneaking && rules().handling.sneaking_skips_blocks;
+        let skips = answer.block || sneaks && player.inventory.held_item().is_some();
         if !skips && self.interact_block(id, pos) {
             return true;
         }
@@ -288,7 +292,7 @@ impl Game {
                     let name = stack.display_name().map(str::to_string);
                     match state.id() == blocks::MOB_SPAWNER {
                         true => self.fill_spawner(dimension, pos, kind),
-                        false => self.hatch(dimension, beside.middle(), kind, name),
+                        false => self.hatch(dimension, beside.middle(), kind, name, "SPAWNER_EGG"),
                     }
 
                     true
@@ -412,14 +416,13 @@ impl Game {
     }
 
     fn place_item(&mut self, id: i32, pos: BlockPos, face: Face, height: f32, stack: &ItemStack) -> bool {
-        let trusted = self.players[&id].is_creative() && self.is_operator(id);
-        let Some(block) = block_for(stack.id).filter(|block| *block != blocks::COMMAND_BLOCK || trusted) else {
+        let Some(block) = block_for(stack.id) else {
             return false;
         };
 
         let slab = BlockState::new(block, stack.damage as u8);
         let merged = slab.is_slab() && self.merge_slab(id, pos, face, slab)
-            || block == blocks::SNOW_LAYER && self.stack_snow(id, pos, face);
+            || block == blocks::SNOW_LAYER && rules().handling.snow_piles_up && self.stack_snow(id, pos, face);
         if merged {
             return true;
         }

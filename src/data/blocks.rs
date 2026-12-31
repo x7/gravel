@@ -3,7 +3,7 @@ use std::sync::LazyLock;
 
 use serde_json::Value;
 
-use super::{ids, table};
+use super::{ids, known, table};
 
 ids! { u16;
     AIR = 0, STONE = 1, GRASS = 2, DIRT = 3, COBBLESTONE = 4, PLANKS = 5, SAPLING = 6, BEDROCK = 7,
@@ -330,7 +330,7 @@ fn load() -> Vec<Option<BlockInfo>> {
     let (list, speeds, collisions) =
         (table(|data| data.blocks), table(|data| data.materials), table(|data| data.shapes));
     let mut ret: Vec<Option<BlockInfo>> = (0..256).map(|_| None).collect();
-    for entry in list.as_array().unwrap() {
+    for entry in known(&list) {
         let id = entry["id"].as_u64().unwrap() as usize;
         ret[id] = Some(read_block(entry, &speeds, &collisions));
     }

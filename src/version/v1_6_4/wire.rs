@@ -3,18 +3,17 @@ use serde_json::{Map, Value, json};
 
 use super::{incoming, stats};
 use crate::data::blocks::BlockState;
-use crate::game::maps::Icon;
+use crate::data::items::FILLED_MAP;
 use crate::net::Profile;
 use crate::net::codec::{BadPacket, Decoded, PacketReader, PacketWriter, old_kick, push_wide};
 use crate::net::login::KeyExchange;
 use crate::net::packets::*;
 use crate::net::serverbound::Serverbound;
 use crate::text;
-use crate::version::v1_7_10::wire::{Packets as Newer, map_parts, write_block, write_tall, write_wide};
+use crate::version::v1_7_10::wire::{Packets as Newer, write_block, write_tall, write_wide};
 use crate::world::position::{BlockPos, Vec3};
 
 const WORLD_HEIGHT: i16 = 256;
-const FILLED_MAP: i16 = 358;
 const EYES: f64 = 1.62;
 
 const IDS: [u8; 0x41] = [
@@ -262,10 +261,7 @@ impl Wire for Packets {
         self.based_on().sound(old_sound(name), spot, volume, pitch)
     }
 
-    fn map(&self, id: i16, scale: u8, icons: &[Icon], pixels: Option<(u8, u8, Vec<u8>)>) -> Vec<Bytes> {
-        let write =
-            |part: Vec<u8>| PacketWriter::new(0x34).i16(FILLED_MAP).i16(id).u16(part.len() as u16).raw(&part).finish();
-
-        map_parts(scale, icons, pixels).into_iter().map(write).collect()
+    fn map_part(&self, id: i16, part: &[u8]) -> Bytes {
+        PacketWriter::new(0x34).i16(FILLED_MAP).i16(id).u16(part.len() as u16).raw(part).finish()
     }
 }

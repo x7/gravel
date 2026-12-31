@@ -18,7 +18,9 @@ use crate::world::Dimension;
 use crate::world::level::double_list;
 use crate::world::position::{BlockPos, ChunkPos, Face, SIDES, Vec3};
 
-const OTHERS: [&str; 12] = [
+const OLD_CART: &str = "Minecart";
+
+const OTHERS: [&str; 9] = [
     "Item",
     "XPOrb",
     "Arrow",
@@ -27,10 +29,7 @@ const OTHERS: [&str; 12] = [
     "Boat",
     "ItemFrame",
     "Painting",
-    "ArmorStand",
-    "LeashKnot",
     "EnderCrystal",
-    "FireworksRocketEntity",
 ];
 
 impl Game {
@@ -172,9 +171,28 @@ impl Game {
 }
 
 pub fn is_known(compound: &Compound) -> bool {
-    let known = |id: &str| OTHERS.contains(&id) || CartKind::from_name(id).is_some() || mob::by_name(id).is_some();
+    let known = |id: &str| match id {
+        "ArmorStand" => items::exists(items::ARMOR_STAND),
+        "LeashKnot" => items::exists(items::LEAD),
+        "FireworksRocketEntity" => items::exists(items::FIREWORKS),
+        _ => OTHERS.contains(&id) || cart_kind(id, compound).is_some() || mob::by_name(id).is_some(),
+    };
 
     compound.string("id").is_some_and(known)
+}
+
+fn cart_kind(id: &str, compound: &Compound) -> Option<CartKind> {
+    match id {
+        OLD_CART => Some(CartKind::from_number(compound.int_or("Type", 0))),
+        _ => CartKind::from_name(id),
+    }
+}
+
+fn saved_name(kind: &EntityKind) -> &'static str {
+    match kind {
+        EntityKind::Cart(_) if rules().carts_saved_by_number => OLD_CART,
+        _ => kind.name(),
+    }
 }
 
 fn dress(entity: &mut Entity, compound: &Compound) {
@@ -257,7 +275,7 @@ fn save(entity: &Entity) -> Option<Compound> {
         return None;
     }
 
-    let mut ret = save_kind(entity)?.with("id", entity.kind.name());
+    let mut ret = save_kind(entity)?.with("id", saved_name(&entity.kind));
     let body = &entity.body;
     let (pos, motion) = (body.pos, body.motion);
     if let Some(name) = &body.name {
@@ -382,6 +400,10 @@ fn save_cart(cart: &Cart) -> Compound {
     let mut ret = cart.data.clone();
     if !cart.slots.is_empty() {
         ret.set("Items", slots_to_nbt(cart.slots.iter().enumerate().map(|(idx, slot)| (idx as i8, slot))));
+    }
+
+    if rules().carts_saved_by_number {
+        ret.set("Type", cart.kind as i32);
     }
 
     match cart.kind {
@@ -527,7 +549,7 @@ fn load(compound: &Compound, random: &mut Random) -> Option<EntityKind> {
             stack: stack("FireworksItem").unwrap_or(ItemStack::new(items::FIREWORKS, 1, 0)),
             life: number("LifeTime", 20),
         },
-        name => match CartKind::from_name(name) {
+        name => match cart_kind(name, compound) {
             Some(kind) => EntityKind::Cart(Box::new(load_cart(kind, compound))),
             None => EntityKind::Mob(Box::new(load_mob(mob::by_name(name)?, compound, random))),
         },

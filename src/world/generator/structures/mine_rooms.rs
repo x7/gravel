@@ -37,6 +37,10 @@ fn beam(painter: &mut Painter, z: i32) {
 }
 
 fn cart(painter: &mut Painter, spot: Spot) {
+    if !rules().rooms.mine_chests_ride {
+        return painter.always_chest(spot, Loot::Mineshaft, 3, 4);
+    }
+
     let pos = painter.at(spot);
     let order = Order::roll(Loot::Mineshaft, 3, 4, painter.random);
     if !painter.reaches(pos) || !painter.block(spot).is_air() {

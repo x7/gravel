@@ -2,7 +2,7 @@ use std::f64::consts::TAU;
 
 use super::Game;
 use super::entity::EntityKind;
-use super::mob::{Mob, MobKind};
+use super::mob::MobKind;
 use crate::world::Dimension;
 use crate::world::aabb::Aabb;
 use crate::world::position::{BlockPos, Vec3};
@@ -100,8 +100,8 @@ impl Game {
         };
 
         let villagers = self.villagers_near(middle);
-        let mut zombie = Mob::new(MobKind::Zombie, &mut self.random);
-        self.outfit(&mut zombie);
+        let mut zombie = self.wild_mob(Dimension::Overworld, spot, MobKind::Zombie);
+        zombie.variant = 0;
         let id = self.spawn(Dimension::Overworld, spot, Vec3::ZERO, EntityKind::Mob(Box::new(zombie)));
         if !self.announce(id, "VILLAGE_INVASION") {
             return;

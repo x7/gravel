@@ -2,6 +2,7 @@ use super::Game;
 use super::combat::{Cause, Damage, enchant};
 use super::entity::{Body, EntityKind};
 use super::fight::Bite;
+use super::mob::MobKind;
 use super::movement::{in_lava, in_water};
 use super::player::{GameMode, Player};
 use super::plugins::wire::{Place, items_tag, read_item};
@@ -131,7 +132,7 @@ impl Game {
         }
 
         self.tick_fire(id, wet || rained_on);
-        self.tick_air(id, under_water);
+        self.tick_air(id, wet, under_water);
     }
 
     fn tick_fire(&mut self, id: i32, wet: bool) {
@@ -152,14 +153,16 @@ impl Game {
         }
     }
 
-    fn tick_air(&mut self, id: i32, under_water: bool) {
+    fn tick_air(&mut self, id: i32, wet: bool, under_water: bool) {
         let respiration = self.players.get(&id).and_then(|player| player.inventory.armor()[0].as_ref());
         let respiration = respiration.map_or(0, |stack| stack.enchantment(enchant::RESPIRATION)) as i32;
         let creative = self.players.get(&id).is_some_and(|player| !player.mode.is_vulnerable());
         let saved = respiration > 0 && self.random.below(respiration + 1) > 0;
-        let swims = self.entities.get(&id).and_then(|entity| entity.mob()).is_some_and(|mob| !mob.needs_air());
+        let mob = self.entities.get(&id).and_then(|entity| entity.mob());
+        let swims = mob.is_some_and(|mob| !mob.needs_air());
+        let stranded = mob.is_some_and(|mob| mob.kind == MobKind::Squid) && rules().wild.squids_need_water && !wet;
         let living = self.living_mut(id).unwrap();
-        if !under_water || creative || swims || living.effect(effects::WATER_BREATHING).is_some() {
+        if !stranded && (!under_water || creative || swims) || living.effect(effects::WATER_BREATHING).is_some() {
             living.air = 300;
             return;
         }
@@ -690,9 +693,12 @@ impl Game {
 
     fn death_message(&self, id: i32, damage: &Damage) -> String {
         let name = self.styled_name(id);
-        let attacker = damage.attacker.or(self.players[&id].living.attacker).filter(|attacker| *attacker != id);
+        let detailed = rules().handling.deaths_tell_more;
+        let earlier = self.players[&id].living.attacker.filter(|_| detailed);
+        let attacker = damage.attacker.or(earlier).filter(|attacker| *attacker != id);
         let weapon = attacker.and_then(|attacker| self.players.get(&attacker));
-        let weapon = weapon.and_then(|player| player.inventory.held_item().as_ref()?.display_name());
+        let weapon =
+            weapon.filter(|_| detailed).and_then(|player| player.inventory.held_item().as_ref()?.display_name());
         let attacker = attacker.and_then(|attacker| match self.players.contains_key(&attacker) {
             true => Some(self.styled_name(attacker)),
             false => self.entity_name(attacker),
@@ -704,7 +710,7 @@ impl Game {
             Cause::Fireball => "was fireballed",
             Cause::Thorns => "was killed by thorns",
             Cause::Explosion => "blew up",
-            Cause::Fall if self.players[&id].living.last_damage > 5.0 => "fell from a high place",
+            Cause::Fall if detailed && self.players[&id].living.last_damage > 5.0 => "fell from a high place",
             Cause::Fall | Cause::Pearl => "hit the ground too hard",
             Cause::Fire => "went up in flames",
             Cause::Burning => "burned to death",
@@ -728,11 +734,13 @@ impl Game {
             Cause::Arrow => "was shot by",
             Cause::Thrown => "was pummeled by",
             Cause::Fireball => "was fireballed by",
-            Cause::Explosion => "was blown up by",
+            Cause::Explosion if detailed => "was blown up by",
             Cause::Thorns => "was killed trying to hurt",
-            Cause::Magic => "was killed by magic from",
+            Cause::Magic if detailed => "was killed by magic from",
+            Cause::Magic => "was killed by",
             Cause::Void => "was knocked into the void by",
             Cause::Fall => "was doomed to fall by",
+            _ if !detailed => return format!("{name} {alone}"),
             _ => return format!("{name} {alone} whilst fighting {attacker}"),
         };
 
@@ -767,7 +775,7 @@ impl Game {
         }
 
         let mob = self.entities.get(&id)?.mob()?;
-        let name = self.entities[&id].body.name.clone();
+        let name = self.entities[&id].body.name.clone().filter(|_| rules().handling.names_are_shown);
 
         Some(name.unwrap_or_else(|| mob.info().name.to_string()))
     }

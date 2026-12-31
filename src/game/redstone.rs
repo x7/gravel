@@ -9,7 +9,7 @@ use crate::data::blocks::{self, BlockState};
 use crate::fire;
 use crate::item::{ItemStack, Slot};
 use crate::nbt::Tag;
-use crate::version::wire;
+use crate::version::{rules, wire};
 use crate::world::aabb::Aabb;
 use crate::world::position::{BlockPos, FACES, Face, SIDES};
 use crate::world::{Dimension, World};
@@ -176,6 +176,10 @@ impl World {
         self.input(pos, true) > 0
     }
 
+    fn runs_dispenser(&self, pos: BlockPos) -> bool {
+        self.is_powered(pos) || self.is_powered(pos.up())
+    }
+
     fn linked_wires(&self, pos: BlockPos) -> Vec<BlockPos> {
         let is_wire = |pos: BlockPos| self.block(pos).id() == blocks::REDSTONE_WIRE;
         let covered = self.block(pos.up()).is_cube();
@@ -224,6 +228,20 @@ impl World {
     }
 }
 
+fn gives_power(state: BlockState) -> bool {
+    let wired = matches!(
+        state.id(),
+        blocks::REDSTONE_WIRE
+            | blocks::REDSTONE_TORCH
+            | blocks::UNLIT_REDSTONE_TORCH
+            | blocks::LEVER
+            | blocks::DETECTOR_RAIL
+            | blocks::TRIPWIRE_HOOK
+    );
+
+    wired || is_diode(state) || state.is_button() || state.is_pressure_plate()
+}
+
 fn strength(state: BlockState) -> u8 {
     match state.id() {
         blocks::REDSTONE_TORCH | blocks::POWERED_REPEATER => 15,
@@ -244,7 +262,10 @@ impl Game {
             .collect();
         spots.sort();
         spots.dedup();
-        spots.into_iter().for_each(|spot| self.redstone_changed(dimension, spot));
+        spots.iter().for_each(|spot| self.redstone_changed(dimension, *spot));
+        if rules().handling.simple_dispensers && gives_power(self.world(dimension).block(pos)) {
+            spots.into_iter().for_each(|spot| self.nudge_dispenser(dimension, spot));
+        }
     }
 
     pub fn switch(&mut self, dimension: Dimension, pos: BlockPos, state: BlockState) {
@@ -605,9 +626,19 @@ impl Game {
         self.switch(dimension, pos, state.with_meta(level.min(15) as u8));
     }
 
+    fn nudge_dispenser(&mut self, dimension: Dimension, pos: BlockPos) {
+        let world = self.world_mut(dimension);
+        if world.block(pos).id() == blocks::DISPENSER && world.runs_dispenser(pos) {
+            world.schedule(pos, blocks::DISPENSER, 4);
+        }
+    }
+
     fn trigger_dispenser(&mut self, dimension: Dimension, pos: BlockPos, state: BlockState) {
-        let world = self.world(dimension);
-        let powered = world.is_powered(pos) || world.is_powered(pos.up());
+        if rules().handling.simple_dispensers {
+            return;
+        }
+
+        let powered = self.world(dimension).runs_dispenser(pos);
         let was = state.meta() & 8 != 0;
         if powered && !was {
             self.world_mut(dimension).schedule(pos, state.id(), 4);

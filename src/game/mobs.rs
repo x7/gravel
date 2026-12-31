@@ -21,6 +21,7 @@ use crate::{fire, refused};
 const BLAZE_SHOTS: i32 = 3;
 
 const SIGHT: f64 = 16.0;
+const AIMING: i32 = 20;
 const MONSTERS: usize = 0;
 const ANIMALS: usize = 1;
 const AMBIENT: usize = 3;
@@ -187,7 +188,7 @@ impl Game {
             let body = self.body(target).filter(|body| body.dimension == dimension);
             allowed && alive && body.is_some_and(|body| body.pos.distance_squared(eyes) < reach * reach)
         };
-        if mob.target.is_some_and(|target| valid(target, SIGHT * 2.0)) {
+        if mob.target.is_some_and(|target| valid(target, rules().wild.zombie_sight.max(SIGHT * 2.0))) {
             return;
         }
 
@@ -195,7 +196,11 @@ impl Game {
         let calm = matches!(mob.kind, MobKind::Spider | MobKind::CaveSpider) && bright;
         let turn = self.tick % 10 == id as i64 % 10;
         let hunts = (mob.info().hostile || mob.variant == KILLER_RABBIT) && !calm && self.difficulty > 0 && turn;
-        let sight = [SIGHT, 64.0][(mob.kind == MobKind::Ghast) as usize];
+        let sight = match mob.kind {
+            MobKind::Ghast => 64.0,
+            MobKind::Zombie => rules().wild.zombie_sight,
+            _ => SIGHT,
+        };
         let stares = mob.kind == MobKind::Enderman && turn;
         let noticed = |player: &&super::player::Player| {
             let hidden = player.living.effect(crate::data::effects::INVISIBILITY).is_some();
@@ -271,7 +276,8 @@ impl Game {
 
         let target = attacker.filter(|attacker| *attacker != id).or(mob.target);
         self.set_target(id, target, "TARGET_ATTACKED_ENTITY");
-        if !matches!(kind, MobKind::PigZombie | MobKind::Wolf) {
+        let helped = kind == MobKind::Zombie && rules().wild.zombies_call_for_help;
+        if !helped && !matches!(kind, MobKind::PigZombie | MobKind::Wolf) {
             return;
         }
 
@@ -291,8 +297,9 @@ impl Game {
         if let Some(target) = mob.target.and_then(|target| self.body(target)) {
             let distance = target.pos.distance_squared(pos);
             let shoots = shoots(mob);
-            let range = [10.0, 15.0][matches!(mob.kind, MobKind::Skeleton | MobKind::Blaze) as usize];
-            let close_enough = shoots && distance < range * range && mob.watching >= 20;
+            let far = mob.kind == MobKind::Blaze || mob.kind == MobKind::Skeleton && rules().wild.skilled_archers;
+            let range = [10.0, 15.0][far as usize];
+            let close_enough = shoots && distance < range * range && mob.watching >= AIMING;
             let waits = mob.kind == MobKind::Creeper && mob.fuse >= 0;
             return (!close_enough && !waits).then_some((target.pos, 1.0));
         }
@@ -554,19 +561,19 @@ impl Game {
         let aim = spot.raised(height) - entity.body.eyes();
         let mob = self.mob_of(id);
         mob.watching = (mob.watching + 1) * sees as i32;
-        if ranged && mob.watching == 1 {
+        let skilled = kind != MobKind::Skeleton || rules().wild.skilled_archers;
+        if ranged && skilled && mob.watching == 1 {
             mob.cooldown = mob.cooldown.max(shooting_pause(kind, aim.length()));
         }
 
-        let ready = mob.cooldown == 0;
-
+        let ready = mob.cooldown == 0 && (skilled || mob.watching >= AIMING);
         let body = &mut self.entities.get_mut(&id).unwrap().body;
         body.head = yaw;
         body.pitch = -(aim.y.atan2(aim.horizontal()).to_degrees() as f32);
         match kind {
             MobKind::Creeper => self.fuse(id, distance, sees),
             MobKind::Blaze if ready && distance < 4.0 => self.bite(id, victim, damage, pos),
-            _ if ranged && sees && ready && distance < 225.0 => {
+            _ if ranged && sees && ready && distance < [100.0, 225.0][skilled as usize] => {
                 self.entities.get_mut(&id).unwrap().body.yaw = yaw;
                 if self.loads(id) {
                     self.shoot_at(id, kind, aim);
@@ -610,7 +617,9 @@ impl Game {
                 body.push_motion = true;
             }
             MobKind::Skeleton => self.add_effect(target, Effect::new(effects::WITHER, 0, 200)),
-            MobKind::Zombie if self.entities[&id].body.fire > 0 => self.ignite(target, 80, Some(id)),
+            MobKind::Zombie if self.entities[&id].body.fire > 0 && rules().wild.burning_zombies_ignite => {
+                self.ignite(target, 80, Some(id))
+            }
             _ => {}
         }
 
@@ -686,7 +695,8 @@ impl Game {
     }
 
     fn shoot_at(&mut self, id: i32, kind: MobKind, aim: Vec3) {
-        let power = bow_power(aim.length());
+        let skilled = rules().wild.skilled_archers;
+        let power = [1.0, bow_power(aim.length())][skilled as usize];
         let entity = self.entities.get_mut(&id).unwrap();
         let (dimension, from) = (entity.body.dimension, entity.body.eyes());
         let mob = entity.mob_mut().unwrap();
@@ -696,8 +706,8 @@ impl Game {
 
         let lift = aim.horizontal() * 0.2;
         let spread = match kind {
-            MobKind::Skeleton => 14.0 - self.difficulty as f64 * 4.0,
-            MobKind::SnowMan => 12.0,
+            MobKind::Skeleton if skilled => 14.0 - self.difficulty as f64 * 4.0,
+            MobKind::Skeleton | MobKind::SnowMan => 12.0,
             _ => 8.0,
         };
         let mut wobble = || self.random.gaussian() * 0.0075 * spread;
@@ -706,9 +716,11 @@ impl Game {
             MobKind::Skeleton => {
                 let bow = self.entities[&id].mob().and_then(|mob| mob.gear[0].clone());
                 let level = |id: i16| bow.as_ref().map_or(0, |bow| bow.enchantment(id));
+                let luck = self.random.gaussian() * 0.25 + self.difficulty as f64 * 0.11;
+                let luck = [0.0, luck][skilled as usize];
                 let extra = [0.0, 0.5 + level(48) as f64 * 0.5][(level(48) > 0) as usize];
                 let arrow = Arrow {
-                    damage: power * 2.0 + self.random.gaussian() * 0.25 + self.difficulty as f64 * 0.11 + extra,
+                    damage: power * 2.0 + luck + extra,
                     punch: level(49) as i32,
                     critical: false,
                     can_pick_up: false,
@@ -855,6 +867,7 @@ impl Game {
         let biome = self.world(dimension).biome(pos.x, pos.z) & 127;
         let slimy = pos.y < 40 && is_slime_chunk(self.level.seed, pos.x >> 4, pos.z >> 4);
         let floor = self.world(dimension).block(pos.down());
+        let moonlight = [1.0, self.moonlight()][rules().wild.slimes_follow_moon as usize];
         let bats = || self.entities.values().filter(|entity| entity.mob().is_some_and(|mob| mob.kind == Bat));
         if hostile && dimension == Dimension::Overworld && pos.y < 60 && self.tick % 32 == 0 {
             return (bats().count() < self.limits[AMBIENT] as usize).then_some(Bat);
@@ -870,7 +883,7 @@ impl Game {
             (Dimension::Overworld, true) if biome == 6 && floor == HUT_FLOOR => &[Witch],
             (Dimension::Overworld, true) if slimy && self.random.below(4) == 0 => &[Slime],
             (Dimension::Overworld, true) if biome == 14 => &[],
-            (Dimension::Overworld, true) if biome == 6 && self.random.below(8) == 0 => &[Slime],
+            (Dimension::Overworld, true) if biome == 6 && self.random.float() < 0.125 * moonlight => &[Slime],
             (Dimension::Overworld, true) if self.random.below(80) == 0 => &[Witch],
             (Dimension::Overworld, true) => &[
                 Zombie, Zombie, Skeleton, Skeleton, Spider, Spider, Creeper, Creeper, Enderman,
@@ -907,13 +920,22 @@ impl Game {
         below.is_some_and(|state| matches!(state.id(), blocks::PRISMARINE | blocks::SEA_LANTERN))
     }
 
-    fn wild_mob(&mut self, dimension: Dimension, pos: BlockPos, kind: MobKind) -> Mob {
-        let below = self.world(dimension).block(pos.down()).id();
-        let mut mob = match (kind, below) {
-            (MobKind::Skeleton, blocks::NETHER_BRICK) => Mob::with_variant(kind, WITHER_SKELETON, &mut self.random),
-            _ => Mob::new(kind, &mut self.random),
+    pub fn spawn_wild(&mut self, dimension: Dimension, spot: Vec3, kind: MobKind) -> i32 {
+        let mob = self.wild_mob(dimension, spot, kind);
+        let id = self.spawn(dimension, spot, Vec3::ZERO, EntityKind::Mob(Box::new(mob)));
+        self.add_jockey(id);
+
+        id
+    }
+
+    pub fn wild_mob(&mut self, dimension: Dimension, spot: Vec3, kind: MobKind) -> Mob {
+        let withers = kind == MobKind::Skeleton && dimension == Dimension::Nether && self.random.below(5) > 0;
+        let mut mob = match withers {
+            true => Mob::with_variant(kind, WITHER_SKELETON, &mut self.random),
+            false => Mob::new(kind, &mut self.random),
         };
-        if matches!(kind, MobKind::Zombie | MobKind::PigZombie) && self.random.below(20) == 0 {
+        let undead = matches!(kind, MobKind::Zombie | MobKind::PigZombie);
+        if undead && rules().wild.baby_zombies && self.random.below(20) == 0 {
             mob.growth = -1;
         }
 
@@ -921,26 +943,26 @@ impl Game {
             mob.variant = KILLER_RABBIT;
         }
 
-        self.outfit(&mut mob);
+        self.outfit(&mut mob, dimension, spot);
 
         mob
     }
 
-    fn add_jockey(&mut self, id: i32) {
+    pub fn add_jockey(&mut self, id: i32) {
         let entity = &self.entities[&id];
         let (dimension, pos) = (entity.body.dimension, entity.body.pos);
         let mob = entity.mob().unwrap();
         let baby = mob.is_baby() && mob.kind == MobKind::Zombie;
         let (kind, odds, carries) = match mob.kind {
             MobKind::Spider => (MobKind::Skeleton, 100, true),
-            MobKind::Zombie if baby => (MobKind::Chicken, 20, false),
+            MobKind::Zombie if baby && rules().wild.chicken_jockeys => (MobKind::Chicken, 20, false),
             _ => return,
         };
         if self.random.below(odds) != 0 {
             return;
         }
 
-        let other = Mob::new(kind, &mut self.random);
+        let other = self.wild_mob(dimension, pos, kind);
         let other = self.spawn(dimension, pos, Vec3::ZERO, EntityKind::Mob(Box::new(other)));
         if !self.announce(other, "JOCKEY") {
             return;
@@ -953,7 +975,7 @@ impl Game {
     }
 
     fn try_spawn(&mut self, dimension: Dimension, pos: BlockPos, kind: MobKind, hostile: bool) {
-        let mut mob = self.wild_mob(dimension, pos, kind);
+        let mut mob = self.wild_mob(dimension, pos.middle(), kind);
         let swims = mob.moves() == Moves::Swims;
         let (width, height) = mob.size();
         let spot = pos.middle();
@@ -1053,7 +1075,7 @@ fn bow_power(distance: f64) -> f64 {
 fn shooting_pause(kind: MobKind, distance: f64) -> i32 {
     match kind {
         MobKind::Blaze => 0,
-        MobKind::Skeleton => (20.0 + bow_power(distance) * 40.0) as i32,
+        MobKind::Skeleton if rules().wild.skilled_archers => (20.0 + bow_power(distance) * 40.0) as i32,
         MobKind::SnowMan => 20,
         _ => 60,
     }

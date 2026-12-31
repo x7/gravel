@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use super::position::BlockPos;
 use crate::game::people;
 use crate::nbt::{self, Compound, Tag};
-use crate::version::{is_missing, rules};
+use crate::version::rules;
 
 #[derive(Clone)]
 pub struct Level {
@@ -78,7 +78,7 @@ const RULES: [(&str, &str); 15] = [
 ];
 
 fn known_rules() -> impl Iterator<Item = (&'static str, &'static str)> {
-    RULES.into_iter().filter(|(name, _)| !is_missing(rules().missing_game_rules, name))
+    RULES.into_iter().filter(|(name, _)| !rules().missing_game_rules.has(name))
 }
 
 impl Level {

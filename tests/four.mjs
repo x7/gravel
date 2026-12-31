@@ -1,0 +1,151 @@
+import { Server, check, run, sleep } from './harness.mjs';
+import { OldBot, at, hold, stack, stand } from './old_bot.mjs';
+
+const version = process.argv[2] ?? '1.4.7';
+const VERSIONS = ['1.4.7', '1.4.5', '1.4.2'];
+const newest = version === '1.4.7';
+const server = new Server(`four ${version}`, 25710 + VERSIONS.indexOf(version), {
+    top: { version, gamemode: 'survival', difficulty: 'normal' }
+});
+server.speaks = version;
+await server.start();
+const alice = await new OldBot(server, 'Alice').join();
+const bob = await new OldBot(server, 'Bob').join();
+const BONE_MEAL = stack(351, 1, 15);
+
+const changes = (x, y, z, block, meta) => data => {
+    return at(data, x, y, z) && data.type === block && (meta === undefined || data.metadata === meta);
+};
+
+async function fertilize(x, y, z, wanted) {
+    await hold(server, alice, 'dye 1 15', BONE_MEAL);
+    await alice.next('block_change', () => alice.use(x, y, z, 1, BONE_MEAL), wanted);
+}
+
+async function dispense(x, item, action) {
+    await server.command(`setblock ${x} 4 20 dispenser 3 replace {Items:[{Slot:0b,id:${item},Count:1b,Damage:0}]}`);
+    const ret = await action(() => server.command(`setblock ${x + 1} 4 20 redstone_torch 5`));
+    await server.command(`setblock ${x + 1} 4 20 air`);
+    await server.command(`setblock ${x} 4 20 air`);
+
+    return ret;
+}
+
+const spawned = (packet, kind) => press => alice.next(packet, press, data => data.type === kind);
+const dropped = id => press => newest
+    ? alice.next('entity_metadata', press, ({ metadata }) => metadata.some(({ value }) => value?.blockId === id))
+    : alice.next('spawn_item', press, ({ item }) => item.blockId === id);
+
+const scenarios = [
+    ['bone meal ripens crops at once', async () => {
+        await stand(server, alice, 2.5, 4, 0.5);
+        for(const [x, crop, block] of [[1, 'wheat', 59], [2, 'carrots', 141], [3, 'melon_stem', 105]]) {
+            await server.command(`setblock ${x} 3 2 farmland 7`);
+            await server.command(`setblock ${x} 4 2 ${crop}`);
+            await fertilize(x, 4, 2, changes(x, 4, 2, block, 7));
+        }
+    }],
+    ['snow does not pile up', async () => {
+        await stand(server, alice, 8.5, 4, 0.5);
+        await server.command('setblock 8 4 2 snow_layer');
+        await hold(server, alice, 'snow_layer', stack(78));
+        alice.use(8, 4, 2, 1, stack(78));
+        await sleep(300);
+        await server.command('testforblock 8 4 2 snow_layer 0', /Found|Successfully|is there/i);
+    }],
+    ['dispensers know only the old tricks', async () => {
+        await stand(server, alice, 14.5, 4, 18.5);
+        await dispense(12, 262, spawned('spawn_entity', 60));
+        await dispense(14, 385, spawned('spawn_entity', 64));
+        await dispense(16, 46, dropped(46));
+        await dispense(18, 306, dropped(306));
+    }],
+    ['names stay on the item', async () => {
+        await stand(server, alice, 20.5, 4, 0.5);
+        await server.command('setblock 20 4 2 chest 2 replace {CustomName:"Mine"}');
+        await server.command('clear Alice');
+        const { windowTitle } = await alice.next('open_window', () => alice.use(20, 4, 2, 1));
+        check(windowTitle === 'container.chest', windowTitle);
+        alice.close();
+    }],
+    ['only new versions sneak past a chest', async () => {
+        await hold(server, alice, 'stone', stack(1));
+        alice.client.write('entity_action', { entityId: alice.id, actionId: 1 });
+        await sleep(150);
+        const from = alice.log.length;
+        alice.use(20, 4, 2, 2, stack(1));
+        await sleep(400);
+        const opened = alice.log.slice(from).some(([name]) => name === 'open_window');
+        check(opened === !newest, `opened ${opened}`);
+        alice.client.write('entity_action', { entityId: alice.id, actionId: 2 });
+        alice.close();
+    }],
+    ['only new versions drop a whole stack', async () => {
+        await hold(server, alice, 'dirt 20', stack(3));
+        const left = () => server.command('clear Alice', /Removed|no items/i);
+        alice.dig(3, 0, 0, 0);
+        await sleep(200);
+        const answer = await left();
+        check(/Removed 20 /.test(answer) === !newest, answer);
+    }],
+    ['efficiency helps the wrong tool', async () => {
+        await stand(server, alice, 30.5, 4, 0.5);
+        await server.command('clear Alice');
+        await server.command('setblock 30 4 2 dirt');
+        await alice.next('set_slot', () => server.command('give Alice diamond_pickaxe 1 0 {ench:[{id:32s,lvl:5s}]}'),
+            ({ item }) => item.blockId === 278);
+        const start = Date.now();
+        alice.dig(0, 30, 4, 2);
+        await alice.next('block_change', () => alice.dig(2, 30, 4, 2), changes(30, 4, 2, 0));
+        const took = Date.now() - start;
+        check(took < (newest ? 550 : 330), `${took} ms`);
+    }],
+    ['armor is not put on by hand', async () => {
+        await hold(server, alice, 'iron_helmet', stack(306));
+        alice.use(-1, 255, -1, -1, stack(306));
+        await sleep(300);
+        check(!(alice.slots['0:5']?.blockId > 0), 'no helmet');
+    }],
+    ['deaths and visits are told the old way', async () => {
+        const dies = ({ message }) => /ground/.test(message);
+        await sleep(2500);
+        await stand(server, bob, 40.5, 4, 0.5);
+        const told = await alice.next('chat', async () => {
+            await stand(server, bob, 40.5, 34, 0.5);
+            for(let y = 33; y >= 4; y--) {
+                bob.move(40.5, y, 0.5, y === 4);
+            }
+        }, dies);
+        check(told.message === 'Bob hit the ground too hard', told.message);
+        const left = await alice.next('chat', () => bob.leave(), ({ message }) => message.includes('left'));
+        check(left.message === '§eBob left the game.', left.message);
+    }],
+    ['babies hatch as babies', async () => {
+        await stand(server, alice, 50.5, 4, 0.5);
+        const cow = await alice.next('spawn_entity_living', () => server.command('summon Cow 50.5 4 2.5'));
+        await hold(server, alice, 'spawn_egg 1 92', stack(383, 1, 92));
+        if(version === '1.4.2') {
+            const from = alice.log.length;
+            alice.touch(cow.entityId);
+            await sleep(500);
+            return check(!alice.log.slice(from).some(([name]) => name === 'spawn_entity_living'), 'no calf');
+        }
+
+        const calf = await alice.next('spawn_entity_living', () => alice.touch(cow.entityId));
+        check(calf.metadata.find(({ key }) => key === 12).value === -24000, JSON.stringify(calf.metadata));
+    }],
+    ['has nothing newer', async () => {
+        const lines = ['give Alice hopper', 'give Alice redstone_block', 'give Alice quartz', 'summon EntityHorse 0 4 0', 'summon MinecartTNT 0 4 0'];
+        const older = ['give Alice fireworks', 'give Alice enchanted_book'];
+        for(const line of [...lines, ...newest ? [] : older]) {
+            await server.command(line, /no item|There is no|unknown|not a mob/i);
+        }
+    }]
+];
+
+const failed = await run(`four ${version}`, scenarios);
+const broken = alice.log.filter(([name]) => name === 'error' || name === 'kick_disconnect');
+check(broken.length === 0, JSON.stringify(broken));
+alice.leave();
+const code = await server.stop();
+process.exit(failed || code ? 1 : 0);

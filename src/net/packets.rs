@@ -152,7 +152,7 @@ fn write_field(writer: PacketWriter, (key, value): (u8, Meta)) -> PacketWriter {
         Meta::Int(value) => writer.u8(2 << 5 | key).i32(*value),
         Meta::Float(value) => writer.u8(3 << 5 | key).f32(*value),
         Meta::Text(value) => writer.u8(4 << 5 | key).string(value),
-        Meta::Item(value) => writer.u8(5 << 5 | key).slot(value),
+        Meta::Item(value) => wire().shown_item(writer.u8(5 << 5 | key), value),
         Meta::Turn(turn) => writer.u8(7 << 5 | key).each(turn, |writer, value| writer.f32(*value)),
     }
 }
@@ -279,6 +279,7 @@ packets! {
     read_tag(data: &mut &[u8]) -> io::Result<Option<Compound>>;
     read(data: &[u8]) -> Decoded<Serverbound>;
     field(field: Field, value: &Meta) -> Vec<(u8, Meta)>;
+    shown_item(writer: PacketWriter, item: &Slot) -> PacketWriter;
     seal(packet: Bytes) -> Bytes;
     lift(object: u8) -> f64;
     chunk(chunk: &Chunk) -> Bytes;
@@ -300,6 +301,7 @@ packets! {
     spawn_player(entity: i32, profile: &Profile, placed: &Placed, held: i16, metadata: &Metadata) -> Bytes;
     collect(item: i32, collector: i32) -> Bytes;
     spawn_object(entity: i32, kind: u8, placed: &Placed, data: i32) -> Bytes;
+    spawn_item(entity: i32, placed: &Placed, item: &Slot, metadata: &Metadata) -> Vec<Bytes>;
     spawn_mob(entity: i32, kind: u8, placed: &Placed, metadata: &Metadata) -> Bytes;
     spawn_painting(entity: i32, art: &str, pos: BlockPos, facing: u8) -> Bytes;
     attach(entity: i32, to: Option<i32>, leash: bool) -> Bytes;
@@ -352,6 +354,7 @@ packets! {
     resource_pack(url: &str, hash: &str) -> Bytes;
     border(border: &Border) -> Bytes;
     map(id: i16, scale: u8, icons: &[Icon], pixels: Option<(u8, u8, Vec<u8>)>) -> Vec<Bytes>;
+    map_part(id: i16, part: &[u8]) -> Bytes;
     title_json(action: i32, json: &str) -> Bytes;
     title_times(fade_in: i32, stay: i32, fade_out: i32) -> Bytes;
     title_action(action: i32) -> Bytes;
