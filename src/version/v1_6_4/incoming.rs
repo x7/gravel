@@ -1,6 +1,6 @@
 use crate::net::codec::{BadPacket, Decoded, PacketReader};
 use crate::net::serverbound::{EntityUse, Serverbound};
-use crate::version::v1_7_10;
+use crate::version::{v1_7_10, wire};
 
 pub enum Part {
     Fixed(usize),
@@ -70,8 +70,13 @@ fn field_at(data: &[u8], pos: usize) -> Option<i16> {
 fn item_end(data: &[u8], pos: usize) -> Option<usize> {
     const TAG: usize = 5;
 
-    if field_at(data, pos)? < 0 {
+    let id = field_at(data, pos)?;
+    if id < 0 {
         return Some(pos + 2);
+    }
+
+    if !wire().tags_item(id) {
+        return Some(pos + TAG);
     }
 
     let tag = field_at(data, pos + TAG)?.max(0) as usize;

@@ -5,7 +5,7 @@ use bytes::Bytes;
 
 use super::Profile;
 use super::codec::{Decoded, PacketReader, PacketWriter};
-use super::login::KeyExchange;
+use super::login::{Greeting, KeyExchange};
 use super::serverbound::Serverbound;
 use crate::data::blocks::BlockState;
 use crate::data::effects::Effect;
@@ -96,6 +96,7 @@ pub enum Meta {
 }
 
 pub const IN_LOVE: i8 = 18;
+pub const OLD_ID: i32 = 0x100;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Field {
@@ -271,7 +272,7 @@ packets! {
     write_number(out: &mut Vec<u8>, value: i32);
     write_text(out: &mut Vec<u8>, text: &str);
     read_text(packet: &mut PacketReader, max_chars: usize) -> Decoded<String>;
-    greets_with_name() -> bool;
+    greeting() -> Greeting;
     lists_plainly() -> bool;
     key_exchange(online: bool) -> Option<KeyExchange>;
     accept(profile: &Profile) -> Bytes;
@@ -280,6 +281,7 @@ packets! {
     player_id(uuid: u128) -> String;
     key(writer: PacketWriter, bytes: &[u8]) -> PacketWriter;
     read_key(packet: &mut PacketReader) -> Decoded<Vec<u8>>;
+    tags_item(id: i16) -> bool;
     write_tag(out: &mut Vec<u8>, tag: Option<&Compound>);
     read_tag(data: &mut &[u8]) -> io::Result<Option<Compound>>;
     read(data: &[u8]) -> Decoded<Serverbound>;
@@ -288,6 +290,7 @@ packets! {
     seal(packet: Bytes) -> Bytes;
     lift(object: u8) -> f64;
     chunk(chunk: &Chunk) -> Bytes;
+    room_for_chunk(pos: ChunkPos) -> Bytes;
     unload_chunk(pos: ChunkPos) -> Bytes;
     trades(window: u8, offers: &[Trade]) -> Bytes;
     keep_alive(id: i32) -> Bytes;

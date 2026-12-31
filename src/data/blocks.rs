@@ -138,7 +138,8 @@ impl BlockState {
     pub fn is_sturdy(self) -> bool {
         match self.id() {
             GLOWSTONE | TNT => false,
-            SOUL_SAND | END_PORTAL_FRAME | MOB_SPAWNER | SLIME | BARRIER => true,
+            END_PORTAL_FRAME => rules().handling.frames_hold_things,
+            SOUL_SAND | MOB_SPAWNER | SLIME | BARRIER => true,
             _ => self.is_cube(),
         }
     }
@@ -153,6 +154,10 @@ impl BlockState {
 
     pub fn is_stairs(self) -> bool {
         matches!(self.id(), 53 | 67 | 108 | 109 | 114 | 128 | 134..=136 | 156 | 163 | 164 | 180)
+    }
+
+    pub fn is_double_slab(self) -> bool {
+        matches!(self.id(), DOUBLE_STONE_SLAB | DOUBLE_WOODEN_SLAB | DOUBLE_STONE_SLAB2)
     }
 
     pub fn is_slab(self) -> bool {

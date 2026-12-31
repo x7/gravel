@@ -2,6 +2,7 @@ use super::blocks;
 use super::items::{self, *};
 use super::recipes::{ANY, Ingredient, Recipe, SMELTED};
 use crate::item::{ItemStack, Slot};
+use crate::version::rules;
 
 type Smelted = (i16, i16, i16, i16);
 
@@ -74,7 +75,9 @@ pub fn burn_time(fuel: &ItemStack) -> i32 {
         126 => 150,
         6 => 100,
         id if id < 256 && is_wooden(id as u16) => 300,
-        id if matches!(items::tool(id), Some((_, Tier::Wood))) => 200,
+        id if matches!(items::tool(id), Some((_, Tier::Wood))) => {
+            [200, 0][rules().olden.wooden_tools_never_burn as usize]
+        }
         _ => 0,
     }
 }

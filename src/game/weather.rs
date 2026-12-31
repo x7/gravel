@@ -4,7 +4,7 @@ use super::player::Player;
 use super::plugins::wire::{Place, Spot};
 use crate::data::blocks::{self, BlockState};
 use crate::net::packets;
-use crate::version::wire;
+use crate::version::{rules, wire};
 use crate::world::Dimension;
 use crate::world::generator::climate;
 use crate::world::level::Border;
@@ -12,6 +12,15 @@ use crate::world::position::{BlockPos, ChunkPos, Vec3};
 use crate::{fire, refused};
 
 const DAY: i64 = 24000;
+const SNOW_WARMTH: f32 = 0.15;
+
+fn warmth_at(biome: u8, y: i32) -> f32 {
+    climate(biome).0 - (y - 64).max(0) as f32 * 0.05 / 30.0
+}
+
+fn pours(biome: u8, y: i32) -> bool {
+    warmth_at(biome, y) >= SNOW_WARMTH && climate(biome).1 > 0.0
+}
 
 impl Game {
     pub fn tick_time_and_weather(&mut self) {
@@ -117,6 +126,15 @@ impl Game {
         self.sky_darkness() >= 4
     }
 
+    pub fn rains_on(&self, dimension: Dimension, pos: BlockPos) -> bool {
+        let world = self.world(dimension);
+        if !self.level.raining || !world.sees_sky(pos) || !pours(world.biome(pos.x, pos.z), pos.y) {
+            return false;
+        }
+
+        world.rain_height(pos.x, pos.z) <= pos.y
+    }
+
     pub fn weather_tick(&mut self, dimension: Dimension, chunk: ChunkPos) {
         if dimension != Dimension::Overworld || !self.level.raining {
             return;
@@ -132,13 +150,18 @@ impl Game {
 
         let (x, z) = (chunk.x * 16 + self.random.below(16), chunk.z * 16 + self.random.below(16));
         let world = self.world(dimension);
-        let pos = BlockPos::new(x, world.height(x, z), z);
-        let (warmth, _) = climate(world.biome(x, z));
-        if warmth - (pos.y - 64).max(0) as f32 * 0.05 / 30.0 >= 0.15 {
+        let pos = BlockPos::new(x, world.rain_height(x, z), z);
+        let biome = world.biome(x, z);
+        let below = world.block(pos.down());
+        if below.id() == blocks::CAULDRON {
+            let fills = pours(biome, pos.y) && !rules().olden.cauldrons_ignore_rain;
+            return self.rain_into(dimension, pos.down(), below, fills);
+        }
+
+        if warmth_at(biome, pos.y) >= SNOW_WARMTH {
             return;
         }
 
-        let below = world.block(pos.down());
         if below == BlockState::new(blocks::WATER, 0) {
             let ice = BlockState::new(blocks::ICE, 0);
             if self.may_form(dimension, pos.down(), ice, None) {
@@ -155,10 +178,18 @@ impl Game {
         }
     }
 
+    fn rain_into(&mut self, dimension: Dimension, pos: BlockPos, cauldron: BlockState, fills: bool) {
+        if fills && cauldron.meta() < 3 && self.random.below(20) == 0 {
+            self.change_block(dimension, pos, cauldron.with_meta(cauldron.meta() + 1));
+        }
+    }
+
     fn strike_chunk(&mut self, chunk: ChunkPos) {
         let (x, z) = (chunk.x * 16 + self.random.below(16), chunk.z * 16 + self.random.below(16));
-        let pos = BlockPos::new(x, self.world(Dimension::Overworld).height(x, z), z);
-        self.lightning(Dimension::Overworld, pos);
+        let pos = BlockPos::new(x, self.world(Dimension::Overworld).rain_height(x, z), z);
+        if self.rains_on(Dimension::Overworld, pos) {
+            self.lightning(Dimension::Overworld, pos);
+        }
     }
 
     pub fn show_lightning(&mut self, dimension: Dimension, pos: BlockPos) {

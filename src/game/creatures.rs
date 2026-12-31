@@ -127,7 +127,7 @@ impl Game {
         let entity = &self.entities[&id];
         let (dimension, pos) = (entity.body.dimension, entity.body.pos);
         let world = self.world(dimension);
-        let rained_on = self.level.raining && world.sees_sky(entity.body.block());
+        let rained_on = self.rains_on(dimension, entity.body.block());
         let wet = in_water(world, &entity.body) || rained_on;
         let sunny = world.sees_sky(entity.body.block()) && self.sky_darkness() < 4;
         let target = entity.mob().unwrap().target.and_then(|target| self.body(target)).map(|body| body.pos);
@@ -329,7 +329,7 @@ impl Game {
         let (dimension, pos) = (entity.body.dimension, entity.body.block());
         let world = self.world(dimension);
         let hot = matches!(world.biome(pos.x, pos.z), 2 | 8 | 17 | 35..=39);
-        let wet = in_water(world, &entity.body) || self.level.raining && world.sees_sky(pos);
+        let wet = in_water(world, &entity.body) || self.rains_on(dimension, pos);
         if (hot || wet) && self.tick % 10 == 0 {
             self.hurt(id, Damage::plain([Cause::Drowning, Cause::Burning][hot as usize], 1.0));
         }
@@ -411,7 +411,7 @@ impl Game {
                     self.entities.get_mut(&id).unwrap().body.removed = false;
                 }
             }
-            MobKind::Villager => {
+            MobKind::Villager if rules().wild.lightning_makes_witches => {
                 let witch = Mob::new(MobKind::Witch, &mut self.random);
                 self.replace_mob(id, witch, "LIGHTNING");
             }

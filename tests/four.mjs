@@ -1,10 +1,11 @@
 import { Server, check, run, sleep } from './harness.mjs';
 import { OldBot, at, hold, stack, stand } from './old_bot.mjs';
+import { isThree, isTwo } from './old_client.mjs';
 
 const version = process.argv[2] ?? '1.4.7';
-const VERSIONS = ['1.4.7', '1.4.5', '1.4.2', '1.3.2'];
+const VERSIONS = ['1.4.7', '1.4.5', '1.4.2', '1.3.2', '1.2.5', '1.2.3'];
 const newest = version === '1.4.7';
-const three = version === '1.3.2';
+const three = isThree(version);
 const selfish = version === '1.4.2' || three;
 const server = new Server(`four ${version}`, 25710 + VERSIONS.indexOf(version), {
     top: { version, gamemode: 'survival', difficulty: 'normal' }
@@ -170,7 +171,8 @@ const scenarios = [
     }]
 ];
 
-const failed = await run(`four ${version}`, scenarios);
+const known = scenarios.filter(([name]) => !isTwo(version) || name !== 'steps are heard');
+const failed = await run(`four ${version}`, known);
 const broken = alice.log.filter(([name]) => name === 'error' || name === 'kick_disconnect');
 check(broken.length === 0, JSON.stringify(broken));
 alice.leave();

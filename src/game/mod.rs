@@ -4,6 +4,7 @@ pub mod block_entity;
 mod blocks;
 mod bosses;
 mod cart;
+pub mod cats;
 mod chat;
 mod chunks;
 pub mod combat;
@@ -337,18 +338,19 @@ impl Game {
         self.drop_item(dimension, spot, motion, stack)
     }
 
+    pub fn drop_orb(&mut self, dimension: Dimension, spot: Vec3, value: i32) {
+        let mut push = |scale: f64| self.random.double() * scale;
+        let motion = Vec3::new(push(0.4) - 0.2, push(0.4), push(0.4) - 0.2);
+        self.spawn(dimension, spot, motion, EntityKind::Orb { value, pickup_delay: 0 });
+    }
+
     pub fn drop_experience(&mut self, dimension: Dimension, spot: Vec3, mut amount: i32) {
         const SIZES: [i32; 11] = [2477, 1237, 617, 307, 149, 73, 37, 17, 7, 3, 1];
 
         while amount > 0 {
             let value = SIZES.into_iter().find(|size| *size <= amount).unwrap();
             amount -= value;
-            let motion = Vec3::new(
-                self.random.double() * 0.4 - 0.2,
-                self.random.double() * 0.4,
-                self.random.double() * 0.4 - 0.2,
-            );
-            self.spawn(dimension, spot, motion, EntityKind::Orb { value, pickup_delay: 0 });
+            self.drop_orb(dimension, spot, value);
         }
     }
 

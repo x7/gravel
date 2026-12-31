@@ -5,6 +5,7 @@ import { gunzipSync, gzipSync } from 'node:zlib';
 import nbt from 'prismarine-nbt';
 
 export const PROTOCOLS = {
+    '1.2.1': 28, '1.2.2': 28, '1.2.3': 28, '1.2.4': 29, '1.2.5': 29,
     '1.3': 39, '1.3.1': 39, '1.3.2': 39,
     '1.4': 47, '1.4.1': 47, '1.4.2': 47, '1.4.3': 48, '1.4.4': 49, '1.4.5': 49, '1.4.6': 51, '1.4.7': 51,
     '1.5': 60, '1.5.1': 60, '1.5.2': 61, '1.6.1': 73, '1.6.2': 74, '1.6.4': 78
@@ -123,6 +124,27 @@ const FROM_1_3 = {
     0x3d: 'world_event effectId:int location:block data:int'
 };
 
+const FROM_1_2 = {
+    ...FROM_1_3,
+    0x01: 'login entityId:int unused:text levelType:text gameMode:int dimension:int difficulty:byte height:byte maxPlayers:byte',
+    0x02: 'handshake serverId:text',
+    0x05: 'entity_equipment entityId:int slot:short item:bareItem',
+    0x14: 'named_entity_spawn entityId:int playerName:text x:int y:int z:int yaw:byte pitch:byte currentItem:short',
+    0x18: 'spawn_entity_living entityId:int type:byte x:int y:int z:int yaw:byte pitch:byte headPitch:byte metadata:metadata',
+    0x1d: 'entity_destroy entityIds:oneId',
+    0x32: 'room_for_chunk x:int z:int loaded:bool',
+    0x33: 'map_chunk x:int z:int groundUp:bool bitMap:ushort addBitMap:ushort compressedChunkData:oldData',
+    0x35: 'block_change location:block type:ubyte metadata:byte',
+    0x36: 'block_action location:tall byte1:byte byte2:byte',
+    0x3c: 'explosion x:double y:double z:double radius:float affectedBlockOffsets:offsets',
+    0x84: 'tile_entity_data location:tall action:byte first:int second:int third:int',
+    0xca: 'abilities invulnerable:bool flying:bool mayFly:bool creative:bool'
+};
+[0x37, 0x38, 0x3e, 0xcb, 0xfc, 0xfd].forEach(id => delete FROM_1_2[id]);
+
+const FROM_1_2_3 = { ...FROM_1_2 };
+delete FROM_1_2_3[0xca];
+
 const TO_SERVER = {
     keep_alive: '0x00 keepAliveId:int',
     set_protocol: '0x02 protocolVersion:byte username:text serverHost:text serverPort:int',
@@ -159,12 +181,25 @@ const TO_1_5 = {
 };
 delete TO_1_5.steer_vehicle;
 
-const DIALECTS = [[78, FROM_SERVER], [61, FROM_1_5], [51, FROM_1_4_7], [49, FROM_1_4_5], [48, FROM_1_4_2], [39, FROM_1_3]];
+const TO_1_2 = {
+    ...TO_1_5,
+    login: '0x01 protocolVersion:int username:text unused:text gameMode:int dimension:int difficulty:byte height:byte maxPlayers:byte',
+    set_protocol: '0x02 greeting:text',
+    client_command: '0x09 dimension:int difficulty:byte gamemode:byte height:short levelType:text',
+    block_place: '0x0f location:block direction:byte heldItem:slot',
+    abilities: '0xca invulnerable:bool flying:bool mayFly:bool creative:bool'
+};
+['tab_complete', 'settings', 'encrypted'].forEach(name => delete TO_1_2[name]);
+
+const DIALECTS = [[78, FROM_SERVER], [61, FROM_1_5], [51, FROM_1_4_7], [49, FROM_1_4_5], [48, FROM_1_4_2], [39, FROM_1_3],
+    [29, FROM_1_2], [28, FROM_1_2_3]];
+const SPEECHES = [[78, TO_SERVER], [61, TO_1_5], [29, TO_1_2]];
 
 export const isFive = version => PROTOCOLS[version] < 72;
 export const isFour = version => PROTOCOLS[version] < 60;
 export const isThree = version => PROTOCOLS[version] < 40;
-const dialect = (version = '1.6.4') => DIALECTS.findLast(([newest]) => PROTOCOLS[version] <= newest)[1];
+export const isTwo = version => PROTOCOLS[version] < 30;
+const pick = (list, version = '1.6.4') => list.findLast(([newest]) => PROTOCOLS[version] <= newest)[1];
 const fields = spec => spec.split(' ').slice(1).map(field => field.split(':'));
 const times = (count, read) => Array.from({ length: count }, read);
 
@@ -173,9 +208,10 @@ class Reader {
         this.data = data;
         this.pos = 0;
         this.modifiers = PROTOCOLS[version] > 73;
-        this.specs = dialect(version);
+        this.specs = pick(DIALECTS, version);
         this.tagsShownItems = !(PROTOCOLS[version] < 48);
         this.known = {};
+        this.tagsAll = !isTwo(version);
     }
 
     take(len) {
@@ -190,6 +226,7 @@ class Reader {
     byte = () => this.take(1).readInt8();
     bool = () => this.take(1)[0] !== 0;
     short = () => this.take(2).readInt16BE();
+    ubyte = () => this.take(1)[0];
     ushort = () => this.take(2).readUInt16BE();
     int = () => this.take(4).readInt32BE();
     long = () => this.take(8).readBigInt64BE();
@@ -199,6 +236,8 @@ class Reader {
     bytes = () => this.take(this.short());
     shortBytes = () => this.take(this.take(1)[0]);
     data32 = () => this.take(this.int());
+    oldData = () => this.take(this.int() + 4).subarray(4);
+    oneId = () => [this.int()];
     block = () => ({ x: this.int(), y: this.take(1)[0], z: this.int() });
     tall = () => ({ x: this.int(), y: this.short(), z: this.int() });
     wide = () => ({ x: this.int(), y: this.int(), z: this.int() });
@@ -215,6 +254,8 @@ class Reader {
         return len < 0 ? undefined : nbt.parseUncompressed(gunzipSync(this.take(len)));
     }
 
+    bareItem = () => ({ blockId: this.short(), itemDamage: this.short() });
+
     shownItem = () => this.slot(this.tagsShownItems);
 
     slot = (tagged = true) => {
@@ -225,7 +266,7 @@ class Reader {
 
         const ret = { blockId, itemCount: this.byte(), itemDamage: this.short() };
 
-        return tagged ? { ...ret, nbtData: this.nbt() } : ret;
+        return tagged && (this.tagsAll || isDurable(blockId)) ? { ...ret, nbtData: this.nbt() } : ret;
     };
 
     object() {
@@ -295,6 +336,9 @@ class Reader {
     }
 }
 
+const DURABLE = [[256, 259], [261, 261], [267, 279], [283, 286], [290, 294], [298, 317], [346, 346], [359, 359]];
+const isDurable = id => DURABLE.some(([low, high]) => id >= low && id <= high);
+
 const number = (size, method) => value => {
     const ret = Buffer.alloc(size);
     ret[method](value);
@@ -321,6 +365,7 @@ const WRITERS = {
     slot: item => item.blockId < 0 ? short(-1)
         : Buffer.concat([short(item.blockId), byte(item.itemCount), short(item.itemDamage), tag(item.nbtData)])
 };
+const bareSlot = item => item.blockId < 0 || isDurable(item.blockId) ? WRITERS.slot(item) : WRITERS.slot(item).subarray(0, 5);
 
 export function pingOld(port) {
     const socket = connect(port, '127.0.0.1', () => socket.write(Buffer.from([0xfe, 1])));
@@ -337,8 +382,10 @@ export class OldClient extends EventEmitter {
         this.buffer = Buffer.alloc(0);
         this.version = version;
         this.socket = connect(port, host, () => {
-            this.write('set_protocol', { protocolVersion: PROTOCOLS[version], username, serverHost: host, serverPort: port });
+            const greeting = `${username};${host}:${port}`;
+            this.write('set_protocol', { protocolVersion: PROTOCOLS[version], username, serverHost: host, serverPort: port, greeting });
         });
+        this.username = username;
         this.socket.on('data', data => this.receive(data));
         this.socket.on('error', error => this.emit('error', error));
         this.socket.on('close', () => this.emit('end'));
@@ -376,6 +423,7 @@ export class OldClient extends EventEmitter {
 
     handle(name, data) {
         const own = {
+            handshake: () => this.write('login', { protocolVersion: PROTOCOLS[this.version], username: this.username }),
             encryption_begin: () => this.secure(data),
             encrypted: () => {
                 this.decipher = createDecipheriv('aes-128-cfb8', this.secret, this.secret);
@@ -397,9 +445,13 @@ export class OldClient extends EventEmitter {
     }
 
     write(name, data) {
-        const spec = (isFive(this.version) ? TO_1_5 : TO_SERVER)[name];
-        const parts = fields(spec).map(([field, type]) => WRITERS[type](data[field] ?? 0));
+        const spec = pick(SPEECHES, this.version)[name];
+        const parts = fields(spec).map(([field, type]) => this.writer(type)(data[field] ?? (type === 'text' ? '' : 0)));
         this.writeRaw(Buffer.concat([byte(Number(spec.split(' ')[0])), ...parts]));
+    }
+
+    writer(type) {
+        return type === 'slot' && isTwo(this.version) ? bareSlot : WRITERS[type];
     }
 
     writeRaw(data) {

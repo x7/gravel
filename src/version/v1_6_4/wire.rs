@@ -6,7 +6,7 @@ use crate::data::blocks::BlockState;
 use crate::data::items::FILLED_MAP;
 use crate::net::Profile;
 use crate::net::codec::{BadPacket, Decoded, PacketReader, PacketWriter, old_kick, push_wide};
-use crate::net::login::KeyExchange;
+use crate::net::login::{Greeting, KeyExchange, server_id};
 use crate::net::packets::*;
 use crate::net::serverbound::Serverbound;
 use crate::text;
@@ -98,20 +98,13 @@ impl Wire for Packets {
         Ok(String::from_utf16_lossy(&units))
     }
 
-    fn greets_with_name(&self) -> bool {
-        true
+    fn greeting(&self) -> Greeting {
+        Greeting::Named
     }
 
     fn key_exchange(&self, online: bool) -> Option<KeyExchange> {
-        const OFFLINE: &str = "-";
-
-        let server_id = match online {
-            true => format!("{:016x}", rand::random::<u64>()),
-            false => OFFLINE.to_string(),
-        };
-
         Some(KeyExchange {
-            server_id,
+            server_id: server_id(online),
             request: 0xfd,
             response: 0xfc,
             confirmed: true,

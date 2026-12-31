@@ -4,8 +4,8 @@ use super::mob::MobKind;
 use super::physics::slide;
 use crate::data::blocks::{self, BlockState};
 use crate::data::items;
-use crate::item::ItemStack;
-use crate::version::wire;
+use crate::item::{ItemStack, singles};
+use crate::version::{rules, wire};
 use crate::world::Dimension;
 use crate::world::aabb::Aabb;
 use crate::world::position::{BlockPos, Vec3};
@@ -282,7 +282,9 @@ impl Game {
     fn clear_boat_path(&mut self, id: i32) {
         let body = &self.entities[&id].body;
         let (dimension, area) = (body.dimension, body.aabb());
-        let fragile = |state: BlockState| matches!(state.id(), blocks::SNOW_LAYER | blocks::WATERLILY);
+        let fragile = |state: BlockState| {
+            state.id() == blocks::SNOW_LAYER || state.id() == blocks::WATERLILY && !rules().olden.boats_break_apart
+        };
         let hit: Vec<BlockPos> = area.blocks().filter(|pos| fragile(self.world(dimension).block(*pos))).collect();
         for pos in hit {
             match self.world(dimension).block(pos).id() {
@@ -294,12 +296,12 @@ impl Game {
         }
     }
 
-    fn wreck_boat(&mut self, id: i32) {
+    pub fn wreck_boat(&mut self, id: i32) {
         let body = &mut self.entities.get_mut(&id).unwrap().body;
         body.removed = true;
         let (dimension, pos) = (body.dimension, body.block());
         for (item, count) in [(blocks::PLANKS as i16, 3), (items::STICK, 2)] {
-            self.scatter_item(dimension, pos, ItemStack::new(item, count, 0));
+            singles(ItemStack::new(item, count, 0)).for_each(|stack| self.scatter_item(dimension, pos, stack));
         }
     }
 

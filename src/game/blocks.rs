@@ -66,7 +66,8 @@ impl World {
         match state.id() {
             blocks::TORCH | blocks::REDSTONE_TORCH | blocks::UNLIT_REDSTONE_TORCH => {
                 let face = attached_face(state);
-                let post = below.is_fence() || rules().handling.torch_posts.contains(&below.id());
+                let flipped = below.is_stairs() && below.meta() & 4 != 0;
+                let post = below.is_fence() || flipped || rules().handling.torch_posts.contains(&below.id());
                 self.holds(pos, face) || face == Face::Down && post
             }
             blocks::LEVER => self.holds(pos, lever_face(state)),
@@ -77,7 +78,8 @@ impl World {
                 let behind = [Face::South, Face::North, Face::East, Face::West][state.meta() as usize & 3];
                 let block = self.block(pos.side(behind));
                 let shines = matches!(block.id(), blocks::GLOWSTONE | blocks::REDSTONE_BLOCK);
-                block.is_sturdy() || block.is_slab() || block.is_stairs() || shines
+                let stepped = block.is_slab() || block.is_stairs();
+                block.is_sturdy() || stepped && rules().handling.trapdoors_fit_slabs || shines
             }
             blocks::COCOA => {
                 let log = self.block(pos.side(super::placing::horizontal(state.meta() & 3)));
@@ -122,7 +124,10 @@ impl World {
             blocks::CARPET => !below.is_air(),
             blocks::FIRE => self.is_firm(pos.down(), Face::Up) || self.burnable_near(pos),
             blocks::REDSTONE_WIRE => self.is_firm(pos.down(), Face::Up) || below.id() == blocks::GLOWSTONE,
-            _ if state.is_pressure_plate() => below.is_fence() || self.is_solid_top(pos.down()),
+            _ if state.is_pressure_plate() => {
+                let post = below.id() == blocks::FENCE || !rules().olden.plates_need_wooden_fences;
+                below.is_fence() && post || self.is_solid_top(pos.down())
+            }
             _ if is_diode(state) || state.is_rail() => self.is_solid_top(pos.down()),
             _ if state.is_door() => match state.meta() & 8 {
                 0 => self.is_firm(pos.down(), Face::Up) && self.block(pos.up()).id() == state.id(),
@@ -167,7 +172,7 @@ impl World {
             wall.is_leaves()
                 || wall.is_cube()
                 || wall.is_sturdy()
-                || matches!(wall.id(), blocks::ICE | blocks::REDSTONE_BLOCK)
+                || matches!(wall.id(), blocks::ICE | blocks::REDSTONE_BLOCK | blocks::END_PORTAL_FRAME)
         });
 
         held.map(|(bit, _)| bit).sum()

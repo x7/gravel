@@ -2,7 +2,7 @@ use super::Game;
 use super::combat::{Cause, Damage};
 use super::entity::{Arrow, EntityKind, Thrown};
 use super::explosion::Blast;
-use super::mob::{self, KILLER_RABBIT, MOBS, Mob, MobKind, Moves, WITHER_SKELETON};
+use super::mob::{self, Aim, KILLER_RABBIT, MOBS, Mob, MobKind, Moves, WITHER_SKELETON};
 use super::movement::{in_lava, in_water};
 use super::physics::{current, slide};
 use super::plugins::wire::Spot;
@@ -181,9 +181,12 @@ impl Game {
         let entity = &self.entities[&id];
         let mob = entity.mob().unwrap();
         let (dimension, eyes) = (entity.body.dimension, entity.body.eyes());
+        let bold = rules().olden.creative_players_get_chased || rules().wild.simple_minded.contains(&mob.kind);
         let valid = |target: i32, reach: f64| {
             let player = self.players.get(&target);
-            let allowed = player.is_none_or(|player| player.mode.is_vulnerable() && player.is_alive());
+            let allowed = player.is_none_or(|player| {
+                player.is_alive() && (player.mode.is_vulnerable() || bold && player.is_creative())
+            });
             let alive = self.living(target).is_some_and(|living| !living.is_dead());
             let body = self.body(target).filter(|body| body.dimension == dimension);
             allowed && alive && body.is_some_and(|body| body.pos.distance_squared(eyes) < reach * reach)
@@ -287,6 +290,34 @@ impl Game {
         }
     }
 
+    fn chase_spot(&mut self, id: i32, target: i32, spot: Vec3) -> Option<Vec3> {
+        const SHORT: f64 = 0.75;
+
+        let body = &self.entities[&id].body;
+        let (pos, stop) = (body.pos, body.width.max(SHORT));
+        let mob = self.entities[&id].mob().unwrap();
+        let away = |spot: &Vec3| (*spot - pos).horizontal() > stop;
+        if rules().wild.simple_minded.contains(&mob.kind) {
+            return Some(spot).filter(away);
+        }
+
+        let left = self.random.between(4, 10);
+        let known = mob.aim.filter(|aim| aim.target == target);
+        let mut aim = match known {
+            None => Aim {
+                target,
+                spot: pos,
+                left,
+            },
+            Some(aim) if aim.left == 0 => Aim { target, spot, left },
+            Some(aim) => aim,
+        };
+        aim.left -= 1;
+        self.mob_of(id).aim = Some(aim);
+
+        Some(aim.spot).filter(away)
+    }
+
     fn choose_goal(&mut self, id: i32) -> Option<(Vec3, f64)> {
         let entity = &self.entities[&id];
         let mob = entity.mob().unwrap();
@@ -299,7 +330,12 @@ impl Game {
             let close_enough = shoots && distance < range * range && mob.watching >= AIMING;
             let waits = mob.kind == MobKind::Creeper && mob.fuse >= 0;
             let frozen = rules().wild.stares_freeze_endermen && self.is_stared_down(id);
-            return (!close_enough && !waits && !frozen).then_some((target.pos, 1.0));
+            let (target, spot) = (target.id, target.pos);
+
+            return match close_enough || waits || frozen {
+                true => None,
+                false => self.chase_spot(id, target, spot).map(|spot| (spot, 1.0)),
+            };
         }
 
         if mob.sitting {
@@ -308,7 +344,13 @@ impl Game {
 
         let calm = self.flee_goal(id).or_else(|| self.follow_goal(id)).or_else(|| self.follow_owner(id));
         if calm.is_some() {
+            self.leave_perch(id);
             return calm;
+        }
+
+        let seat = self.perch_goal(id);
+        if seat.is_some() || self.mob_of(id).perch.is_some() {
+            return seat;
         }
 
         let mob = self.entities[&id].mob().unwrap();
@@ -435,11 +477,15 @@ impl Game {
             return;
         }
 
-        let experience = self.random.between(1, 7);
-        self.drop_experience(dimension, pos, experience);
+        if rules().handling.breeding_and_fishing_teach {
+            let experience = self.random.between(1, 7);
+            self.drop_orb(dimension, pos, experience);
+        }
     }
 
     fn walk(&mut self, id: i32, goal: Option<(Vec3, f64)>) {
+        const EFFORT: f64 = 0.98;
+
         let chased = self.entities[&id].mob().unwrap().target.is_some();
         let (entity, world) = self.entity_and_world(id);
         let (wet, hot) = (in_water(world, &entity.body), in_lava(world, &entity.body));
@@ -461,9 +507,9 @@ impl Game {
             blocked = entity.body.on_ground && !chased && avoids(world, pos, ahead);
             let slide = world.block(entity.body.block().down()).slipperiness() / 0.6;
             let push = match entity.body.on_ground {
-                true => (speed * hurry).powi(2) / slide.powi(3),
+                true => (speed * hurry).powi(2) * EFFORT / slide.powi(3),
                 false if slime => 0.0864 * speed,
-                false => 0.02 * speed * hurry,
+                false => 0.02 * speed * hurry * EFFORT,
             };
             let hops = !slime || !entity.body.on_ground;
             if !blocked && hops {
@@ -649,9 +695,7 @@ impl Game {
                 body.push_motion = true;
             }
             MobKind::Skeleton => self.add_effect(target, Effect::new(effects::WITHER, 0, 200)),
-            MobKind::Zombie if self.entities[&id].body.fire > 0 && rules().wild.burning_zombies_ignite => {
-                self.ignite(target, 80, Some(id))
-            }
+            MobKind::Zombie => self.pass_fire(id, target),
             _ => {}
         }
 
@@ -659,6 +703,16 @@ impl Game {
             let seconds = [0, 0, 7, 15][self.difficulty as usize];
             let poison = Effect::new(effects::POISON, 0, seconds * 20);
             self.add_effect(target, poison);
+        }
+    }
+
+    fn pass_fire(&mut self, id: i32, target: i32) {
+        let zombie = &self.entities[&id];
+        let bare = zombie.mob().is_some_and(|mob| mob.gear[0].is_none());
+        let burning = zombie.body.fire > 0 && bare && rules().wild.burning_zombies_ignite;
+        let level = self.difficulty as i32;
+        if burning && self.random.float() < level as f32 * 0.3 {
+            self.ignite(target, level * 40, Some(id));
         }
     }
 

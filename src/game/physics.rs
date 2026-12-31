@@ -66,6 +66,7 @@ pub fn current(world: &World, pos: BlockPos) -> Vec3 {
 
 impl Game {
     pub fn tick_entities(&mut self) {
+        self.show_newcomers();
         let ids: Vec<i32> = self.entities.keys().copied().collect();
         for id in ids {
             let entity = &self.entities[&id];
@@ -77,7 +78,7 @@ impl Game {
             self.tick_entity(id);
         }
 
-        if self.tick % 20 == 0 {
+        if self.tick % 20 == 0 && !rules().olden.items_lie_apart {
             self.merge_items();
         }
     }
@@ -90,7 +91,12 @@ impl Game {
             return;
         }
 
-        match &entity.kind {
+        let (motion, lives) = (entity.body.motion, entity.living.is_some());
+        if !lives && !entity.is_hung() {
+            self.splash_down(id, motion);
+        }
+
+        match &self.entities[&id].kind {
             EntityKind::Item { .. } => self.tick_item(id),
             EntityKind::Orb { .. } => self.tick_orb(id),
             EntityKind::Tnt { .. } => self.tick_tnt(id),

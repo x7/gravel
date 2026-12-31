@@ -140,6 +140,10 @@ impl<'a> PacketReader<'a> {
         let count = self.i8()?;
         let damage = self.i16()?;
         let mut stack = ItemStack::new(id, count.max(0) as u8, damage);
+        if !wire().tags_item(id) {
+            return Ok(Some(stack));
+        }
+
         let tag = wire().read_tag(&mut self.data).map_err(|_| BadPacket("item has broken nbt"))?;
         stack.tag = tag.map(Arc::new);
 
@@ -231,6 +235,10 @@ impl PacketWriter {
         };
 
         let mut writer = self.i16(stack.id).u8(stack.count).i16(stack.damage);
+        if !wire().tags_item(stack.id) {
+            return writer;
+        }
+
         wire().write_tag(&mut writer.data, stack.tag.as_deref());
 
         writer

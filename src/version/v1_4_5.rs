@@ -17,6 +17,8 @@ pub const RULES: Rules = Rules {
         sneaking_skips_blocks: false,
         drops_whole_stacks: false,
         remembers_held_slot: false,
+        cauldrons_take_every_click: true,
+        leaves_keep_marks: true,
         ..v1_4_7::RULES.handling
     },
     wild: Wild {

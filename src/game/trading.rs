@@ -466,7 +466,7 @@ impl Game {
             let body = &self.entities[&villager].body;
             let (dimension, spot) = (body.dimension, body.pos.raised(0.5));
             let experience = 3 + self.random.below(4);
-            self.drop_experience(dimension, spot, experience);
+            self.drop_orb(dimension, spot, experience);
         }
 
         self.send_trades(id);

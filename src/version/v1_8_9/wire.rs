@@ -14,7 +14,7 @@ use crate::item::Slot;
 use crate::nbt::{self, Compound};
 use crate::net::codec::{BadPacket, Decoded, PacketReader, PacketWriter, push_varint};
 use crate::net::connection::peek_varint;
-use crate::net::login::KeyExchange;
+use crate::net::login::{Greeting, KeyExchange};
 use crate::net::packets::*;
 use crate::net::serverbound::Serverbound;
 use crate::net::{Profile, Property, format_uuid};
@@ -66,8 +66,8 @@ impl Wire for Packets {
         String::from_utf8(bytes).map_err(|_| BadPacket("string is not utf-8"))
     }
 
-    fn greets_with_name(&self) -> bool {
-        false
+    fn greeting(&self) -> Greeting {
+        Greeting::Modern
     }
 
     fn lists_plainly(&self) -> bool {
@@ -105,6 +105,10 @@ impl Wire for Packets {
 
     fn read_key(&self, packet: &mut PacketReader) -> Decoded<Vec<u8>> {
         packet.byte_array(256).map(<[u8]>::to_vec)
+    }
+
+    fn tags_item(&self, _id: i16) -> bool {
+        true
     }
 
     fn write_tag(&self, out: &mut Vec<u8>, tag: Option<&Compound>) {
@@ -152,6 +156,10 @@ impl Wire for Packets {
         let writer = PacketWriter::new(0x21).i32(chunk.pos.x).i32(chunk.pos.z).bool(true).u16(mask);
 
         writer.byte_array(&data).finish()
+    }
+
+    fn room_for_chunk(&self, _pos: ChunkPos) -> Bytes {
+        Bytes::new()
     }
 
     fn unload_chunk(&self, pos: ChunkPos) -> Bytes {

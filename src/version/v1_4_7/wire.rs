@@ -11,7 +11,7 @@ use crate::version::v1_5_2::wire::Packets as Newer;
 use crate::world::position::Vec3;
 
 const CART: u8 = 10;
-const DROPPED_ITEM: i32 = 0x115;
+const DROPPED_ITEM: i32 = OLD_ID | 0x15;
 
 pub struct Packets {
     pub turns_objects: bool,
@@ -27,13 +27,6 @@ fn throw(value: f64) -> i8 {
 impl Wire for Packets {
     fn based_on(&self) -> &dyn Wire {
         &Newer
-    }
-
-    fn packet_id(&self, id: i32) -> u8 {
-        match id {
-            DROPPED_ITEM => 0x15,
-            _ => self.based_on().packet_id(id),
-        }
     }
 
     fn field(&self, field: Field, value: &Meta) -> Vec<(u8, Meta)> {

@@ -4,6 +4,8 @@ pub const RULES: Rules = Rules {
     handling: Handling {
         shallow_water_breaks_falls: false,
         hears_own_noises: true,
+        trapdoors_fit_slabs: false,
+        frames_hold_things: false,
         ..v1_4_3::RULES.handling
     },
     ..v1_4_3::RULES

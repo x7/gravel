@@ -3,6 +3,7 @@ use std::collections::BTreeMap;
 use super::Game;
 use super::block_entity::BlockEntity;
 use super::blocks::is_diode;
+use super::entity::{Entity, EntityKind};
 use super::placing::horizontal;
 use super::plugins::wire::Spot;
 use crate::data::blocks::{self, BlockState};
@@ -607,7 +608,10 @@ impl Game {
             .chain(self.entities.values().filter(|entity| entity.living.is_some()).map(|entity| &entity.body));
         let on_top = |body: &&super::entity::Body| body.dimension == dimension && body.aabb().intersects(&area);
         let mobs = living.filter(on_top).count() as i32;
-        let things = self.entities.values().filter(|entity| entity.living.is_none()).map(|entity| &entity.body);
+        let light = |entity: &&Entity| {
+            rules().olden.arrows_miss_plates && matches!(entity.kind, EntityKind::Arrow(_)) || entity.living.is_some()
+        };
+        let things = self.entities.values().filter(|entity| !light(entity)).map(|entity| &entity.body);
         let total = mobs + things.filter(on_top).count() as i32;
         let level = match state.id() {
             blocks::STONE_PRESSURE_PLATE => mobs.min(1),

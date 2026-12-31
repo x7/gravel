@@ -1,9 +1,9 @@
 import { Server, check, run, sleep, until } from './harness.mjs';
 import { OldBot, at, hold, speakLike, stack, stand } from './old_bot.mjs';
-import { PROTOCOLS, isFive, isFour, isThree } from './old_client.mjs';
+import { PROTOCOLS, isFive, isFour, isThree, isTwo } from './old_client.mjs';
 
 const part = Number(process.argv[2] ?? 0);
-const version = ['1.7.10', '1.7.5', '1.6.4', '1.6.1', '1.5.2', '1.4.7', '1.4.2', '1.3.2'][Math.floor(part / 2)];
+const version = ['1.7.10', '1.7.5', '1.6.4', '1.6.1', '1.5.2', '1.4.7', '1.4.2', '1.3.2', '1.2.5', '1.2.3'][Math.floor(part / 2)];
 const ancient = Boolean(PROTOCOLS[version]);
 const four = isFour(version);
 const WAKES = ancient ? 3 : 2;
@@ -307,7 +307,8 @@ const living = [
     }]
 ];
 
-const scenarios = [play, living][part % 2].filter(([name]) => !isThree(version) || name !== 'fights a wither');
+const unknown = [...isThree(version) ? ['fights a wither'] : [], ...isTwo(version) ? ['a tripwire powers its hooks'] : []];
+const scenarios = [play, living][part % 2].filter(([name]) => !unknown.includes(name));
 const failed = await run(`old play ${version}`, scenarios);
 const broken = alice.log.filter(([name]) => name === 'error' || name === 'kick_disconnect');
 check(broken.length === 0, JSON.stringify(broken));

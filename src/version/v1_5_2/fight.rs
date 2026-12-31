@@ -8,6 +8,7 @@ pub const FIGHT: Fight = Fight {
     strike,
     whole_hearts: true,
     hurt_zombies_rage: true,
+    blasts_hit_back: true,
     regeneration_every: 25,
     instant_health: 6.0,
     healing_tires: 0.0,

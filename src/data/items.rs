@@ -71,6 +71,7 @@ static NAMES: LazyLock<HashMap<&'static str, i16>> = LazyLock::new(|| {
 
 static FOODS: LazyLock<HashMap<i16, Food>> = LazyLock::new(|| {
     let list = table(|data| data.foods);
+    let own = current().data.own_foods;
     let entries = list.as_array().unwrap().iter();
 
     entries
@@ -81,6 +82,13 @@ static FOODS: LazyLock<HashMap<i16, Food>> = LazyLock::new(|| {
             };
             (entry["id"].as_i64().unwrap() as i16, food)
         })
+        .chain(own.iter().map(|(id, points, saturation)| {
+            let food = Food {
+                points: *points,
+                saturation: *saturation,
+            };
+            (*id, food)
+        }))
         .collect()
 });
 
@@ -195,6 +203,10 @@ pub fn tool(id: i16) -> Option<(ToolKind, Tier)> {
     };
 
     Some(ret)
+}
+
+pub fn digs(id: i16) -> bool {
+    tool(id).is_some_and(|(kind, _)| kind != ToolKind::Hoe)
 }
 
 pub fn is_sword(id: i16) -> bool {

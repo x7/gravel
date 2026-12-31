@@ -1,5 +1,5 @@
-mod incoming;
-mod wire;
+pub mod incoming;
+pub mod wire;
 
 use super::v1_4_5::NETHER_BRICK_SLAB;
 use super::{Data, Gear, Ground, Handling, Missing, OwnRecipe, Rare, Rules, Version, Wild, v1_4_2};
@@ -33,6 +33,7 @@ pub const RULES: Rules = Rules {
         Swaps(blocks::GRAVEL as i16, 10, items::FLINT, 2, 3),
     ],
     handling: Handling {
+        breeding_and_fishing_teach: false,
         trapdoors_hang_high: false,
         logs_follow_eyes: true,
         repeaters_lock: false,
@@ -85,6 +86,20 @@ pub const RULES: Rules = Rules {
     ..v1_4_2::RULES
 };
 
+pub const BUTTON: OwnRecipe = OwnRecipe {
+    width: 1,
+    parts: &[blocks::STONE as i16; 2],
+    result: (blocks::STONE_BUTTON as i16, 1, 0),
+};
+
+pub const MAP: OwnRecipe = OwnRecipe {
+    width: 3,
+    parts: &[PAPER, PAPER, PAPER, PAPER, COMPASS, PAPER, PAPER, PAPER, PAPER],
+    result: (items::FILLED_MAP, 1, 0),
+};
+
+pub const STRONG_STEW: (i16, i32, f32) = (items::MUSHROOM_STEW, 8, 9.6);
+
 pub const DATA: Data = Data {
     unknown_ids: &[137..=199, 389..=1000, 2267..=2267],
     unknown_recipes: &[
@@ -92,19 +107,9 @@ pub const DATA: Data = Data {
         (blocks::SNOW_LAYER as i16, 0),
         (blocks::STONE_SLAB as i16, NETHER_BRICK_SLAB),
     ],
-    own_recipes: &[
-        OwnRecipe {
-            width: 1,
-            parts: &[blocks::STONE as i16; 2],
-            result: blocks::STONE_BUTTON as i16,
-        },
-        OwnRecipe {
-            width: 3,
-            parts: &[PAPER, PAPER, PAPER, PAPER, COMPASS, PAPER, PAPER, PAPER, PAPER],
-            result: items::FILLED_MAP,
-        },
-    ],
+    own_recipes: &[BUTTON, MAP],
     never_stacked: &[items::WRITTEN_BOOK, items::FILLED_MAP],
+    own_foods: &[STRONG_STEW],
     ..v1_4_2::DATA
 };
 

@@ -1,7 +1,7 @@
 use super::combat::enchant;
 use crate::data::blocks::{self, *};
 use crate::data::items;
-use crate::item::ItemStack;
+use crate::item::{ItemStack, singles};
 use crate::random::Random;
 use crate::version::rules;
 
@@ -37,7 +37,11 @@ fn itself(state: BlockState, damage: u8) -> Vec<ItemStack> {
     item(state.id() as i16, 1, damage as i16)
 }
 
-fn can_be_silked(state: BlockState) -> bool {
+pub fn can_be_silked(state: BlockState) -> bool {
+    if rules().olden.never_silked.contains(&state.id()) {
+        return false;
+    }
+
     let special = matches!(
         state.id(),
         GLASS
@@ -57,13 +61,15 @@ fn can_be_silked(state: BlockState) -> bool {
             | WEB
     );
 
-    special || state.is_cube() && !matches!(state.id(), MOB_SPAWNER | FARMLAND | MONSTER_EGG)
+    special || state.is_cube() && !matches!(state.id(), MOB_SPAWNER | FARMLAND)
 }
 
 fn silk_damage(state: BlockState) -> u8 {
     match state.id() {
+        LEAVES | LEAVES2 if rules().handling.leaves_keep_marks => state.meta(),
         LEAVES | LEAVES2 => state.meta() & 3,
         LOG | LOG2 => state.meta() & 3,
+        BROWN_MUSHROOM_BLOCK | RED_MUSHROOM_BLOCK => 0,
         GRASS | MYCELIUM | FURNACE | PUMPKIN | LIT_PUMPKIN | DISPENSER | DROPPER | ENDER_CHEST => 0,
         _ => state.meta(),
     }
@@ -73,13 +79,46 @@ fn lucky(base: i32, fortune: i32, random: &mut Random) -> i32 {
     base * (random.below(fortune + 2) - 1).max(0) + base
 }
 
+fn slabs(state: BlockState, silk: bool) -> Vec<ItemStack> {
+    let halved = silk && rules().olden.silk_halves_slabs;
+
+    item(state.id() as i16 + 1, [2, 1][halved as usize], (state.meta() & 7) as i16)
+}
+
+fn hidden_in(egg: BlockState) -> BlockState {
+    match egg.meta() {
+        0 => BlockState::new(STONE, 0),
+        1 => BlockState::new(COBBLESTONE, 0),
+        kind => BlockState::new(STONE_BRICK, kind - 2),
+    }
+}
+
 pub fn drops(state: BlockState, tool: &Tool, random: &mut Random) -> Vec<ItemStack> {
+    let loot = loot(state, tool, random);
+
+    match state.id() {
+        DOUBLE_PLANT => loot,
+        _ => loot.into_iter().flat_map(singles).collect(),
+    }
+}
+
+fn loot(state: BlockState, tool: &Tool, random: &mut Random) -> Vec<ItemStack> {
     if !tool.can_harvest(state) {
         return Vec::new();
     }
 
     let fortune = tool.level(enchant::FORTUNE);
-    if tool.level(enchant::SILK_TOUCH) > 0 && can_be_silked(state) {
+    let silk = tool.level(enchant::SILK_TOUCH) > 0;
+    if state.is_double_slab() {
+        return slabs(state, silk);
+    }
+
+    if silk && state.id() == MONSTER_EGG {
+        let inside = hidden_in(state);
+        return itself(inside, inside.meta());
+    }
+
+    if silk && can_be_silked(state) {
         let id = match state.id() {
             LIT_REDSTONE_ORE => REDSTONE_ORE,
             LIT_FURNACE => FURNACE,
@@ -172,9 +211,6 @@ fn plain_drops(state: BlockState, random: &mut Random) -> Vec<ItemStack> {
         FLOWING_WATER | WATER | FLOWING_LAVA | LAVA | END_PORTAL_FRAME | COMMAND_BLOCK => Vec::new(),
         TALL_GRASS | DEAD_BUSH | VINE => item(items::STICK, 0, random.below(1) as i16),
         STONE_SLAB | WOODEN_SLAB | STONE_SLAB2 => itself(state, meta & 7),
-        DOUBLE_STONE_SLAB | DOUBLE_WOODEN_SLAB | DOUBLE_STONE_SLAB2 => {
-            item(state.id() as i16 + 1, 2, (meta & 7) as i16)
-        }
         BED => item(items::BED, (meta & 8 == 0) as i32, 0),
         REDSTONE_WIRE => item(items::REDSTONE, 1, 0),
         STANDING_SIGN | WALL_SIGN => item(items::SIGN, 1, 0),

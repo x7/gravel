@@ -1,9 +1,10 @@
 mod incoming;
 pub mod wire;
 
-use super::{Copies, Data, Gear, Ground, Handling, Missing, Place, Rare, Rooms, Rules, Vein, Version, Wild};
+use super::{Copies, Data, Gear, Ground, Handling, Missing, Olden, Place, Rare, Rooms, Rules, Vein, Version, Wild};
 use crate::data::blocks::{self, BlockState};
 use crate::data::{effects, items};
+use crate::game::cats::Cats;
 use crate::game::mob::MobKind;
 use crate::game::trading::Market;
 use crate::game::{anvil, fight};
@@ -107,10 +108,49 @@ pub const RULES: Rules = Rules {
         hears_own_noises: false,
         hoppers_sound_wooden: false,
         repair_bonus: 5,
+        breeding_and_fishing_teach: true,
+        bobbers_stick: false,
+        trapdoors_fit_slabs: true,
+        frames_hold_things: true,
+        cauldrons_take_every_click: false,
+        vehicles_drop_in_creative: false,
+        leaves_keep_marks: false,
+        silk_wakes_silverfish: false,
+        shears_wear_on_wool: true,
+        mushroom_cap: 14,
         leather_takes_dye: true,
         book_copies: Copies::Numbered,
         compass_draws_map: false,
         map_middle: |spot, size| ((spot + 64.0) / size as f64).floor() as i32 * size + size / 2 - 64,
+    },
+    olden: Olden {
+        never_silked: &[],
+        silk_halves_slabs: false,
+        instant_blocks_wear_tools: false,
+        only_mobs_hold_experience: false,
+        dispensers_only_throw: false,
+        boats_break_apart: false,
+        vehicles_take_every_hit: false,
+        items_lie_apart: false,
+        arrows_miss_plates: false,
+        warts_need_the_nether: false,
+        ice_survives_the_nether: false,
+        eggs_hatch_plain: false,
+        blasts_ignore_difficulty: false,
+        blasts_push_weakly: false,
+        cauldrons_ignore_rain: false,
+        logs_always_stand: false,
+        flipped_tops_hold_nothing: false,
+        plates_need_wooden_fences: false,
+        lava_burns_the_bucket: false,
+        wooden_tools_never_burn: false,
+        harsh_enchanting: false,
+        shift_clicks_only_smelt: false,
+        furnaces_ignore_shift_clicks: false,
+        saddles_fit_piglets: false,
+        villagers_never_trade: false,
+        no_adventures: false,
+        creative_players_get_chased: false,
     },
     wild: Wild {
         baby_zombies: true,
@@ -123,6 +163,7 @@ pub const RULES: Rules = Rules {
         zombies_call_for_help: true,
         burning_zombies_ignite: true,
         gear: Gear::ByPlace(danger),
+        pork: [1, 3],
         pig_food: &[items::CARROT],
         chicken_food: &[items::WHEAT_SEEDS],
         babies_eat: true,
@@ -138,6 +179,10 @@ pub const RULES: Rules = Rules {
         pigman_rush: 0.05,
         tiny_slimes_hop_quietly: false,
         wolves_wear_collars: true,
+        cats: Cats::Eager,
+        lightning_makes_witches: true,
+        simple_minded: &[],
+        pigmen_leave_portals: true,
         zombies_infect: true,
         rare: &[
             Rare {
@@ -160,6 +205,11 @@ pub const RULES: Rules = Rules {
         veins_reach_their_end: false,
         red_sandstone: true,
         monuments: true,
+        own_shapes: &[],
+        temples: true,
+        sandstone_towns: true,
+        emeralds: true,
+        cocoa: true,
         silverfish_veins: 7,
         starts_mine: |random| random.double() < 0.004,
         digs_any_soil: true,
@@ -208,6 +258,7 @@ pub const DATA: Data = Data {
     blocks: include_str!("../../../data/1.8.9/blocks.json"),
     items: include_str!("../../../data/1.8.9/items.json"),
     foods: include_str!("../../../data/1.8.9/foods.json"),
+    own_foods: &[],
     materials: include_str!("../../../data/1.8.9/materials.json"),
     shapes: include_str!("../../../data/1.8.9/blockCollisionShapes.json"),
     recipes: include_str!("../../../data/1.8.9/recipes.json"),

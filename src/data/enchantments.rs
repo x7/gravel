@@ -75,6 +75,7 @@ impl Enchantment {
             "sharpness" | "smite" | "bane_of_arthropods" => kind == Some(ToolKind::Axe),
             "efficiency" | "silk_touch" => item == items::SHEARS,
             "thorns" => items::armor(item).is_some(),
+            "unbreaking" => items::durability(item) > 0,
             _ => false,
         };
 

@@ -280,6 +280,16 @@ impl World {
         self.has_sky() && pos.y >= self.height(pos.x, pos.z)
     }
 
+    pub fn rain_height(&self, x: i32, z: i32) -> i32 {
+        let ground = self.height(x, z);
+        let stops_rain = |y: &i32| {
+            let state = self.block(BlockPos::new(x, *y, z));
+            state.is_solid() || state.is_liquid()
+        };
+
+        (ground..256).rev().find(stops_rain).map_or(ground, |top| top + 1)
+    }
+
     pub fn biome(&self, x: i32, z: i32) -> u8 {
         let chunk = self.chunks.get(&ChunkPos::new(x >> 4, z >> 4));
 

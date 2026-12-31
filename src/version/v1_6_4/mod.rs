@@ -52,6 +52,7 @@ pub const RULES: Rules = Rules {
         liquids_are_items: true,
         books_take_one_enchantment: true,
         book_copies: Copies::Never,
+        bobbers_stick: true,
         ..v1_7_10::RULES.handling
     },
     wild: Wild {

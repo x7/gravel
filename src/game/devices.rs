@@ -2,7 +2,7 @@ use super::Game;
 use super::block_entity::BlockEntity;
 use super::commands::Source;
 use super::entity::EntityKind;
-use super::mob::{self, MobKind};
+use super::mob::{self, Mob, MobKind};
 use super::window::WindowKind;
 use crate::data::blocks::{self, BlockState};
 use crate::data::effects::{self, Effect};
@@ -185,7 +185,14 @@ impl Game {
     }
 
     pub fn hatch(&mut self, dimension: Dimension, spot: Vec3, kind: MobKind, name: Option<String>, reason: &str) {
-        let id = self.spawn_wild(dimension, spot, kind);
+        let id = match rules().olden.eggs_hatch_plain {
+            true => {
+                let mut mob = Mob::with_variant(kind, 0, &mut self.random);
+                mob.color = 0;
+                self.spawn(dimension, spot, Vec3::ZERO, EntityKind::Mob(Box::new(mob)))
+            }
+            false => self.spawn_wild(dimension, spot, kind),
+        };
         self.mob_of(id).persistent = name.is_some() && rules().handling.names_are_shown;
         self.entities.get_mut(&id).unwrap().body.name = name.filter(|_| rules().handling.names_are_shown);
         self.announce(id, reason);

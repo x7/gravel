@@ -9,7 +9,7 @@ use super::plugins::wire::{Spot, Value, items_tag, read_item};
 use crate::data::effects;
 use crate::data::items;
 use crate::fire;
-use crate::item::ItemStack;
+use crate::item::{ItemStack, singles};
 use crate::nbt::Tag;
 use crate::net::packets;
 use crate::version::{rules, wire};
@@ -302,7 +302,7 @@ impl Game {
         }
     }
 
-    fn knock_back(&mut self, target: i32, from: Vec3) {
+    pub fn knock_back(&mut self, target: i32, from: Vec3) {
         let Some(pos) = self.body(target).map(|body| body.pos) else {
             return;
         };
@@ -385,7 +385,13 @@ impl Game {
             return damage.amount / 4.0 + 1.0;
         }
 
-        if !by_mob || !self.players.contains_key(&target) {
+        let lit_by_player = damage.attacker.is_some_and(|attacker| self.players.contains_key(&attacker));
+        let grows = match damage.cause {
+            Cause::Explosion if rules().olden.blasts_ignore_difficulty => false,
+            Cause::Explosion => !lit_by_player || !rules().fight.blasts_hit_back,
+            _ => by_mob,
+        };
+        if !grows || !self.players.contains_key(&target) {
             return damage.amount;
         }
 
@@ -765,8 +771,7 @@ impl Game {
             }
             None => (drops, experience),
         };
-        let singles = drops.iter().flat_map(|stack| std::iter::repeat_n(stack.with_count(1), stack.count as usize));
-        singles.for_each(|stack| {
+        drops.into_iter().flat_map(singles).for_each(|stack| {
             self.toss_item(dimension, pos, stack);
         });
         self.drop_experience(dimension, pos, experience);

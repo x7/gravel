@@ -73,7 +73,7 @@ impl Game {
         match kind {
             MobKind::Wolf | MobKind::Ocelot => self.use_pet(id, target, held),
             MobKind::Horse => self.use_horse(id, target, item),
-            MobKind::Villager if !baby => self.open_trades(id, target),
+            MobKind::Villager if !baby && !rules().olden.villagers_never_trade => self.open_trades(id, target),
             _ => self.use_farm_mob(id, target, held),
         }
     }
@@ -88,6 +88,7 @@ impl Game {
 
         let entity = self.entities.get_mut(&target).unwrap();
         let (dimension, pos) = (entity.body.dimension, entity.body.pos);
+        let piglets = rules().olden.saddles_fit_piglets;
         let weak = entity.living.as_ref().is_some_and(|living| living.effect(effects::WEAKNESS).is_some());
         let mob = entity.mob_mut().unwrap();
         let item = held.as_ref().map_or(0, |stack| stack.id);
@@ -131,7 +132,7 @@ impl Game {
                 self.players.get_mut(&id).unwrap().use_up_held();
                 self.sound(dimension, pos, "mob.zombie.remedy", 1.0, 1.0);
             }
-            (MobKind::Pig, items::SADDLE) if !mob.saddled && !mob.is_baby() => {
+            (MobKind::Pig, items::SADDLE) if !mob.saddled && (piglets || !mob.is_baby()) => {
                 mob.saddled = true;
                 self.players.get_mut(&id).unwrap().use_up_held();
                 self.sound(dimension, pos, "mob.horse.leather", 0.5, 1.0);
@@ -230,7 +231,9 @@ impl Game {
                 return self.players.get_mut(&id).unwrap().use_up_held();
             }
 
-            mob.sitting = !mob.sitting;
+            mob.sitting = !(mob.sitting || mob.perched);
+            mob.perch = None;
+            mob.perched = false;
             mob.target = None;
             mob.wander = None;
             return;

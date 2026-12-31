@@ -70,8 +70,8 @@ impl FrameReader {
         self.compressed = true;
     }
 
-    pub fn first_byte(&self) -> Option<u8> {
-        self.buffer.first().copied()
+    pub fn byte(&self, idx: usize) -> Option<u8> {
+        self.buffer.get(idx).copied()
     }
 
     pub async fn fill(&mut self) -> io::Result<()> {

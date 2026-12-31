@@ -5,7 +5,7 @@ use super::plugins::wire::{Place, Spot, spots_tag};
 use crate::data::blocks::{self, BlockState};
 use crate::fire;
 use crate::nbt::Tag;
-use crate::version::wire;
+use crate::version::{rules, wire};
 use crate::world::Dimension;
 use crate::world::QuickSet;
 use crate::world::position::{BlockPos, Vec3};
@@ -18,6 +18,14 @@ pub struct Blast {
     pub breaks: bool,
     pub source: Option<i32>,
     pub by: Option<i32>,
+}
+
+struct Shove {
+    id: i32,
+    push: Vec3,
+    before: Vec3,
+    hurt: bool,
+    flies: bool,
 }
 
 fn rays() -> impl Iterator<Item = Vec3> {
@@ -92,7 +100,7 @@ impl Game {
             true => self.blasted_blocks(&blast),
             false => Vec::new(),
         };
-        let pushes = self.hurt_by_blast(&blast);
+        let shoves = self.hurt_by_blast(&blast);
         let Some((broken, yields)) = self.agreed(&blast, broken) else {
             return false;
         };
@@ -104,8 +112,13 @@ impl Game {
             player.body.dimension == blast.dimension && player.body.pos.distance_squared(blast.spot) < 4096.0
         });
         for player in near {
-            let push = pushes.iter().find(|(id, _)| *id == player.id()).map_or(Vec3::ZERO, |(_, push)| *push);
+            let shove = shoves.iter().find(|shove| shove.id == player.id() && !shove.flies);
+            let push = shove.map_or(Vec3::ZERO, |shove| shove.push);
             player.send(wire().explosion(blast.spot, blast.power, &broken, push));
+        }
+
+        for shove in shoves.iter().filter(|shove| shove.hurt) {
+            self.send_player_knockback(shove.id, shove.before);
         }
 
         self.break_blasted(&blast, broken, yields);
@@ -156,7 +169,7 @@ impl Game {
         open.count() as f64 / total as f64
     }
 
-    fn hurt_by_blast(&mut self, blast: &Blast) -> Vec<(i32, Vec3)> {
+    fn hurt_by_blast(&mut self, blast: &Blast) -> Vec<Shove> {
         let reach = blast.power as f64 * 2.0;
         let bodies = self.players.values().map(|player| (&player.body, player.eye_height()));
         let others = self.entities.values().map(|entity| (&entity.body, entity.body.height * 0.85));
@@ -166,7 +179,7 @@ impl Game {
             .filter(|(body, _)| body.pos.distance_squared(blast.spot) <= reach * reach)
             .map(|(body, eyes)| (body.id, body.pos, eyes))
             .collect();
-        let mut pushes = Vec::new();
+        let mut shoves = Vec::new();
         for (id, pos, eyes) in near {
             let distance = (pos - blast.spot).length() / reach;
             let away = (pos.raised(eyes) - blast.spot).normalized();
@@ -176,20 +189,47 @@ impl Game {
 
             let impact = (1.0 - distance) * self.exposure(blast, id);
             let amount = ((impact * impact + impact) / 2.0 * 8.0 * reach + 1.0) as i32 as f32;
-            self.hurt_thing(id, blast, amount);
-            let shielded = self.blast_reduction(id, impact);
-            if let Some(body) = self.body_mut(id) {
-                body.motion += away * shielded;
-                body.push_motion = true;
-            }
+            let Some(before) = self.body(id).map(|body| body.motion) else {
+                continue;
+            };
 
-            let flying = self.players.get(&id).is_some_and(|player| player.is_creative() && player.flying);
-            if self.players.contains_key(&id) && !flying {
-                pushes.push((id, away * impact));
-            }
+            let hurt = self.hurt_thing(id, blast, amount);
+            self.push_by_blast(id, blast, away * self.blast_reduction(id, impact), hurt);
+
+            let Some(player) = self.players.get(&id) else {
+                continue;
+            };
+
+            shoves.push(Shove {
+                id,
+                push: away * impact,
+                before,
+                hurt,
+                flies: player.is_creative() && player.flying,
+            });
         }
 
-        pushes
+        shoves
+    }
+
+    fn push_by_blast(&mut self, id: i32, blast: &Blast, push: Vec3, hurt: bool) {
+        const HELD_BACK: f64 = 0.546;
+        const FALLING: f64 = -0.0784;
+
+        let source = blast.source.and_then(|source| self.body(source)).map(|body| body.pos);
+        if let Some(from) = source.filter(|_| hurt && rules().fight.blasts_hit_back) {
+            self.knock_back(id, from);
+        }
+
+        let Some(body) = self.body_mut(id) else {
+            return;
+        };
+
+        body.motion += push;
+        body.push_motion = true;
+        if rules().olden.blasts_push_weakly && hurt {
+            body.motion = Vec3::new(body.motion.x * HELD_BACK, FALLING, body.motion.z * HELD_BACK);
+        }
     }
 
     fn blast_reduction(&self, id: i32, impact: f64) -> f64 {
@@ -198,10 +238,10 @@ impl Game {
         impact - (impact * level * 0.15).floor()
     }
 
-    fn hurt_thing(&mut self, id: i32, blast: &Blast, amount: f32) {
+    fn hurt_thing(&mut self, id: i32, blast: &Blast, amount: f32) -> bool {
         let solid = self.entities.get(&id).is_some_and(|entity| entity.is_object());
         if self.living(id).is_some() || solid {
-            self.hurt(
+            return self.hurt(
                 id,
                 Damage {
                     cause: Cause::Explosion,
@@ -211,12 +251,13 @@ impl Game {
                     from: Some(blast.spot),
                 },
             );
-            return;
         }
 
         if let Some(entity) = self.entities.get_mut(&id) {
             entity.body.removed |= matches!(entity.kind, EntityKind::Item { .. } | EntityKind::Orb { .. });
         }
+
+        false
     }
 
     fn break_blasted(&mut self, blast: &Blast, broken: Vec<BlockPos>, yields: f32) {

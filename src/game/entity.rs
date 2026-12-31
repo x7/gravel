@@ -107,23 +107,60 @@ pub struct Wobble {
 }
 
 pub enum EntityKind {
-    Item { stack: ItemStack, pickup_delay: i32 },
-    Orb { value: i32, pickup_delay: i32 },
+    Item {
+        stack: ItemStack,
+        pickup_delay: i32,
+    },
+    Orb {
+        value: i32,
+        pickup_delay: i32,
+    },
     Arrow(Arrow),
-    Thrown { kind: Thrown, stack: ItemStack },
-    Hook { caught: Option<i32>, bite: i32, wait: i32 },
-    Tnt { fuse: i32 },
-    Falling { state: BlockState },
+    Thrown {
+        kind: Thrown,
+        stack: ItemStack,
+    },
+    Hook {
+        caught: Option<i32>,
+        bite: i32,
+        wait: i32,
+        stuck_in: Option<BlockPos>,
+    },
+    Tnt {
+        fuse: i32,
+    },
+    Falling {
+        state: BlockState,
+    },
     Mob(Box<Mob>),
-    Boat { wobble: Wobble, power: f64 },
+    Boat {
+        wobble: Wobble,
+        power: f64,
+    },
     Cart(Box<Cart>),
-    Frame { hung: Hung, item: Slot, turn: u8 },
-    Painting { hung: Hung, art: usize },
+    Frame {
+        hung: Hung,
+        item: Slot,
+        turn: u8,
+    },
+    Painting {
+        hung: Hung,
+        art: usize,
+    },
     Stand(Box<Stand>),
-    Knot { pos: BlockPos },
+    Knot {
+        pos: BlockPos,
+    },
     Crystal,
-    Rocket { stack: ItemStack, life: i32 },
-    Eye { goal: Vec3, life: i32, breaks: bool },
+    Rocket {
+        stack: ItemStack,
+        life: i32,
+    },
+    Eye {
+        goal: Vec3,
+        life: i32,
+        breaks: bool,
+    },
 }
 
 pub struct Entity {

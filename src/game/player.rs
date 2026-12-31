@@ -32,7 +32,7 @@ impl GameMode {
         match text.to_ascii_lowercase().as_str() {
             "0" | "s" | "survival" => Some(GameMode::Survival),
             "1" | "c" | "creative" => Some(GameMode::Creative),
-            "2" | "a" | "adventure" => Some(GameMode::Adventure),
+            "2" | "a" | "adventure" if !rules().olden.no_adventures => Some(GameMode::Adventure),
             "3" | "sp" | "spectator" if rules().spectators => Some(GameMode::Spectator),
             _ => None,
         }

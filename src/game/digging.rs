@@ -17,6 +17,18 @@ use crate::world::position::BlockPos;
 
 const REACH_SQUARED: f64 = 36.0;
 
+fn wears(tool: i16, state: BlockState) -> bool {
+    if tool != items::SHEARS {
+        let instant = state.info().hardness == Some(0.0) && !rules().olden.instant_blocks_wear_tools;
+        return items::digs(tool) && !instant;
+    }
+
+    let fabric = matches!(state.id(), blocks::WEB | blocks::TALL_GRASS | blocks::VINE | blocks::TRIPWIRE);
+    let wool = state.id() == blocks::WOOL && rules().handling.shears_wear_on_wool;
+
+    state.is_leaves() || fabric || wool
+}
+
 impl Game {
     pub fn dig(&mut self, id: i32, status: i8, pos: BlockPos, face: i8) {
         match status {
@@ -270,14 +282,17 @@ impl Game {
             loot.extend(self.special_drops(dimension, pos, state));
         }
 
-        let water = state.id() == blocks::ICE && !creative && !silk;
+        let whole = silk && drops::can_be_silked(state);
+        let boils = dimension == Dimension::Nether && !rules().olden.ice_survives_the_nether;
+        let water = state.id() == blocks::ICE && !creative && !whole && !boils;
         let floor = self.world(dimension).block(pos.down());
         let left = match water && (floor.blocks_movement() || floor.is_liquid()) {
             true => BlockState::new(blocks::FLOWING_WATER, 0),
             false => BlockState::AIR,
         };
         self.change_block(dimension, pos, left);
-        if state.id() == blocks::MONSTER_EGG && !creative && !silk {
+        let undisturbed = silk && !rules().handling.silk_wakes_silverfish;
+        if state.id() == blocks::MONSTER_EGG && !creative && !undisturbed {
             self.release_silverfish(dimension, pos);
         }
 
@@ -295,10 +310,9 @@ impl Game {
 
         self.drop_experience(dimension, pos.center(), experience);
         self.players.get_mut(&id).unwrap().exhaust(0.025);
-        let sword = items::is_sword(held.as_ref().map_or(0, |stack| stack.id));
-        let is_tool = held.as_ref().is_some_and(|stack| items::tool(stack.id).is_some() || stack.id == items::SHEARS);
-        if is_tool && state.info().hardness != Some(0.0) {
-            self.wear_held(id, 1 + sword as i16);
+        let tool = held.as_ref().map_or(0, |stack| stack.id);
+        if wears(tool, state) {
+            self.wear_held(id, 1 + items::is_sword(tool) as i16);
         }
     }
 
@@ -307,7 +321,8 @@ impl Game {
         let dimension = player.body.dimension;
         let held = player.inventory.held_item().as_ref();
         let silk = held.is_some_and(|stack| stack.enchantment(enchant::SILK_TOUCH) > 0);
-        let yields = !player.is_creative() && !silk && (Tool { stack: held }).can_harvest(state);
+        let empty = player.is_creative() || rules().olden.only_mobs_hold_experience;
+        let yields = !empty && !silk && (Tool { stack: held }).can_harvest(state);
         let experience = match yields {
             true => drops::experience(state, &mut self.random),
             false => 0,

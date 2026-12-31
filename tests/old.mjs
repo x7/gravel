@@ -4,18 +4,19 @@ import { gunzipSync, inflateSync } from 'node:zlib';
 import protocol from 'minecraft-protocol';
 import nbt from 'prismarine-nbt';
 import { Server, check, near, run, sleep, until } from './harness.mjs';
-import { PROTOCOLS, isFive, isThree, pingOld } from './old_client.mjs';
+import { PROTOCOLS, isFive, isThree, isTwo, pingOld } from './old_client.mjs';
 import { OldBot, at, hold, speakLike, stack, stand } from './old_bot.mjs';
 
 const REFUSED = /Unknown command|There is no|not a mob|cannot/i;
 
-const VERSIONS = ['1.7.10', '1.7.5', '1.6.4', '1.6.2', '1.6.1', '1.5.2', '1.5.1', '1.4.7', '1.4.5', '1.4.3', '1.4.2', '1.3.2'];
+const VERSIONS = ['1.7.10', '1.7.5', '1.6.4', '1.6.2', '1.6.1', '1.5.2', '1.5.1', '1.4.7', '1.4.5', '1.4.3', '1.4.2', '1.3.2', '1.2.5', '1.2.3'];
 const version = process.argv[2] ?? '1.7.10';
 const byName = version !== '1.7.10';
 const ancient = Boolean(PROTOCOLS[version]);
 const five = isFive(version);
 const three = isThree(version);
 const UNKNOWN_IN_1_3 = ['turns item frames in quarters', 'places a head', 'fills a flower pot and turns a skull', 'renames in an anvil', 'edits a command block'];
+const UNKNOWN_IN_1_2 = ['trades with villagers'];
 const options = { top: { version, gamemode: 'survival' } };
 const server = new Server(`old ${version}`, 25680 + VERSIONS.indexOf(version), options);
 server.speaks = ancient ? version : '1.7';
@@ -72,8 +73,8 @@ const scenarios = [
         await hold(server, alice, 'log 1 1', stack(17, 1, 1));
         await alice.click(36, stack(17, 1, 1));
         await alice.next('set_slot', () => alice.click(1), ({ slot, item }) => slot === 0 && item.blockId === 5);
-        check(alice.slots['0:0'].itemCount === 4 && alice.slots['0:0'].itemDamage === 1, 'four spruce planks');
-        await alice.click(0, stack(5, 4, 1));
+        check(alice.slots['0:0'].itemCount === 4 && alice.slots['0:0'].itemDamage === Number(version !== '1.2.3'), 'four planks');
+        await alice.click(0, alice.slots['0:0']);
         await alice.click(37);
         alice.close();
     }],
@@ -367,5 +368,6 @@ const scenarios = [
     }]
 ];
 
-const known = scenarios.filter(([name]) => !three || !UNKNOWN_IN_1_3.includes(name));
+const unknown = [...three ? UNKNOWN_IN_1_3 : [], ...isTwo(version) ? UNKNOWN_IN_1_2 : []];
+const known = scenarios.filter(([name]) => !unknown.includes(name));
 process.exit(await run(`old ${version}`, known));

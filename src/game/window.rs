@@ -69,6 +69,7 @@ pub struct Window {
     pub block: u16,
     pub shown_properties: Vec<i16>,
     pub offers: [Offer; 3],
+    pub offered_for: Slot,
     pub name: Option<String>,
     pub cost: i32,
     pub material: u8,
@@ -601,6 +602,10 @@ impl Game {
             _ => {}
         }
 
+        if rules().olden.only_mobs_hold_experience {
+            return;
+        }
+
         let total = smelting::experience(stack) * count as f32;
         let extra = self.random.float() < total.fract();
         let body = &self.players[&id].body;
@@ -631,7 +636,11 @@ impl Game {
             };
         }
 
+        let simple = rules().olden.shift_clicks_only_smelt;
         let special: Vec<usize> = match kind {
+            WindowKind::Enchanting if simple => return Vec::new(),
+            WindowKind::Player | WindowKind::Brewing if simple => Vec::new(),
+            WindowKind::Furnace if rules().olden.furnaces_ignore_shift_clicks => Vec::new(),
             WindowKind::Player => {
                 let armor = items::armor(stack.id).map(|armor| 5 + armor.slot);
                 armor.filter(|slot| self.peek(id, places[*slot]).is_none()).into_iter().collect()
@@ -639,10 +648,11 @@ impl Game {
             WindowKind::Chest | WindowKind::Ender => return (0..own).collect(),
             WindowKind::Furnace if smelting::result(stack).is_some() => vec![0],
             WindowKind::Furnace if is_fuel(stack) => vec![1],
-            WindowKind::Brewing | WindowKind::Enchanting => {
-                (0..own).filter(|slot| self.accepts(id, places[*slot], stack)).rev().collect()
+            WindowKind::Brewing => {
+                let fits = |slot: &usize| *slot < 3 || self.peek(id, places[*slot]).is_none();
+                (0..own).filter(|slot| self.accepts(id, places[*slot], stack)).filter(fits).collect()
             }
-            WindowKind::Horse | WindowKind::Beacon => {
+            WindowKind::Enchanting | WindowKind::Horse | WindowKind::Beacon => {
                 (0..own).filter(|slot| self.accepts(id, places[*slot], stack)).collect()
             }
             WindowKind::Anvil => return vec![0, 1],
@@ -662,9 +672,18 @@ impl Game {
         for filled in [true, false] {
             for target in targets {
                 let limit = self.limit(id, places[*target]);
+                let whole = !filled && (limit == 64 || self.kind(id) == WindowKind::Brewing);
                 let slot = self.window_slot_mut(id, places[*target]).filter(|slot| slot.is_some() == filled);
-                if let Some(slot) = slot.filter(|_| stack.count > 0) {
-                    merge_into(slot, stack, limit);
+                let Some(slot) = slot.filter(|_| stack.count > 0) else {
+                    continue;
+                };
+
+                match whole {
+                    true => {
+                        *slot = Some(stack.clone());
+                        stack.count = 0;
+                    }
+                    false => merge_into(slot, stack, limit),
                 }
             }
         }
@@ -1091,6 +1110,7 @@ impl Game {
             block,
             shown_properties: Vec::new(),
             offers: Default::default(),
+            offered_for: None,
             name: None,
             cost: 0,
             material: 0,
@@ -1301,7 +1321,8 @@ impl Game {
         let world = self.world(dimension);
         let is_lidded = |pos: &BlockPos| {
             let state = world.block(*pos);
-            matches!(state.id(), blocks::CHEST | blocks::TRAPPED_CHEST) && world.block(pos.up()).is_cube()
+            let covered = || world.block(pos.up()).is_cube() || self.is_sat_upon(dimension, *pos);
+            matches!(state.id(), blocks::CHEST | blocks::TRAPPED_CHEST) && covered()
         };
         let Some(entity) = world.block_entity(pos).filter(|_| !halves.iter().any(is_lidded)) else {
             return;
@@ -1337,6 +1358,13 @@ impl Game {
         if opened {
             self.show_lid(id, true);
         }
+    }
+
+    pub fn is_container_open(&self, dimension: Dimension, pos: BlockPos) -> bool {
+        self.players.values().any(|player| {
+            let window = player.window.as_ref();
+            player.body.dimension == dimension && window.is_some_and(|window| window.blocks.contains(&pos))
+        })
     }
 
     fn show_lid(&mut self, id: i32, opened: bool) {

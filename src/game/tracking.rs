@@ -194,13 +194,26 @@ fn drift(body: &mut Body) -> Option<Bytes> {
 }
 
 impl Game {
+    fn watchers(&self) -> Vec<(i32, usize, Vec3)> {
+        let players = self.players.values();
+
+        players.map(|player| (player.id(), player.body.dimension as usize, player.body.pos)).collect()
+    }
+
+    pub fn show_newcomers(&mut self) {
+        let fresh = |entity: &&Entity| entity.body.age == 0 && entity.body.tracker.viewers.is_empty();
+        let fresh: Vec<i32> = self.entities.values().filter(fresh).map(|entity| entity.body.id).collect();
+        if fresh.is_empty() {
+            return;
+        }
+
+        let watchers = self.watchers();
+        fresh.into_iter().for_each(|id| self.track_entity(id, &watchers));
+    }
+
     pub fn track_entities(&mut self) {
         let tick = self.tick;
-        let watchers: Vec<(i32, usize, Vec3)> = self
-            .players
-            .values()
-            .map(|player| (player.id(), player.body.dimension as usize, player.body.pos))
-            .collect();
+        let watchers = self.watchers();
         let players: Vec<i32> = self.players.keys().copied().collect();
         for id in players {
             let player = &self.players[&id];
@@ -247,11 +260,10 @@ impl Game {
             equipment,
         };
         self.update_viewers(id, watchers, false, &shown, |game| spawn_entity(&game.entities[&id], &shown));
-        let tick = self.tick;
         let entity = self.entities.get_mut(&id).unwrap();
         let mut packets = appearance(&mut entity.body, shown);
         let hung = entity.is_hung();
-        let due = !hung && (tick + id as i64) % entity.body.tracker.every == 0;
+        let due = !hung && (entity.body.age - 1) % entity.body.tracker.every == 0;
         if due || std::mem::take(&mut entity.body.push_motion) {
             packets.extend(drift(&mut entity.body));
             packets.extend(movement(&mut entity.body, lift(&entity.kind)));

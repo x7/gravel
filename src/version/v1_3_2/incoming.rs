@@ -5,7 +5,7 @@ use crate::version::v1_6_4::incoming::{self as six, Part};
 
 const SETTINGS: u8 = 0xcc;
 
-fn parts(id: u8) -> Decoded<&'static [Part]> {
+pub fn parts(id: u8) -> Decoded<&'static [Part]> {
     match id {
         SETTINGS => Ok(&[Part::Text, Part::Fixed(3)]),
         _ => five::parts(id),

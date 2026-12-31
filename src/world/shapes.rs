@@ -279,7 +279,7 @@ impl World {
         let flipped = (state.is_stairs() && state.meta() & 4 != 0) || (state.is_slab() && state.meta() & 8 != 0);
 
         state.is_sturdy()
-            || flipped
+            || flipped && !rules().olden.flipped_tops_hold_nothing
             || state == BlockState::new(blocks::SNOW_LAYER, rules().handling.deepest_snow)
             || matches!(state.id(), blocks::HOPPER | blocks::REDSTONE_BLOCK)
     }

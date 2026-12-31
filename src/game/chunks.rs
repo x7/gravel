@@ -121,6 +121,7 @@ impl Game {
                 continue;
             }
 
+            player.outgoing.send(wire().room_for_chunk(pos));
             chunk_packets(world.chunk(pos).unwrap()).for_each(|packet| player.outgoing.send(packet));
             player.chunks.insert(pos);
             sent += 1;

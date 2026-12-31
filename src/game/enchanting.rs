@@ -43,13 +43,16 @@ impl World {
             count += shelves.filter(|pos| self.block(*pos).id() == blocks::BOOKSHELF).count() as i32;
         }
 
-        count.min(15)
+        count.min([15, 30][rules().olden.harsh_enchanting as usize])
     }
 }
 
 fn cost(random: &mut Random, option: i32, shelves: i32) -> i32 {
-    let base = random.below(8) + 1 + (shelves >> 1) + random.below(shelves + 1);
+    let harsh = rules().olden.harsh_enchanting;
+    let base = random.below([8, 5][harsh as usize]) + 1 + (shelves >> 1) + random.below(shelves + 1);
     let cost = match option {
+        0 if harsh => base / 2 + 1,
+        2 if harsh => base,
         0 => (base / 3).max(1),
         1 => base * 2 / 3 + 1,
         _ => base.max(shelves * 2),
@@ -80,9 +83,10 @@ fn shelf_order(count: usize) -> impl Fn(&(&Enchantment, i16)) -> i16 {
 }
 
 pub fn choose(random: &mut (impl Dice + ?Sized), item: i16, cost: i32) -> Vec<(i16, i16)> {
-    let quarter = items::enchantability(item) / 4 + 1;
-    let level = cost + 1 + random.below(quarter) + random.below(quarter);
-    let luck = 1.0 + (random.float() + random.float() - 1.0) * 0.15;
+    let harsh = rules().olden.harsh_enchanting as usize;
+    let share = items::enchantability(item) / [4, 2][harsh] + 1;
+    let level = cost + 1 + random.below(share) + random.below(share);
+    let luck = 1.0 + (random.float() + random.float() - 1.0) * [0.15, 0.25][harsh];
     let mut power = ((level as f32 * luck + 0.5) as i32).max(1);
     let mut options: Vec<(&Enchantment, i16)> = enchantments::all()
         .iter()
@@ -91,6 +95,7 @@ pub fn choose(random: &mut (impl Dice + ?Sized), item: i16, cost: i32) -> Vec<(i
         .collect();
     let order = shelf_order(options.len());
     options.sort_by_key(order);
+    power >>= harsh;
     let mut ret = Vec::new();
     while let Some((chosen, level)) = pick(random, &options) {
         ret.push((chosen.id, level));
@@ -156,11 +161,18 @@ fn read_choice(reply: &Compound) -> (Vec<(i16, i16)>, i32) {
 
 impl Game {
     pub fn refresh_offers(&mut self, id: i32) {
-        let player = &self.players[&id];
-        let Some(window) = &player.window else {
+        let player = self.players.get_mut(&id).unwrap();
+        let Some(window) = &mut player.window else {
             return;
         };
 
+        if window.own[0] != window.offered_for && !rules().enchanting_takes_lapis {
+            player.enchant_seed = rand::random();
+        }
+
+        window.offered_for = window.own[0].clone();
+        let player = &self.players[&id];
+        let window = player.window.as_ref().unwrap();
         let enchantable = |stack: &&ItemStack| {
             items::enchantability(stack.id) > 0 && stack.enchantments().is_empty() && stack.count == 1
         };

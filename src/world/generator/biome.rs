@@ -51,7 +51,7 @@ pub struct Shape {
     pub warmth: f32,
 }
 
-const fn shape(height: f32, bumps: f32, warmth: f32) -> Shape {
+pub const fn shape(height: f32, bumps: f32, warmth: f32) -> Shape {
     Shape { height, bumps, warmth }
 }
 
@@ -166,7 +166,8 @@ pub fn climate(biome: u8) -> (f32, f32) {
 
 pub fn shape_of(biome: u8) -> &'static Shape {
     if rules().ground.classic {
-        return CLASSIC.get(biome as usize).unwrap_or(&CLASSIC[PLAINS as usize]);
+        let own = rules().ground.own_shapes.iter().find(|(id, _)| *id == biome);
+        return own.map(|(_, shape)| shape).or(CLASSIC.get(biome as usize)).unwrap_or(&CLASSIC[PLAINS as usize]);
     }
 
     let rare = RARE.iter().find(|(normal, _)| biome >= 128 && *normal == biome - 128);

@@ -1,3 +1,4 @@
+use super::cats::Perch;
 use super::enchanting;
 use super::paths::Path;
 use super::trading::Trades;
@@ -114,6 +115,13 @@ pub const MOBS: [MobInfo; 32] = [
     info(MobKind::Horse, 100, "EntityHorse", 22.0, (1.4, 1.6), (0.225, 0.0), false),
 ];
 
+#[derive(Clone, Copy)]
+pub struct Aim {
+    pub target: i32,
+    pub spot: Vec3,
+    pub left: i32,
+}
+
 pub struct Mob {
     pub kind: MobKind,
     pub growth: i32,
@@ -121,6 +129,7 @@ pub struct Mob {
     pub sheared: bool,
     pub target: Option<i32>,
     pub wander: Option<Vec3>,
+    pub aim: Option<Aim>,
     pub cooldown: i32,
     pub watching: i32,
     pub fuse: i32,
@@ -135,6 +144,9 @@ pub struct Mob {
     pub gear: [Slot; 5],
     pub owner: Option<u128>,
     pub sitting: bool,
+    pub perch: Option<Perch>,
+    pub perched: bool,
+    pub perch_pause: i32,
     pub saddled: bool,
     pub timer: i32,
     pub begging: bool,
@@ -302,6 +314,7 @@ impl Mob {
             sheared: false,
             target: None,
             wander: None,
+            aim: None,
             cooldown: 0,
             watching: 0,
             fuse: -1,
@@ -316,6 +329,9 @@ impl Mob {
             gear,
             owner: None,
             sitting: false,
+            perch: None,
+            perched: false,
+            perch_pause: 0,
             saddled: false,
             timer: 0,
             begging: false,
@@ -431,7 +447,8 @@ impl Mob {
 
     pub fn stroll_pace(&self) -> f64 {
         match self.kind {
-            MobKind::Creeper => 0.8,
+            MobKind::Ocelot if rules().panic_speed.is_some() => 0.23 / self.info().speed,
+            MobKind::Creeper | MobKind::Ocelot => 0.8,
             MobKind::Villager | MobKind::IronGolem => 0.6,
             _ => 1.0,
         }
@@ -539,7 +556,7 @@ impl Mob {
     pub fn metadata(&self) -> Metadata {
         let mut ret = Vec::new();
         let tamed = self.owner.is_some() as i8;
-        let pet = self.sitting as i8 | tamed << 2;
+        let pet = (self.sitting || self.perched) as i8 | tamed << 2;
         match self.kind {
             MobKind::Zombie | MobKind::PigZombie => {
                 ret.push((Field::Small, Meta::Byte(self.is_baby() as i8)));
@@ -606,6 +623,7 @@ impl Mob {
             return Vec::new();
         }
 
+        let [least, most] = rules().wild.pork;
         let table: &[(i16, i32, i32)] = match self.kind {
             MobKind::Creeper => &[(items::GUNPOWDER, 0, 2)],
             MobKind::Skeleton if self.variant == WITHER_SKELETON => &[(items::COAL, -1, 1), (items::BONE, 0, 2)],
@@ -613,7 +631,7 @@ impl Mob {
             MobKind::Spider | MobKind::CaveSpider => &[(items::STRING, 0, 2), (items::SPIDER_EYE, -1, 1)],
             MobKind::Zombie => &[(items::ROTTEN_FLESH, 0, 2)],
             MobKind::Slime if self.size == 1 => &[(items::SLIME_BALL, 0, 2)],
-            MobKind::MagmaCube if self.size > 1 => &[(items::MAGMA_CREAM, 0, 1)],
+            MobKind::MagmaCube if self.size > 1 => &[(items::MAGMA_CREAM, -2, 1)],
             MobKind::PigZombie => &[(items::ROTTEN_FLESH, 0, 1), (items::GOLD_NUGGET, 0, 1)],
             MobKind::Enderman => &[(items::ENDER_PEARL, 0, 1)],
             MobKind::Blaze => &[(items::BLAZE_ROD, 0, 1)],
@@ -622,7 +640,7 @@ impl Mob {
                 (items::GLASS_BOTTLE, 0, 2),
                 (items::STICK, 0, 2),
             ],
-            MobKind::Pig => &[(items::PORKCHOP, 1, 3)],
+            MobKind::Pig => &[(items::PORKCHOP, least, most)],
             MobKind::Cow | MobKind::Mooshroom => &[(items::LEATHER, 0, 2), (items::BEEF, 1, 3)],
             MobKind::Chicken => &[(items::FEATHER, 0, 2), (items::CHICKEN, 1, 1)],
             MobKind::Sheep => &[(items::MUTTON, 1, 2)],

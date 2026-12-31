@@ -12,6 +12,8 @@ use crate::nbt::Tag;
 use crate::net::packets;
 use crate::random::Random;
 use crate::version::{rules, wire};
+use crate::world::World;
+use crate::world::aabb::Aabb;
 use crate::world::level::double_list;
 use crate::world::position::{BlockPos, Vec3};
 use crate::world::shapes::RayHit;
@@ -26,6 +28,24 @@ pub struct Shot {
 enum Hit {
     Entity(i32),
     Block(RayHit),
+}
+
+fn sunk_share(world: &World, area: Aabb) -> f64 {
+    const SLICES: i32 = 5;
+
+    let height = (area.max.y - area.min.y) / SLICES as f64;
+    let wet = (0..SLICES).filter(|slice| {
+        let mut part = area;
+        part.min.y += height * *slice as f64;
+        part.max.y = part.min.y + height;
+        part.blocks().any(|pos| {
+            let state = world.block(pos);
+            let top = pos.y as f64 + 1.0 - [state.meta() as f64 / 8.0, 0.0][(state.meta() > 7) as usize];
+            state.is_water() && top >= part.min.y
+        })
+    });
+
+    wet.count() as f64 / SLICES as f64
 }
 
 impl Game {
@@ -163,6 +183,7 @@ impl Game {
             caught: None,
             bite: 0,
             wait: self.next_bite(lure),
+            stuck_in: None,
         };
         let shot = Shot {
             speed: 1.5,
@@ -186,17 +207,21 @@ impl Game {
             return (-self.random.double().max(f64::MIN_POSITIVE).ln() * ticks) as i32 + 1;
         }
 
-        (100 + self.random.below(500) - lure * 100).max(20)
+        self.random.between(100, 900) - lure * 100 + self.random.between(20, 80)
     }
 
     fn reel_in(&mut self, id: i32, hook: i32) {
         let target = self.players[&id].body.pos;
         let body = &self.entities[&hook].body;
         let (dimension, pos, landed) = (body.dimension, body.pos, body.on_ground);
-        let EntityKind::Hook { caught, bite, .. } = self.entities[&hook].kind else {
+        let EntityKind::Hook {
+            caught, bite, stuck_in, ..
+        } = self.entities[&hook].kind
+        else {
             return;
         };
 
+        let landed = landed || stuck_in.is_some();
         let empty = ["FAILED_ATTEMPT", "IN_GROUND"][landed as usize];
         let plain = [empty, "CAUGHT_ENTITY"][caught.is_some() as usize];
         let nothing = caught.is_none() && bite <= 0;
@@ -218,10 +243,12 @@ impl Game {
             return;
         }
 
-        self.wear_held(id, 1);
         if bite <= 0 {
+            self.wear_held(id, [0, 2][landed as usize]);
             return;
         }
+
+        self.wear_held(id, 1);
 
         let motion = pull * 0.1 + Vec3::new(0.0, pull.length().sqrt() * 0.08, 0.0);
         let rod = self.players[&id].inventory.held_item().clone();
@@ -237,7 +264,9 @@ impl Game {
 
         self.count_stat(id, stat, 1);
         let experience = reply.map(|reply| reply.number()).filter(|number| *number > 0).unwrap_or(experience);
-        self.drop_experience(dimension, target.raised(0.5), experience);
+        if rules().handling.breeding_and_fishing_teach {
+            self.drop_orb(dimension, target.raised(0.5), experience);
+        }
     }
 
     fn catch(&mut self, luck: i32, lure: i32) -> (ItemStack, &'static str) {
@@ -326,6 +355,7 @@ impl Game {
         match hit {
             Some(Hit::Entity(target)) => self.hit_entity(id, target),
             Some(Hit::Block(hit)) if !is_hook => self.hit_block(id, &hit),
+            Some(Hit::Block(hit)) if rules().handling.bobbers_stick => self.stick_hook(id, hit.pos),
             _ => {}
         }
 
@@ -337,13 +367,42 @@ impl Game {
     }
 
     fn is_stuck(&self, id: i32) -> bool {
-        matches!(&self.entities[&id].kind, EntityKind::Arrow(arrow) if arrow.stuck_in.is_some())
+        match &self.entities[&id].kind {
+            EntityKind::Arrow(arrow) => arrow.stuck_in.is_some(),
+            EntityKind::Hook { stuck_in, .. } => stuck_in.is_some(),
+            _ => false,
+        }
+    }
+
+    fn stick_hook(&mut self, id: i32, pos: BlockPos) {
+        let entity = self.entities.get_mut(&id).unwrap();
+        entity.body.motion = Vec3::ZERO;
+        if let EntityKind::Hook { stuck_in, .. } = &mut entity.kind {
+            *stuck_in = Some(pos);
+        }
+    }
+
+    fn hangs_on(&mut self, id: i32) -> bool {
+        let entity = &self.entities[&id];
+        let EntityKind::Hook {
+            stuck_in: Some(pos), ..
+        } = entity.kind
+        else {
+            return false;
+        };
+
+        let holds = !self.world(entity.body.dimension).block(pos).is_air();
+        if let EntityKind::Hook { stuck_in, .. } = &mut self.entities.get_mut(&id).unwrap().kind {
+            *stuck_in = stuck_in.filter(|_| holds);
+        }
+
+        holds
     }
 
     fn is_resting(&mut self, id: i32) -> bool {
         let entity = &self.entities[&id];
         if let EntityKind::Hook { caught, .. } = entity.kind {
-            return self.tick_hook(id, caught);
+            return self.tick_hook(id, caught) || self.hangs_on(id);
         }
 
         let EntityKind::Arrow(arrow) = &entity.kind else {
@@ -440,7 +499,7 @@ impl Game {
             _ => 0.03,
         };
         if is_hook {
-            return self.float_hook(id, wet);
+            return self.float_hook(id);
         }
 
         entity.body.pos += entity.body.motion;
@@ -464,18 +523,28 @@ impl Game {
         entity.body.removed |= entity.body.age > 1200;
     }
 
-    fn float_hook(&mut self, id: i32, wet: bool) {
+    fn lure_of(&self, hook: i32) -> i32 {
+        let owner = self.entities[&hook].owner.and_then(|owner| self.players.get(&owner));
+        let rod = owner.and_then(|player| player.inventory.held_item().as_ref());
+
+        rod.map_or(0, |rod| rod.enchantment(enchant::LURE)) as i32
+    }
+
+    fn float_hook(&mut self, id: i32) {
         let old = rules().only_fish_bite;
-        let raining = (self.level.raining && !old) as i32;
-        let next = old.then(|| (self.next_bite(0), self.random.between(10, 39)));
+        let bobber = &self.entities[&id].body;
+        let in_rain = self.rains_on(bobber.dimension, BlockPos::containing(bobber.pos).up());
+        let hurried = (in_rain && !old && self.random.below(4) == 0) as i32;
+        let stay = self.random.between(10, [30, 39][old as usize]);
+        let tug = [0.0, self.random.double() * 0.2][(self.random.below(20) == 0) as usize];
         let (entity, world) = self.entity_and_world(id);
         super::physics::slide(world, entity, 0.0);
-        let drag = [0.92, 0.5][entity.body.on_ground as usize];
-        entity.body.motion = entity.body.motion * drag;
-        entity.body.motion.y += match wet {
-            true => 0.04,
-            false => -0.04,
-        };
+        let body = &mut entity.body;
+        let sunk = sunk_share(world, body.aabb());
+        let wet = sunk > 0.0;
+        let drag = [0.92, 0.5][body.on_ground as usize] * [1.0, 0.9][wet as usize];
+        body.motion.y = (body.motion.y + 0.04 * (sunk * 2.0 - 1.0)) * [1.0, 0.8][wet as usize];
+        body.motion = body.motion * drag;
         let pos = entity.body.pos;
         let dimension = entity.body.dimension;
         let EntityKind::Hook { bite, wait, .. } = &mut entity.kind else {
@@ -486,14 +555,25 @@ impl Game {
             return;
         }
 
-        *bite -= 1;
-        *wait -= 1 + raining * (*wait % 4 == 0) as i32;
+        if *bite > 0 {
+            *bite -= 1;
+            entity.body.motion.y -= tug;
+            return;
+        }
+
+        *wait -= 1 + hurried;
         if *wait > 0 {
             return;
         }
 
-        (*wait, *bite) = next.unwrap_or((300 + (pos.x.to_bits() as i32 & 255), 20));
+        *bite = stay;
         entity.body.motion.y -= 0.2;
+        let lure = self.lure_of(id);
+        let next = self.next_bite(lure);
+        if let EntityKind::Hook { wait, .. } = &mut self.entities.get_mut(&id).unwrap().kind {
+            *wait = next;
+        }
+
         self.sound(dimension, pos, "random.splash", 0.25, 1.0);
         let splash = wire().particles(4, pos.raised(0.2), Vec3::new(0.25, 0.0, 0.25), 0.2, 10, &[]);
         self.send_near(dimension, pos, 32.0, None, splash);

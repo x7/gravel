@@ -195,11 +195,18 @@ pub fn plain_book(random: &mut dyn Dice) -> Vec<(i16, i16)> {
     vec![(found.id, 1 + extra as i16)]
 }
 
+fn drawn_map(entry: &Entry) -> Entry {
+    match entry.0 {
+        items::MAP if !items::exists(items::MAP) => (items::FILLED_MAP, entry.1, entry.2, entry.3),
+        _ => *entry,
+    }
+}
+
 impl Order {
     pub fn roll(loot: Loot, low: i32, range: i32, random: &mut dyn Dice) -> Self {
         let rooms = &rules().rooms;
-        let fits = |entry: &&Entry| items::exists(entry.0) && !rooms.never_in_chests.contains(&entry.0);
-        let list: Vec<Entry> = (rooms.loot)(loot).iter().filter(fits).copied().collect();
+        let fits = |entry: &Entry| items::exists(entry.0) && !rooms.never_in_chests.contains(&entry.0);
+        let list: Vec<Entry> = (rooms.loot)(loot).iter().map(drawn_map).filter(fits).collect();
         let has_book = list.iter().any(|entry| entry.0 == items::ENCHANTED_BOOK);
         let blank = ItemStack::new(items::BOOK, 1, 0);
         let book = has_book.then(|| enchanted(&blank, &(rooms.enchant_book)(random)));

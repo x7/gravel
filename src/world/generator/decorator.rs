@@ -585,7 +585,11 @@ impl Decorator<'_> {
 
     fn mountain_ores(&mut self) {
         let corner = self.canvas.corner;
-        for _ in 0..3 + self.random.below(6) {
+        let gems = match rules().ground.emeralds {
+            true => 3 + self.random.below(6),
+            false => 0,
+        };
+        for _ in 0..gems {
             let (dx, y, dz) = (self.random.below(16), self.random.below(28) + 4, self.random.below(16));
             let emerald = BlockState::new(blocks::EMERALD_ORE, 0);
             self.canvas.replace(corner.offset(dx, y, dz), blocks::STONE, emerald);

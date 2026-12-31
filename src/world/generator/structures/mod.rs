@@ -137,7 +137,9 @@ impl Kind {
             Kind::Stronghold => false,
             Kind::Mineshaft => has_mineshaft(seed, pos),
             Kind::Village => on_grid(seed, pos, 10387312, near) && town::suits(site.biome(x, z)),
-            Kind::Temple => on_grid(seed, pos, 14357617, near) && temples::suits(site.biome(x, z)),
+            Kind::Temple => {
+                rules().ground.temples && on_grid(seed, pos, 14357617, near) && temples::suits(site.biome(x, z))
+            }
             Kind::Monument => {
                 rules().ground.monuments && on_grid(seed, pos, 10387313, centered) && suits_monument(site, x, z)
             }
@@ -168,7 +170,8 @@ fn floor_height(bounds: Bounds, site: &dyn Site) -> i32 {
 }
 
 fn village_parts(seed: i64, pos: ChunkPos, site: &dyn Site) -> Vec<Part> {
-    let desert = matches!(site.biome(pos.x * 16 + 2, pos.z * 16 + 2), biome::DESERT | biome::DESERT_HILLS);
+    let dry = matches!(site.biome(pos.x * 16 + 2, pos.z * 16 + 2), biome::DESERT | biome::DESERT_HILLS);
+    let desert = dry && rules().ground.sandstone_towns;
     let mut buildings = town::buildings(seed, pos, site);
     if !town::is_built(&buildings) {
         return Vec::new();

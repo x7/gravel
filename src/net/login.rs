@@ -15,6 +15,7 @@ use tokio::time::timeout;
 use super::codec::{BadPacket, PacketReader, PacketWriter, old_kick};
 use super::connection::{FrameReader, FrameWriter, packet_queue};
 use super::crypto::{ciphers, session_hash};
+use super::packets::OLD_ID;
 use super::{Gate, Joined, Profile, Property, Question, Status, parse_uuid};
 use crate::text;
 use crate::version::{self, wire};
@@ -23,6 +24,7 @@ const LOGIN_TIMEOUT: Duration = Duration::from_secs(30);
 const IDLE_TIMEOUT: Duration = Duration::from_secs(30);
 const PACKET_BACKLOG: usize = 1024;
 const OLD_HANDSHAKE: u8 = 0x02;
+const OLD_LOGIN: u8 = 0x01;
 const OLD_PING: u8 = 0xfe;
 
 struct Session {
@@ -37,6 +39,14 @@ struct Handshake {
     host: String,
     next_state: i32,
     name: Option<String>,
+    server_id: Option<String>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Greeting {
+    Modern,
+    Named,
+    Plain,
 }
 
 pub struct KeyExchange {
@@ -87,16 +97,17 @@ pub async fn handle(socket: TcpStream, address: SocketAddr, gate: Arc<Gate>) {
 impl Session {
     async fn greet(&mut self) -> io::Result<Option<(Profile, String)>> {
         self.reader.fill().await?;
-        let handshake = match self.reader.first_byte() {
-            Some(OLD_PING) => {
+        let handshake = match (self.reader.byte(0), wire().greeting()) {
+            (Some(OLD_PING), _) => {
                 self.old_status().await?;
                 return Ok(None);
             }
-            Some(OLD_HANDSHAKE) if !wire().greets_with_name() => {
+            (Some(OLD_HANDSHAKE), greeting) if greeting != self.old_greeting() => {
                 self.writer.send_raw(&old_kick(&wrong_version())).await?;
                 return Ok(None);
             }
-            Some(OLD_HANDSHAKE) => self.old_handshake().await,
+            (Some(OLD_HANDSHAKE), Greeting::Plain) => self.plain_handshake().await,
+            (Some(OLD_HANDSHAKE), _) => self.old_handshake().await,
             _ => self.handshake().await,
         };
         let Ok(handshake) = handshake else {
@@ -138,6 +149,7 @@ impl Session {
             host,
             next_state: packet.varint()?,
             name: None,
+            server_id: None,
         })
     }
 
@@ -150,6 +162,39 @@ impl Session {
             name: Some(packet.string(64)?),
             host: packet.string(8192)?,
             next_state: 2,
+            server_id: None,
+        })
+    }
+
+    fn old_greeting(&self) -> Greeting {
+        const NO_PROTOCOL: u8 = 0;
+
+        match self.reader.byte(1) {
+            Some(NO_PROTOCOL) => Greeting::Plain,
+            _ => Greeting::Named,
+        }
+    }
+
+    async fn plain_handshake(&mut self) -> Result<Handshake, Failure> {
+        let frame = self.reader.next().await?;
+        let greeting = PacketReader::new(&frame[1..]).string(8192)?;
+        let host = greeting.split_once(';').map_or("", |(_, host)| host);
+        let server_id = server_id(self.gate.online_mode);
+        self.send(PacketWriter::new(OLD_ID | OLD_HANDSHAKE as i32).string(&server_id).finish()).await?;
+
+        let frame = self.reader.next().await?;
+        if frame[0] != OLD_LOGIN {
+            return Err(Failure::Closed);
+        }
+
+        let mut packet = PacketReader::new(&frame[1..]);
+
+        Ok(Handshake {
+            protocol: packet.i32()?,
+            name: Some(packet.string(16)?),
+            host: host.to_string(),
+            next_state: 2,
+            server_id: Some(server_id),
         })
     }
 
@@ -260,7 +305,7 @@ impl Session {
         let online = self.gate.online_mode;
         let hash = match wire().key_exchange(online) {
             Some(exchange) => self.exchange_keys(exchange).await?,
-            None => String::new(),
+            None => handshake.server_id.clone().unwrap_or_default(),
         };
         if online {
             return verify(name, hash).await;
@@ -362,6 +407,15 @@ async fn verify(name: String, hash: String) -> Result<Profile, Failure> {
     }
 }
 
+pub fn server_id(online: bool) -> String {
+    const OFFLINE: &str = "-";
+
+    match online {
+        true => format!("{:016x}", rand::random::<u64>()),
+        false => OFFLINE.to_string(),
+    }
+}
+
 fn wrong_version() -> String {
     format!("This server runs Minecraft {}", version::current().name)
 }
@@ -409,7 +463,7 @@ fn ask_mojang(name: &str, hash: &str) -> Lookup {
 }
 
 fn ask_old_service(name: &str, hash: &str) -> Lookup {
-    if !wire().greets_with_name() {
+    if wire().greeting() == Greeting::Modern {
         return Lookup::Unknown;
     }
 

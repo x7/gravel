@@ -4,7 +4,7 @@ use super::entity::{EntityKind, Thrown};
 use super::physics::slide;
 use crate::data::items;
 use crate::item::ItemStack;
-use crate::version::wire;
+use crate::version::{rules, wire};
 use crate::world::Dimension;
 use crate::world::generator::nearest_stronghold;
 use crate::world::position::{BlockPos, Vec3};
@@ -14,6 +14,7 @@ impl Game {
     pub fn strike(&mut self, target: i32, damage: &Damage) -> bool {
         let attacker = damage.attacker.and_then(|attacker| self.players.get(&attacker));
         let creative = attacker.is_some_and(|player| player.is_creative());
+        let snaps = creative && !rules().olden.vehicles_take_every_hit;
         let look = attacker.map(|player| player.look());
         let entity = self.entities.get_mut(&target).unwrap();
         if entity.body.removed || !self.may_hit_object(target, damage) {
@@ -24,8 +25,8 @@ impl Game {
         let cause = ["ENTITY", "EXPLOSION"][(damage.cause == Cause::Explosion) as usize];
         let entity = self.entities.get_mut(&target).unwrap();
         let broken = match &mut entity.kind {
-            EntityKind::Boat { wobble, .. } => wobble.hit(damage.amount) || creative,
-            EntityKind::Cart(cart) => cart.wobble.hit(damage.amount) || creative,
+            EntityKind::Boat { wobble, .. } => wobble.hit(damage.amount) || snaps,
+            EntityKind::Cart(cart) => cart.wobble.hit(damage.amount) || snaps,
             EntityKind::Crystal => {
                 self.shatter_crystal(target, damage.attacker);
                 return true;
@@ -57,15 +58,22 @@ impl Game {
             return true;
         }
 
+        let creative = creative && !rules().handling.vehicles_drop_in_creative;
         if matches!(self.entities[&target].kind, EntityKind::Cart(_)) {
             self.break_cart(target, damage, creative);
+            return true;
+        }
+
+        let yields = !creative && self.level.rule("doEntityDrops");
+        if yields && rules().olden.boats_break_apart {
+            self.wreck_boat(target);
             return true;
         }
 
         let body = &mut self.entities.get_mut(&target).unwrap().body;
         body.removed = true;
         let (dimension, pos) = (body.dimension, body.block());
-        if !creative && self.level.rule("doEntityDrops") {
+        if yields {
             self.scatter_item(dimension, pos, ItemStack::new(items::BOAT, 1, 0));
         }
 

@@ -33,6 +33,7 @@ struct Death {
 impl Game {
     pub fn tick_players(&mut self) {
         self.repeat_teleports();
+        self.show_newcomers();
         let ids: Vec<i32> = self.players.keys().copied().collect();
         for id in ids {
             self.tick_player(id);
@@ -98,7 +99,7 @@ impl Game {
         let (under_water, stuck) = (world.block(eyes).is_water(), world.block(eyes).is_cube());
         let in_fire =
             body.aabb().grown(-0.001, -0.001, -0.001).blocks().any(|pos| world.block(pos).id() == blocks::FIRE);
-        let rained_on = self.level.raining && world.sees_sky(eyes);
+        let rained_on = self.rains_on(body.dimension, eyes);
         let below = body.pos.y < VOID_LEVEL;
         let ghost = self.players.get(&id).is_some_and(Player::is_spectator);
         if ghost {

@@ -47,6 +47,7 @@ fn grows(state: BlockState) -> bool {
             | blocks::PUMPKIN_STEM
             | blocks::MELON_STEM
             | blocks::NETHER_WART
+            | blocks::PORTAL
             | blocks::COCOA
             | blocks::CACTUS
             | blocks::REEDS
@@ -154,18 +155,25 @@ impl Game {
         }
     }
 
+    fn wart_grows(&mut self, dimension: Dimension, state: BlockState) -> bool {
+        let at_home = dimension == Dimension::Nether || !rules().olden.warts_need_the_nether;
+
+        state.meta() < 3 && at_home && self.random.below(10) == 0
+    }
+
     fn random_tick(&mut self, dimension: Dimension, pos: BlockPos) {
         let state = self.world(dimension).block(pos);
         match state.id() {
             blocks::GRASS | blocks::MYCELIUM => self.spread_grass(dimension, pos, state),
             blocks::WHEAT | blocks::CARROTS | blocks::POTATOES => self.grow_crop(dimension, pos, state, 7),
             blocks::PUMPKIN_STEM | blocks::MELON_STEM => self.grow_stem(dimension, pos, state),
-            blocks::NETHER_WART if state.meta() < 3 && self.random.below(10) == 0 => {
+            blocks::NETHER_WART if self.wart_grows(dimension, state) => {
                 self.alter("grow", dimension, pos, state.with_meta(state.meta() + 1));
             }
             blocks::COCOA if state.meta() < 8 && self.random.below(5) == 0 => {
                 self.alter("grow", dimension, pos, state.with_meta(state.meta() + 4));
             }
+            blocks::PORTAL => self.lure_pigman(dimension, pos),
             blocks::CACTUS | blocks::REEDS => self.grow_column(dimension, pos, state),
             blocks::SAPLING => self.age_sapling(dimension, pos, state),
             blocks::LEAVES | blocks::LEAVES2 if state.meta() & 4 == 0 => self.decay(dimension, pos),
@@ -457,8 +465,7 @@ impl Game {
     fn dry_farmland(&mut self, dimension: Dimension, pos: BlockPos, state: BlockState) {
         let world = self.world(dimension);
         let spots = (0..162).map(|idx| pos.offset(idx % 9 - 4, idx / 81, idx / 9 % 9 - 4));
-        let wet = spots.into_iter().any(|spot| world.block(spot).is_water())
-            || self.level.raining && world.sees_sky(pos.up());
+        let wet = spots.into_iter().any(|spot| world.block(spot).is_water()) || self.rains_on(dimension, pos.up());
         let has_crop = matches!(
             world.block(pos.up()).id(),
             blocks::WHEAT | blocks::CARROTS | blocks::POTATOES | blocks::PUMPKIN_STEM | blocks::MELON_STEM
@@ -485,8 +492,9 @@ impl Game {
             return;
         }
 
+        let boils = dimension == Dimension::Nether && !rules().olden.ice_survives_the_nether;
         let left = match state.id() {
-            blocks::ICE => BlockState::new(blocks::WATER, 0),
+            blocks::ICE if !boils => BlockState::new(blocks::WATER, 0),
             _ => BlockState::AIR,
         };
         self.alter("fade", dimension, pos, left);
@@ -513,7 +521,7 @@ impl Game {
 
         let world = self.world(dimension);
         let eternal = matches!(world.block(pos.down()).id(), blocks::NETHERRACK);
-        let rained_on = self.level.raining && world.sees_sky(pos);
+        let rained_on = self.rains_on(dimension, pos);
         let fuel = world.burnable_near(pos);
         let age = state.meta();
         let dies = !eternal && (rained_on || !fuel && age > 3 || age == 15 && self.random.below(4) == 0);
@@ -563,7 +571,7 @@ impl Game {
         let around = FACES.iter().map(|face| flammability(world.block(pos.side(*face))).0);
         let spread = around.max().unwrap_or(0);
         let odds = (spread + 40 + self.difficulty as i32 * 7) / (age as i32 + 30);
-        let rained_on = self.level.raining && world.sees_sky(pos);
+        let rained_on = self.rains_on(dimension, pos);
         let chance = 100 * (pos.y - from.y).max(1);
         if spread == 0 || rained_on || self.random.below(chance) > odds {
             return;

@@ -1,4 +1,4 @@
-mod biome;
+pub mod biome;
 pub mod canvas;
 mod caves;
 mod decorator;

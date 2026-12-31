@@ -301,7 +301,7 @@ fn hang_around(ground: &mut impl Ground, leaf: BlockPos, random: &mut JavaRandom
 }
 
 fn add_cocoa(ground: &mut impl Ground, pos: BlockPos, height: i32, random: &mut JavaRandom) {
-    if random.below(5) != 0 || height <= 5 {
+    if !rules().ground.cocoa || random.below(5) != 0 || height <= 5 {
         return;
     }
 
@@ -755,6 +755,7 @@ fn limb(ground: &mut impl Ground, from: BlockPos, to: BlockPos) {
         let (dx, dz) = ((pos.x - from.x).abs(), (pos.z - from.z).abs());
         let axis = match dx.max(dz) {
             0 => 0,
+            _ if rules().olden.logs_always_stand => 0,
             longest if dx == longest => 4,
             _ => 8,
         };

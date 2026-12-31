@@ -1,3 +1,5 @@
+mod v1_2_3;
+mod v1_2_5;
 mod v1_3_2;
 mod v1_4_2;
 mod v1_4_3;
@@ -17,12 +19,14 @@ use std::sync::OnceLock;
 
 use crate::data::blocks::BlockState;
 use crate::game::anvil::Work;
+use crate::game::cats::Cats;
 use crate::game::fight::Fight;
 use crate::game::mob::MobKind;
 use crate::game::trading::{Deal, Market};
 use crate::item::{ItemStack, Slot};
 use crate::net::packets::Wire;
 use crate::random::{Dice, JavaRandom};
+use crate::world::generator::biome::Shape;
 use crate::world::generator::canvas::Canvas;
 use crate::world::generator::structures::loot::{Entry, Loot};
 use crate::world::position::{BlockPos, Face};
@@ -30,13 +34,14 @@ use crate::world::position::{BlockPos, Face};
 pub struct OwnRecipe {
     pub width: i32,
     pub parts: &'static [i16],
-    pub result: i16,
+    pub result: (i16, u8, i16),
 }
 
 pub struct Data {
     pub blocks: &'static str,
     pub items: &'static str,
     pub foods: &'static str,
+    pub own_foods: &'static [(i16, i32, f32)],
     pub materials: &'static str,
     pub shapes: &'static str,
     pub recipes: &'static str,
@@ -58,7 +63,9 @@ pub struct Version {
     pub rules: Rules,
 }
 
-pub static ALL: [&Version; 13] = [
+pub static ALL: [&Version; 15] = [
+    &v1_2_3::VERSION,
+    &v1_2_5::VERSION,
     &v1_3_2::VERSION,
     &v1_4_2::VERSION,
     &v1_4_3::VERSION,
@@ -136,6 +143,11 @@ pub struct Ground {
     pub tulips: [u8; 4],
     pub pumpkin_faces: [u8; 4],
     pub forest_flowers: &'static [BlockState],
+    pub own_shapes: &'static [(u8, Shape)],
+    pub temples: bool,
+    pub sandstone_towns: bool,
+    pub emeralds: bool,
+    pub cocoa: bool,
 }
 
 pub struct Rooms {
@@ -190,10 +202,50 @@ pub struct Handling {
     pub hears_own_noises: bool,
     pub hoppers_sound_wooden: bool,
     pub repair_bonus: i32,
+    pub breeding_and_fishing_teach: bool,
+    pub bobbers_stick: bool,
+    pub trapdoors_fit_slabs: bool,
+    pub frames_hold_things: bool,
+    pub cauldrons_take_every_click: bool,
+    pub vehicles_drop_in_creative: bool,
+    pub leaves_keep_marks: bool,
+    pub silk_wakes_silverfish: bool,
+    pub shears_wear_on_wool: bool,
+    pub mushroom_cap: u8,
     pub leather_takes_dye: bool,
     pub book_copies: Copies,
     pub compass_draws_map: bool,
     pub map_middle: fn(f64, i32) -> i32,
+}
+
+pub struct Olden {
+    pub never_silked: &'static [u16],
+    pub silk_halves_slabs: bool,
+    pub instant_blocks_wear_tools: bool,
+    pub only_mobs_hold_experience: bool,
+    pub dispensers_only_throw: bool,
+    pub boats_break_apart: bool,
+    pub vehicles_take_every_hit: bool,
+    pub items_lie_apart: bool,
+    pub arrows_miss_plates: bool,
+    pub warts_need_the_nether: bool,
+    pub ice_survives_the_nether: bool,
+    pub eggs_hatch_plain: bool,
+    pub blasts_ignore_difficulty: bool,
+    pub blasts_push_weakly: bool,
+    pub cauldrons_ignore_rain: bool,
+    pub logs_always_stand: bool,
+    pub flipped_tops_hold_nothing: bool,
+    pub plates_need_wooden_fences: bool,
+    pub lava_burns_the_bucket: bool,
+    pub wooden_tools_never_burn: bool,
+    pub harsh_enchanting: bool,
+    pub shift_clicks_only_smelt: bool,
+    pub furnaces_ignore_shift_clicks: bool,
+    pub saddles_fit_piglets: bool,
+    pub villagers_never_trade: bool,
+    pub no_adventures: bool,
+    pub creative_players_get_chased: bool,
 }
 
 pub struct Wild {
@@ -208,6 +260,7 @@ pub struct Wild {
     pub burning_zombies_ignite: bool,
     pub gear: Gear,
     pub rare: &'static [Rare],
+    pub pork: [i32; 2],
     pub pig_food: &'static [i16],
     pub chicken_food: &'static [i16],
     pub babies_eat: bool,
@@ -223,6 +276,10 @@ pub struct Wild {
     pub pigman_rush: f64,
     pub tiny_slimes_hop_quietly: bool,
     pub wolves_wear_collars: bool,
+    pub cats: Cats,
+    pub lightning_makes_witches: bool,
+    pub simple_minded: &'static [MobKind],
+    pub pigmen_leave_portals: bool,
     pub zombies_infect: bool,
 }
 
@@ -282,6 +339,7 @@ pub struct Rules {
     pub trades: Market,
     pub repriced: &'static [Deal],
     pub handling: Handling,
+    pub olden: Olden,
     pub wild: Wild,
     pub fight: Fight,
     pub ground: Ground,

@@ -202,6 +202,13 @@ impl<'a> Call<'a> {
         player.ok_or_else(|| "Only a player can leave the name out".to_string())
     }
 
+    fn value_and_name(&self, is_value: impl Fn(&str) -> bool) -> (usize, usize) {
+        match self.args.as_slice() {
+            [first, second] if !is_value(first) && is_value(second) => (1, 0),
+            _ => (0, 1),
+        }
+    }
+
     fn targets(&self, game: &mut Game, index: usize) -> Result<Vec<i32>, String> {
         let Some(text) = self.args.get(index).copied() else {
             return Ok(vec![self.player(game)?.id()]);
@@ -529,8 +536,9 @@ fn parse_mode(text: &str) -> Result<GameMode, String> {
 }
 
 fn gamemode(game: &mut Game, call: &Call) -> Outcome {
-    let mode = parse_mode(call.arg(0)?)?;
-    let targets = call.player_targets(game, 1)?;
+    let (value, name) = call.value_and_name(|text| GameMode::parse(text).is_some());
+    let mode = parse_mode(call.arg(value)?)?;
+    let targets = call.player_targets(game, name)?;
     targets.iter().for_each(|id| game.set_mode(*id, mode));
 
     Ok(format!("Set the game mode of {} to {}", game.names_of(&targets), mode.name()))
@@ -629,14 +637,15 @@ fn effect(game: &mut Game, call: &Call) -> Outcome {
 }
 
 fn experience(game: &mut Game, call: &Call) -> Outcome {
-    let text = call.arg(0)?;
+    let (value, name) = call.value_and_name(|text| text.trim_end_matches(['l', 'L']).parse::<i32>().is_ok());
+    let text = call.arg(value)?;
     let levels = text.strip_suffix(['l', 'L']);
     let amount: i32 = levels.unwrap_or(text).parse().map_err(|_| wrong_usage())?;
     if levels.is_none() && !(0..=1_000_000).contains(&amount) {
         return Err("The amount has to be between 0 and 1000000".into());
     }
 
-    let targets = call.player_targets(game, 1)?;
+    let targets = call.player_targets(game, name)?;
     for id in &targets {
         let player = game.players.get_mut(id).unwrap();
         match levels {

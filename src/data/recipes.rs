@@ -124,10 +124,12 @@ fn is_known(recipe: &Recipe) -> bool {
 fn read_own(own: &OwnRecipe) -> Recipe {
     let part = |id: &i16| (*id > 0).then_some(Ingredient { id: *id, damage: ANY });
 
+    let (id, count, damage) = own.result;
+
     Recipe {
         width: own.width,
         parts: own.parts.iter().map(part).collect(),
-        result: ItemStack::new(own.result, 1, 0),
+        result: ItemStack::new(id, count, damage),
     }
 }
 

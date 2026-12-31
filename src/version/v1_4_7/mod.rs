@@ -28,6 +28,7 @@ pub const RULES: Rules = Rules {
         names_are_shown: false,
         deaths_tell_more: false,
         levers_land_anyhow: true,
+        vehicles_drop_in_creative: true,
         ..v1_5_2::RULES.handling
     },
     wild: Wild {
@@ -43,6 +44,7 @@ pub const RULES: Rules = Rules {
     },
     fight: Fight {
         hurt_zombies_rage: false,
+        blasts_hit_back: false,
         ..v1_5_2::RULES.fight
     },
     ground: Ground {

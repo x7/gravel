@@ -124,6 +124,10 @@ fn floor_under(world: &World, pos: Vec3) -> BlockState {
     }
 }
 
+fn water_speed(moved: Vec3) -> f32 {
+    ((moved.x * moved.x + moved.z * moved.z) * 0.2 + moved.y * moved.y).sqrt() as f32
+}
+
 impl Game {
     pub fn wobble(&mut self, spread: f32) -> f32 {
         1.0 + (self.random.float() - self.random.float()) * spread
@@ -219,10 +223,26 @@ impl Game {
         let floats = |kind| matches!(kind, MobKind::Slime | MobKind::MagmaCube | MobKind::Ghast);
 
         match mob {
+            None if self.entities.contains_key(&id) => "neutral",
             None => "player",
             Some(mob) if mob.info().hostile && !floats(mob.kind) => "hostile",
             Some(_) => "neutral",
         }
+    }
+
+    pub fn splash_down(&mut self, id: i32, moved: Vec3) -> bool {
+        let body = self.body(id).unwrap();
+        let wet = in_water(self.world(body.dimension), body);
+        let entered = wet && !body.was_wet && body.age > 1;
+        let is_player = self.players.contains_key(&id);
+        let body = self.body_mut(id).unwrap();
+        body.was_wet = wet;
+        body.push_motion |= entered && !is_player;
+        if entered {
+            self.water_sound(id, "swim.splash", (water_speed(moved) * 0.2).min(1.0));
+        }
+
+        wet
     }
 
     pub fn footsteps(&mut self, id: i32, moved: Vec3) {
@@ -232,20 +252,12 @@ impl Game {
             mob,
             Some(MobKind::Bat | MobKind::Squid | MobKind::Silverfish | MobKind::Endermite | MobKind::Guardian)
         );
+        let wet = self.splash_down(id, moved);
         let body = self.body(id).unwrap();
         let world = self.world(body.dimension);
-        let wet = in_water(world, body);
-        let entered = wet && !body.was_wet && body.age > 1;
-        let speed = ((moved.x * moved.x + moved.z * moved.z) * 0.2 + moved.y * moved.y).sqrt() as f32;
         let (floor, on_top) = (floor_under(world, body.pos), world.block(body.block()));
         let climbs = floor.is_climbable();
         let distance = [moved.horizontal(), moved.length_squared().sqrt()][climbs as usize] as f32 * 0.6;
-        let body = self.body_mut(id).unwrap();
-        body.was_wet = wet;
-        if entered {
-            self.water_sound(id, "swim.splash", (speed * 0.2).min(1.0));
-        }
-
         if floats || sneaks {
             return;
         }
@@ -258,7 +270,7 @@ impl Game {
 
         body.next_step = body.walked.floor() + 1.0;
         if wet {
-            self.water_sound(id, "swim", (speed * 0.35).min(1.0));
+            self.water_sound(id, "swim", (water_speed(moved) * 0.35).min(1.0));
         }
 
         let snowy = on_top.id() == blocks::SNOW_LAYER;

@@ -151,6 +151,12 @@ pub fn slots_from_nbt(list: &[Tag]) -> Vec<(i8, ItemStack)> {
     entries.filter_map(|entry| Some((entry.int("Slot")? as i8, ItemStack::from_nbt(entry)?))).collect()
 }
 
+pub fn singles(stack: ItemStack) -> impl Iterator<Item = ItemStack> {
+    let count = stack.count as usize;
+
+    std::iter::repeat_n(stack.with_count(1), count)
+}
+
 pub fn take_from(slot: &mut Slot, count: u8) -> Slot {
     let stack = slot.as_mut()?;
     let taken = stack.count.min(count);

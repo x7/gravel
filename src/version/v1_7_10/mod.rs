@@ -7,6 +7,7 @@ pub mod wire;
 use super::{Copies, Data, Gear, Ground, Handling, Missing, Place, Rooms, Rules, Vein, Version, Wild, v1_8_9};
 use crate::data::blocks::{self, BlockState};
 use crate::data::items;
+use crate::game::cats::Cats;
 use crate::game::mob::MobKind;
 use crate::game::trading::Market;
 use crate::world::generator::structures::loot::{rich_book, stock_dungeon};
@@ -103,9 +104,23 @@ pub const RULES: Rules = Rules {
         torch_posts: &[blocks::GLASS, blocks::COBBLESTONE_WALL],
         anvil_side: |facing| facing.clockwise().opposite(),
         buttons_lie_flat: false,
+        silk_wakes_silverfish: true,
+        shears_wear_on_wool: false,
+        mushroom_cap: 0,
         ..v1_8_9::RULES.handling
     },
+    olden: v1_8_9::RULES.olden,
     wild: Wild {
+        cats: Cats::Hesitant,
+        lightning_makes_witches: false,
+        simple_minded: &[
+            MobKind::Spider,
+            MobKind::CaveSpider,
+            MobKind::PigZombie,
+            MobKind::Enderman,
+            MobKind::Silverfish,
+            MobKind::Blaze,
+        ],
         gear: Gear::ByPlace(danger),
         witches_cackle: true,
         armed_mobs_swing: &[MobKind::Zombie, MobKind::Skeleton],
@@ -129,6 +144,11 @@ pub const RULES: Rules = Rules {
         veins_reach_their_end: true,
         red_sandstone: false,
         monuments: false,
+        own_shapes: &[],
+        temples: true,
+        sandstone_towns: true,
+        emeralds: true,
+        cocoa: true,
         silverfish_veins: 7,
         starts_mine: |random| random.double() < 0.004,
         digs_any_soil: false,

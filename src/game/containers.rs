@@ -52,7 +52,7 @@ fn light_fuel(furnace: &mut Furnace, ticks: Option<i32>) {
     }
 
     take_from(&mut furnace.slots[1], 1);
-    if fuel.id == items::LAVA_BUCKET {
+    if fuel.id == items::LAVA_BUCKET && !rules().olden.lava_burns_the_bucket {
         furnace.slots[1] = Some(ItemStack::new(items::BUCKET, 1, 0));
     }
 }
@@ -667,6 +667,11 @@ impl Game {
         let front = pos.side(facing);
         if let Some(projectile) = thrown_kind(&stack) {
             self.shoot(dimension, Game::mouth(pos, facing, 0.7), motion, projectile, None);
+            return None;
+        }
+
+        if rules().olden.dispensers_only_throw && stack.id != items::SPAWN_EGG {
+            self.spit(dimension, pos, facing, stack, motion);
             return None;
         }
 

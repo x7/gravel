@@ -1,4 +1,6 @@
 use super::Game;
+use super::entity::EntityKind;
+use super::mob::MobKind;
 use super::plugins::wire::{Place, spots_tag};
 use crate::data::blocks::{self, BlockState};
 use crate::nbt::Tag;
@@ -71,6 +73,29 @@ impl Game {
         }
 
         false
+    }
+
+    pub fn lure_pigman(&mut self, dimension: Dimension, pos: BlockPos) {
+        let allowed = rules().wild.pigmen_leave_portals && self.level.rule("doMobSpawning");
+        if !allowed || dimension != Dimension::Overworld || self.random.below(2000) >= self.difficulty as i32 {
+            return;
+        }
+
+        let world = self.world(dimension);
+        let mut ground = pos;
+        while world.block(ground).id() == blocks::PORTAL {
+            ground = ground.down();
+        }
+
+        if !world.is_solid_top(ground) {
+            return;
+        }
+
+        let spot = ground.up().middle();
+        let pigman = self.wild_mob(dimension, spot, MobKind::PigZombie);
+        let id = self.spawn(dimension, spot, Vec3::ZERO, EntityKind::Mob(Box::new(pigman)));
+        self.entities.get_mut(&id).unwrap().body.portal_cooldown = 100;
+        self.announce(id, "NETHER_PORTAL");
     }
 
     pub fn portal_holds(&self, dimension: Dimension, pos: BlockPos) -> bool {

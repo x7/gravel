@@ -355,7 +355,7 @@ impl Game {
         let (left, given) = match self.players[&id].inventory.held_id() {
             items::WATER_BUCKET if level < 3 => (3, items::BUCKET),
             items::GLASS_BOTTLE if level > 0 => (level - 1, items::POTION),
-            _ => return false,
+            _ => return rules().handling.cauldrons_take_every_click,
         };
         self.swap_held(id, ItemStack::new(given, 1, 0));
 
