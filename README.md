@@ -1,11 +1,11 @@
 # Gravel
 
-A Minecraft server written from scratch in Rust. You pick the version, any from beta 1.8 to 1.8.9. One file, and Java only if you want plugins.
+A Minecraft server written from scratch in Rust. You pick the version, any from beta 1.7 to 1.8.9. One file, and Java only if you want plugins.
 
 > [!WARNING]
 > **Gravel is experimental.** There will be bugs, and it is not ready for proper use. Do not run a real server on it yet, and keep a backup of any world you open with it.
 >
-> Only **Minecraft beta 1.8 to beta 1.8.1**, **1.0 to 1.0.1**, **1.1**, **1.2.1 to 1.2.5**, **1.3 to 1.3.2**, **1.4 to 1.4.7**, **1.5 to 1.5.2**, **1.6.1 to 1.6.4**, **1.7.2 to 1.7.10** and **1.8 to 1.8.9** are supported right now. Other versions are coming soon.
+> Only **Minecraft beta 1.7 to beta 1.7.3**, **beta 1.8 to beta 1.8.1**, **1.0 to 1.0.1**, **1.1**, **1.2.1 to 1.2.5**, **1.3 to 1.3.2**, **1.4 to 1.4.7**, **1.5 to 1.5.2**, **1.6.1 to 1.6.4**, **1.7.2 to 1.7.10** and **1.8 to 1.8.9** are supported right now. Other versions are coming soon.
 
 It starts in under a second and works with the normal client of the version you picked.
 
@@ -47,6 +47,7 @@ Set `version` in `gravel.toml`, or start with `gravel --version 1.7.10`. Players
 | `1.1` | Only 1.1 |
 | `1.0` to `1.0.1` | Everyone from 1.0 to 1.0.1 |
 | `b1.8` to `b1.8.1` | Everyone from beta 1.8 to beta 1.8.1 |
+| `b1.7` to `b1.7.3` | Everyone from beta 1.7 to beta 1.7.3 |
 
 Gravel then plays like it: the blocks, items, recipes, trades, commands and the world it generates.
 
@@ -89,7 +90,9 @@ In 1.1 there are no jungles, ocelots, iron golems, redstone lamps, fire charges,
 
 In 1.0 there are no spawn eggs, bow enchantments, beaches or hills inside other biomes either. Walking over farmland ruins it, sheep never grow their wool back, and fence gates ignore redstone.
 
-In beta 1.8 there is no End, enchanting, brewing or breeding, and no nether fortresses, villagers, snow golems, mooshrooms, blazes or magma cubes. Swords hit harder but never critically, armor protects less the more it is worn, endermen burn in daylight, and boats survive a crash.
+In beta 1.8 there is no End, enchanting, brewing or breeding, and no nether fortresses, villagers, snow golems, mooshrooms, blazes or magma cubes. Swords hit harder but never critically, armor protects less the more it is worn, endermen burn in daylight, and boats survive a crash. Sleep somewhere dark or in the open and a monster may wake you up.
+
+In beta 1.7 there is no hunger, sprinting, experience or creative mode either, and no endermen, cave spiders, silverfish, mineshafts, strongholds or villages. Food heals at once and does not stack, bows shoot without drawing, and animals wander off and come back all the time. The land is the old one, shaped by how warm and wet it is, and matches worlds made by the real game.
 
 ## Plugins
 
@@ -127,6 +130,7 @@ GRAVEL_VERSION=1.2.5 cargo test
 GRAVEL_VERSION=1.1 cargo test
 GRAVEL_VERSION=1.0 cargo test
 GRAVEL_VERSION=b1.8.1 cargo test
+GRAVEL_VERSION=b1.7.3 cargo test
 cd tests && npm install && cd ..
 tests/all.sh
 ```

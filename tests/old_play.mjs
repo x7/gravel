@@ -1,9 +1,9 @@
 import { Server, check, run, sleep, until } from './harness.mjs';
 import { OldBot, at, hold, speakLike, stack, stand } from './old_bot.mjs';
-import { PROTOCOLS, isBeta, isFive, isFour, isOne, isThree, isTwo } from './old_client.mjs';
+import { PROTOCOLS, isBeta, isEarly, isFive, isFour, isOne, isThree, isTwo } from './old_client.mjs';
 
 const part = Number(process.argv[2] ?? 0);
-const version = ['1.7.10', '1.7.5', '1.6.4', '1.6.1', '1.5.2', '1.4.7', '1.4.2', '1.3.2', '1.2.5', '1.2.3', '1.1', '1.0', 'b1.8.1'][Math.floor(part / 2)];
+const version = ['1.7.10', '1.7.5', '1.6.4', '1.6.1', '1.5.2', '1.4.7', '1.4.2', '1.3.2', '1.2.5', '1.2.3', '1.1', '1.0', 'b1.8.1', 'b1.7.3'][Math.floor(part / 2)];
 const ancient = Boolean(PROTOCOLS[version]);
 const four = isFour(version);
 const WAKES = ancient ? 3 : 2;
@@ -175,7 +175,8 @@ const play = [
             ['achievement give achievement.openInventory Alice', /./], ['xp 5 Alice', /Alice/], ['seed', /Seed|\d/],
             ['defaultgamemode survival', /./], ['say hello', /hello/], ['me waves', /waves/], ['list', /Alice/], ['kill Alice', /Alice/]
         ];
-        for(const [line, answer] of lines) {
+        const missing = /^(effect|enchant|xp|defaultgamemode) /;
+        for(const [line, answer] of lines.filter(([line]) => !isEarly(version) || !missing.test(line))) {
             const got = await server.command(line, answer);
             check(!/Unknown command|Usage|Something went wrong/i.test(got ?? ''), `${line}: ${got}`);
         }

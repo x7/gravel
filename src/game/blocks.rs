@@ -126,7 +126,7 @@ impl World {
             blocks::REDSTONE_WIRE => self.is_firm(pos.down(), Face::Up) || below.id() == blocks::GLOWSTONE,
             _ if state.is_pressure_plate() => {
                 let post = below.id() == blocks::FENCE || !rules().olden.plates_need_wooden_fences;
-                below.is_fence() && post || self.is_solid_top(pos.down())
+                below.is_fence() && post && rules().basics.fences_hold_plates || self.is_solid_top(pos.down())
             }
             _ if is_diode(state) || state.is_rail() => self.is_solid_top(pos.down()),
             _ if state.is_door() => match state.meta() & 8 {

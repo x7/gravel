@@ -7,7 +7,7 @@ use crate::version::v1_6_4::incoming::{self as six, Part};
 const CREATIVE: u8 = 0x6b;
 const ENCHANT: u8 = 0x6c;
 
-fn parts(id: u8) -> Decoded<&'static [Part]> {
+pub fn parts(id: u8) -> Decoded<&'static [Part]> {
     match id {
         CREATIVE => Ok(&[Part::Fixed(8)]),
         ENCHANT => Err(BadPacket("unknown packet")),

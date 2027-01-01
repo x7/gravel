@@ -46,6 +46,8 @@ impl World {
     }
 }
 
+const PORTALS: [u16; 2] = [blocks::PORTAL, blocks::END_PORTAL];
+
 impl Game {
     pub fn light_portal(&mut self, dimension: Dimension, pos: BlockPos) -> bool {
         if dimension == Dimension::End || self.worlds.len() < 2 || !self.config.world.nether {
@@ -117,11 +119,10 @@ impl Game {
 
     pub fn tick_portal(&mut self, id: i32) {
         let body = self.body(id).unwrap();
-        let dimension = body.dimension;
-        let spot = body.block();
-        let world = self.world(dimension);
-        let block = world.block(spot).id();
-        if self.wants("portal_enter") && matches!(block, blocks::PORTAL | blocks::END_PORTAL) {
+        let world = self.world(body.dimension);
+        let touched = body.touched().blocks().map(|pos| world.block(pos).id());
+        let block = touched.filter(|id| PORTALS.contains(id)).last().unwrap_or(blocks::AIR);
+        if self.wants("portal_enter") && block != blocks::AIR {
             fire!(self, "portal_enter", id, self.body(id).unwrap().place());
         }
 

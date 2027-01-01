@@ -10,7 +10,7 @@ use crate::net::login::{Greeting, KeyExchange, server_id};
 use crate::net::packets::*;
 use crate::net::serverbound::Serverbound;
 use crate::text;
-use crate::version::v1_7_10::wire::{Packets as Newer, write_block, write_tall, write_wide};
+use crate::version::v1_7_10::wire::{Packets as Newer, shortened, write_block, write_tall, write_wide};
 use crate::world::position::{BlockPos, Vec3};
 
 const WORLD_HEIGHT: i16 = 256;
@@ -116,7 +116,9 @@ impl Wire for Packets {
     }
 
     fn refuse(&self, reason: &str) -> Bytes {
-        old_kick(reason)
+        const LONGEST: usize = 256;
+
+        old_kick(&shortened(reason, LONGEST))
     }
 
     fn disconnect(&self, reason: &str) -> Bytes {

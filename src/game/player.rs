@@ -31,7 +31,7 @@ impl GameMode {
     pub fn parse(text: &str) -> Option<GameMode> {
         match text.to_ascii_lowercase().as_str() {
             "0" | "s" | "survival" => Some(GameMode::Survival),
-            "1" | "c" | "creative" => Some(GameMode::Creative),
+            "1" | "c" | "creative" if rules().basics.creative => Some(GameMode::Creative),
             "2" | "a" | "adventure" if !rules().olden.no_adventures => Some(GameMode::Adventure),
             "3" | "sp" | "spectator" if rules().spectators => Some(GameMode::Spectator),
             _ => None,

@@ -3,9 +3,10 @@ import { EventEmitter } from 'node:events';
 import { connect } from 'node:net';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import nbt from 'prismarine-nbt';
+import { check } from './harness.mjs';
 
 export const PROTOCOLS = {
-    'b1.8': 17, 'b1.8.1': 17, '1.0': 22, '1.0.1': 22, '1.1': 23, '1.2.1': 28, '1.2.2': 28, '1.2.3': 28, '1.2.4': 29, '1.2.5': 29,
+    'b1.7': 14, 'b1.7.2': 14, 'b1.7.3': 14, 'b1.8': 17, 'b1.8.1': 17, '1.0': 22, '1.0.1': 22, '1.1': 23, '1.2.1': 28, '1.2.2': 28, '1.2.3': 28, '1.2.4': 29, '1.2.5': 29,
     '1.3': 39, '1.3.1': 39, '1.3.2': 39,
     '1.4': 47, '1.4.1': 47, '1.4.2': 47, '1.4.3': 48, '1.4.4': 49, '1.4.5': 49, '1.4.6': 51, '1.4.7': 51,
     '1.5': 60, '1.5.1': 60, '1.5.2': 61, '1.6.1': 73, '1.6.2': 74, '1.6.4': 78
@@ -172,6 +173,17 @@ const FROM_BETA = {
     0x6b: 'set_creative_slot slot:short item:wideItem'
 };
 
+const FROM_1_7 = {
+    ...FROM_BETA,
+    0x00: 'keep_alive',
+    0x01: 'login entityId:int unused:text seed:long dimension:byte',
+    0x08: 'update_health health:short',
+    0x09: 'respawn dimension:byte',
+    0x46: 'game_state_change reason:byte',
+    0x64: 'open_window windowId:byte inventoryType:byte windowTitle:narrow slotCount:byte'
+};
+[0x1a, 0x29, 0x2a, 0x2b, 0x6b, 0xc9].forEach(id => delete FROM_1_7[id]);
+
 const TO_SERVER = {
     keep_alive: '0x00 keepAliveId:int',
     set_protocol: '0x02 protocolVersion:byte username:text serverHost:text serverPort:int',
@@ -235,10 +247,18 @@ delete TO_1_0.custom_payload;
 const TO_BETA = { ...TO_1_0, set_creative_slot: '0x6b slot:short item:wideItem' };
 delete TO_BETA.enchant_item;
 
+const TO_1_7 = {
+    ...TO_BETA,
+    keep_alive: '0x00',
+    login: '0x01 protocolVersion:int username:text seed:long dimension:byte',
+    client_command: '0x09 dimension:byte'
+};
+delete TO_1_7.set_creative_slot;
+
 const DIALECTS = [[78, FROM_SERVER], [61, FROM_1_5], [51, FROM_1_4_7], [49, FROM_1_4_5], [48, FROM_1_4_2], [39, FROM_1_3],
     [29, FROM_1_2], [28, FROM_1_2_3], [23, FROM_1_1], [22, FROM_1_0],
-    [17, FROM_BETA]];
-const SPEECHES = [[78, TO_SERVER], [61, TO_1_5], [29, TO_1_2], [23, TO_1_1], [22, TO_1_0], [17, TO_BETA]];
+    [17, FROM_BETA], [14, FROM_1_7]];
+const SPEECHES = [[78, TO_SERVER], [61, TO_1_5], [29, TO_1_2], [23, TO_1_1], [22, TO_1_0], [17, TO_BETA], [14, TO_1_7]];
 
 export const isFive = version => PROTOCOLS[version] < 72;
 export const isFour = version => PROTOCOLS[version] < 60;
@@ -246,6 +266,7 @@ export const isThree = version => PROTOCOLS[version] < 40;
 export const isTwo = version => PROTOCOLS[version] < 30;
 export const isOne = version => PROTOCOLS[version] < 24;
 export const isBeta = version => PROTOCOLS[version] < 18;
+export const isEarly = version => PROTOCOLS[version] < 15;
 const pick = (list, version = '1.6.4') => list.findLast(([newest]) => PROTOCOLS[version] <= newest)[1];
 const fields = spec => spec.split(' ').slice(1).map(field => field.split(':'));
 const times = (count, read) => Array.from({ length: count }, read);
@@ -260,6 +281,7 @@ class Reader {
         this.known = {};
         this.tagsAll = !isTwo(version);
         this.tagsNone = isBeta(version);
+        this.longestTitle = [32, 16][Number(isOne(version))];
     }
 
     take(len) {
@@ -281,6 +303,7 @@ class Reader {
     float = () => this.take(4).readFloatBE();
     double = () => this.take(8).readDoubleBE();
     text = () => Buffer.from(this.take(this.short() * 2)).swap16().toString('utf16le');
+    narrow = () => this.take(this.short()).toString();
     bytes = () => this.take(this.short());
     shortBytes = () => this.take(this.take(1)[0]);
     data32 = () => this.take(this.int());
@@ -390,6 +413,7 @@ class Reader {
         }
 
         const { rest, ...data } = this.known;
+        check(!(data.windowTitle?.length > this.longestTitle), `title too long: ${data.windowTitle}`);
 
         return [spec.split(' ')[0], { ...data, ...rest }];
     }

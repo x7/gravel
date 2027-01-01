@@ -1,15 +1,19 @@
 pub mod biome;
 pub mod canvas;
 mod caves;
+mod climatic;
 mod decorator;
 mod end;
 mod features;
+mod land;
+mod layered;
 mod layers;
 mod nether;
 mod noise;
 mod overworld;
 #[cfg(test)]
 mod reference;
+mod shores;
 mod stages;
 pub mod structures;
 mod surface;

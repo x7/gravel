@@ -27,9 +27,10 @@ fn floor(value: f64) -> i32 {
 }
 
 fn is_lit(canvas: &Canvas, pos: BlockPos) -> bool {
+    let early = rules().ground.climatic;
     let above = (pos.y..canvas.height(pos.x, pos.z)).map(|y| canvas.block(BlockPos::new(pos.x, y, pos.z)));
     let shade: i32 = above
-        .filter(|state| !state.is_log() && !state.is_leaves())
+        .filter(|state| early || !state.is_log() && !state.is_leaves())
         .map(|state| state.opacity() as i32)
         .sum();
 
@@ -51,17 +52,18 @@ fn drop_through(canvas: &Canvas, pos: BlockPos, passes: impl Fn(BlockState) -> b
 
 pub fn vein(canvas: &mut Canvas, pos: BlockPos, block: BlockState, size: i32, host: u16, random: &mut JavaRandom) {
     let last = size - rules().ground.veins_reach_their_end as i32;
+    let lift = [-2, 2][rules().ground.climatic as usize];
     let angle = random.float() * std::f32::consts::PI;
     let (shift_x, shift_z) = (sin(angle) * last as f32 / 8.0, cos(angle) * last as f32 / 8.0);
     let (x, z) = ((pos.x + 8) as f32, (pos.z + 8) as f32);
     let start = [
         (x + shift_x) as f64,
-        (pos.y + random.below(3) - 2) as f64,
+        (pos.y + random.below(3) + lift) as f64,
         (z + shift_z) as f64,
     ];
     let end = [
         (x - shift_x) as f64,
-        (pos.y + random.below(3) - 2) as f64,
+        (pos.y + random.below(3) + lift) as f64,
         (z - shift_z) as f64,
     ];
     for step in 0..size {
@@ -554,14 +556,18 @@ fn add_chest(canvas: &mut Canvas, middle: BlockPos, (wide, deep): (i32, i32), ra
         let chest = BlockState::new(blocks::CHEST, walls[0].opposite() as u8);
         let mut slots = vec![None; 27];
         (rules().rooms.stock_dungeon)(&mut slots, random);
-        canvas.set(spot, chest);
-        line_up(canvas, spot, walls[0]);
+        match rules().basics.chests_turn {
+            true => line_up(canvas, spot, walls[0], chest),
+            false => canvas.set(spot, chest.with_meta(0)),
+        }
+
         canvas.plan.container(spot, ContainerKind::Chest, slots);
         return;
     }
 }
 
-fn line_up(canvas: &mut Canvas, spot: BlockPos, side: Face) {
+fn line_up(canvas: &mut Canvas, spot: BlockPos, side: Face, chest: BlockState) {
+    canvas.set(spot, chest);
     let other = canvas.block(spot.side(side));
     if other.id() != blocks::CHEST {
         return;

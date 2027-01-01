@@ -32,6 +32,8 @@ pub const RULES: Rules = Rules {
     },
     wild: Wild {
         baby_zombies: false,
+        vanishing: &[MobKind::Ocelot],
+        vanishing_after: 0,
         stares_freeze_endermen: true,
         gear: Gear::ByDifficulty(&GEAR),
         ..v1_6_1::RULES.wild

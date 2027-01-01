@@ -185,6 +185,22 @@ const second = [
         await server.command('kill @e[type=WitherBoss]');
         await until(() => !mobs.has(wither.entityId), 'it to die');
     }],
+    ['no monster survives peaceful', async () => {
+        await fresh();
+        const monsters = ['Zombie', 'Enderman', 'PigZombie', 'Slime', 'Ghast', 'WitherBoss'];
+        for(const name of monsters) {
+            await server.command(`summon ${name} 0 8 4 {CustomName:"Kept",PersistenceRequired:1b}`);
+        }
+
+        check(await matches('@e[type=WitherBoss]'), 'a wither');
+        await server.command('difficulty peaceful');
+        await sleep(300);
+        for(const name of monsters) {
+            check(!await matches(`@e[type=${name}]`), `${name} stays`);
+        }
+
+        await server.command('difficulty normal');
+    }],
     ['a ghast shoots a fireball that can be hit back', async () => {
         await fresh();
         await server.command('effect Alice resistance 60 4');

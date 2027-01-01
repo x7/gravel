@@ -100,6 +100,7 @@ pub const RULES: Rules = Rules {
     anvil: anvil::work_on,
     trades: Market::Luck(&trades::JOBS),
     repriced: &[],
+    basics: v1_8_9::RULES.basics,
     handling: Handling {
         book_copies: Copies::Alike,
         hoppers_sound_wooden: true,
@@ -158,6 +159,7 @@ pub const RULES: Rules = Rules {
     fight: v1_8_9::RULES.fight,
     ground: Ground {
         classic: false,
+        climatic: false,
         ceiling: 256,
         veins: VEINS,
         veins_reach_their_end: true,

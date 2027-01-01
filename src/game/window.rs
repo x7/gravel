@@ -14,7 +14,7 @@ use crate::data::smelting;
 use crate::item::{ItemStack, Slot, take_from};
 use crate::net::serverbound::Click;
 use crate::text;
-use crate::version::{rules, wire};
+use crate::version::{current, rules, wire};
 use crate::world::Dimension;
 use crate::world::position::{BlockPos, Face, SIDES};
 use crate::{fire, refused, values};
@@ -135,7 +135,9 @@ fn player_places() -> Vec<Place> {
 }
 
 fn translated(key: &str) -> String {
-    json!({ "translate": key }).to_string()
+    let own = current().data.own_titles.iter().find(|(known, _)| *known == key);
+
+    own.map_or_else(|| json!({ "translate": key }).to_string(), |(_, title)| text::json(title))
 }
 
 fn is_brewing_ingredient(id: i16) -> bool {

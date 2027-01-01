@@ -1,5 +1,7 @@
 use super::Game;
 use super::combat::{Cause, Damage};
+use super::mob::MobKind;
+use super::placing::horizontal;
 use super::player::Player;
 use super::plugins::wire::{Place, Spot};
 use crate::data::blocks::{self, BlockState};
@@ -264,6 +266,10 @@ impl Game {
             return;
         }
 
+        if rules().olden.beds_bring_nightmares && self.has_nightmares() {
+            return;
+        }
+
         if self.level.rule("doDaylightCycle") {
             self.level.day_time += DAY - self.level.day_time.rem_euclid(DAY);
         }
@@ -276,6 +282,69 @@ impl Game {
         }
 
         self.send_time();
+    }
+
+    fn has_nightmares(&mut self) -> bool {
+        const TRIES: i32 = 20;
+
+        if !self.config.world.monsters || self.difficulty == 0 {
+            return false;
+        }
+
+        let sleepers: Vec<(i32, BlockPos)> =
+            self.players.values().filter_map(|player| Some((player.id(), player.sleeping?))).collect();
+        let haunted: Vec<i32> = sleepers
+            .into_iter()
+            .filter(|(id, bed)| (0..TRIES).any(|_| self.haunt(*id, *bed)))
+            .map(|(id, _)| id)
+            .collect();
+
+        !haunted.is_empty()
+    }
+
+    fn haunt(&mut self, id: i32, bed: BlockPos) -> bool {
+        const HAUNTS: [MobKind; 3] = [MobKind::Spider, MobKind::Zombie, MobKind::Skeleton];
+        const REACH: i32 = 32;
+        const CLIMB: i32 = 16;
+        const CLOSE: f64 = 1.5;
+
+        let mut stray = |reach: i32| self.random.below(reach) - self.random.below(reach);
+        let start = bed.offset(stray(REACH), stray(CLIMB), stray(REACH));
+        let kind = HAUNTS[self.random.below(3) as usize];
+        let world = self.world(Dimension::Overworld);
+        let is_floor = |pos: &BlockPos| world.block(pos.down()).is_cube();
+        let ground = (1..=start.y).rev().map(|y| BlockPos::new(start.x, y, start.z)).find(is_floor);
+        let fits =
+            |pos: &BlockPos| is_floor(pos) && (0..2).all(|up| !world.block(pos.offset(0, up, 0)).blocks_movement());
+        let Some(lair) = ground.and_then(|pos| (0..CLIMB).map(|up| pos.offset(0, up, 0)).find(fits)) else {
+            return false;
+        };
+
+        let far = lair.middle().distance_squared(bed.middle()) >= (REACH * REACH) as f64;
+        if far || !self.monster_fits(Dimension::Overworld, lair, kind) {
+            return false;
+        }
+
+        let world = self.world(Dimension::Overworld);
+        let (toes_x, _, toes_z) = horizontal(world.block(bed).meta() & 3).offset();
+        let sleeper = bed.middle() + Vec3::new(toes_x as f64, 0.0, toes_z as f64) * 0.4;
+        let arrives = world.find_path(lair, bed, 2).last().is_some_and(|end| {
+            let x = match kind {
+                MobKind::Spider => end.x.min(bed.x) - 1,
+                _ => end.x,
+            };
+
+            (x as f64 - sleeper.x).abs() < CLOSE && (end.z as f64 - sleeper.z).abs() < CLOSE
+        });
+        let Some(spot) = self.bed_exit(bed).filter(|_| arrives) else {
+            return false;
+        };
+
+        let monster = self.spawn_wild(Dimension::Overworld, spot, kind);
+        self.announce(monster, "BED");
+        self.wake_up(id);
+
+        true
     }
 
     pub fn wake_up(&mut self, id: i32) {

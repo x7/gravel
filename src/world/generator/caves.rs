@@ -68,7 +68,9 @@ pub fn carve(chunk: &mut Chunk, seed: i64) {
         ribs: Vec::new(),
     };
     digger.each_origin(seed, Digger::caves);
-    digger.each_origin(seed, Digger::ravine);
+    if !rules().ground.climatic {
+        digger.each_origin(seed, Digger::ravine);
+    }
 }
 
 pub fn carve_nether(chunk: &mut Chunk, seed: i64) {
@@ -84,16 +86,19 @@ fn swerve(random: &mut JavaRandom, amount: f32) -> f32 {
 }
 
 fn shares_dice(kind: Kind) -> bool {
-    kind == Kind::NetherCave && rules().ground.nether_caves_share_dice
+    let nether = kind == Kind::NetherCave && rules().ground.nether_caves_share_dice;
+
+    nether || kind == Kind::Cave && rules().ground.climatic
 }
 
 impl Digger<'_> {
     fn each_origin(&mut self, seed: i64, dig: fn(&mut Self, ChunkPos, &mut JavaRandom)) {
         let origins = self.chunk.pos;
+        let dice = [JavaRandom::for_chunk, JavaRandom::for_features][rules().ground.climatic as usize];
         for idx in 0..(REACH * 2 + 1).pow(2) {
             let (dx, dz) = (idx / (REACH * 2 + 1) - REACH, idx % (REACH * 2 + 1) - REACH);
             let origin = ChunkPos::new(origins.x + dx, origins.z + dz);
-            dig(self, origin, &mut JavaRandom::for_chunk(seed, origin.x, origin.z));
+            dig(self, origin, &mut dice(seed, origin.x, origin.z));
         }
     }
 
@@ -148,7 +153,7 @@ impl Digger<'_> {
             let yaw = random.float() * PI * 2.0;
             let pitch = (random.float() - 0.5) * 2.0 / 8.0;
             let mut width = random.float() * 2.0 + random.float();
-            if kind == Kind::Cave && random.below(10) == 0 {
+            if kind == Kind::Cave && !rules().ground.climatic && random.below(10) == 0 {
                 width *= random.float() * random.float() * 3.0 + 1.0;
             }
 

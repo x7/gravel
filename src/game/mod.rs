@@ -75,7 +75,7 @@ use crate::log;
 use crate::net::{Gate, Joined, Question, Skins};
 use crate::random::Random;
 use crate::text;
-use crate::version::wire;
+use crate::version::{rules, wire};
 use crate::world::level::Level;
 use crate::world::position::{BlockPos, Vec3};
 use crate::world::{Dimension, World};
@@ -347,6 +347,10 @@ impl Game {
 
     pub fn drop_experience(&mut self, dimension: Dimension, spot: Vec3, mut amount: i32) {
         const SIZES: [i32; 11] = [2477, 1237, 617, 307, 149, 73, 37, 17, 7, 3, 1];
+
+        if !rules().basics.experience {
+            return;
+        }
 
         while amount > 0 {
             let value = SIZES.into_iter().find(|size| *size <= amount).unwrap();

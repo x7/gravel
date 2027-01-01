@@ -200,15 +200,22 @@ impl Simplex {
     }
 
     pub fn patch(&self, x: i32, z: i32, scale: f64) -> [f64; 256] {
+        self.layered(x, z, scale, 0.5)
+    }
+
+    pub fn ripples(&self, x: i32, z: i32, scale: f64, stretch: f64) -> [f64; 256] {
+        self.layered(x, z, scale / 1.5, stretch)
+    }
+
+    fn layered(&self, x: i32, z: i32, scale: f64, stretch: f64) -> [f64; 256] {
         std::array::from_fn(|idx| {
             let (x, z) = ((x + (idx as i32 & 15)) as f64, (z + (idx as i32 >> 4)) as f64);
-            let layers = self.octaves.iter().zip((0..).map(|octave| 0.5f64.powi(octave)));
-            layers
-                .map(|(table, size)| {
-                    let step = scale * size;
-                    table.simplex(x * step + table.shift[0], z * step + table.shift[1]) * (0.55 / size)
-                })
-                .sum()
+            let layers = self.octaves.iter().zip(0..).map(|(table, octave)| {
+                let step = scale * stretch.powi(octave);
+                let noise = table.simplex(x * step + table.shift[0], z * step + table.shift[1]);
+                noise * (0.55 / 0.5f64.powi(octave))
+            });
+            layers.sum()
         })
     }
 }

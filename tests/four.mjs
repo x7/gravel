@@ -1,9 +1,9 @@
 import { Server, check, run, sleep } from './harness.mjs';
 import { OldBot, at, hold, stack, stand } from './old_bot.mjs';
-import { PROTOCOLS, isOne, isThree, isTwo } from './old_client.mjs';
+import { PROTOCOLS, isEarly, isOne, isThree, isTwo } from './old_client.mjs';
 
 const version = process.argv[2] ?? '1.4.7';
-const VERSIONS = ['1.4.7', '1.4.5', '1.4.2', '1.3.2', '1.2.5', '1.2.3', '1.1', '1.0', 'b1.8.1'];
+const VERSIONS = ['1.4.7', '1.4.5', '1.4.2', '1.3.2', '1.2.5', '1.2.3', '1.1', '1.0', 'b1.8.1', 'b1.7.3'];
 const newest = version === '1.4.7';
 const three = isThree(version);
 const selfish = version === '1.4.2' || three;
@@ -43,7 +43,7 @@ const scenarios = [
     ['bone meal ripens crops at once', async () => {
         await stand(server, alice, 2.5, 4, 0.5);
         const crops = [[1, 'wheat', 59], [3, 'melon_stem', 105], [2, 'carrots', 141]];
-        for(const [x, crop, block] of crops.slice(0, three ? 2 : 3)) {
+        for(const [x, crop, block] of crops.slice(0, isEarly(version) ? 1 : [3, 2][Number(three)])) {
             await server.command(`setblock ${x} 3 2 farmland 7`);
             await server.command(`setblock ${x} 4 2 ${crop}`);
             await fertilize(x, 4, 2, changes(x, 4, 2, block, 7));
@@ -86,8 +86,13 @@ const scenarios = [
         await server.command('setblock 20 4 2 chest 2 replace {CustomName:"Mine"}');
         await server.command('clear Alice');
         const { windowTitle } = await alice.next('open_window', () => alice.use(20, 4, 2, 1));
-        check(windowTitle === 'container.chest', windowTitle);
+        check(windowTitle === (isOne(version) ? 'Chest' : 'container.chest'), windowTitle);
         alice.close();
+        await server.command('setblock 21 4 2 chest 2');
+        const double = await alice.next('open_window', () => alice.use(20, 4, 2, 1));
+        check(double.windowTitle === (isTwo(version) ? 'Large chest' : 'container.chestDouble'), double.windowTitle);
+        alice.close();
+        await server.command('setblock 21 4 2 air');
     }],
     ['only new versions sneak past a chest', async () => {
         await hold(server, alice, 'stone', stack(1));

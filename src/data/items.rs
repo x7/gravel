@@ -135,7 +135,10 @@ pub fn from_saved(saved: &Tag) -> Option<i16> {
 }
 
 pub fn stack_size(id: i16) -> u8 {
+    let own = current().data.own_stacks.iter().find(|(known, _)| *known == id);
+
     match id {
+        _ if own.is_some() => own.map_or(1, |(_, size)| *size),
         _ if current().data.never_stacked.contains(&id) => 1,
         _ if current().data.fully_stacked.contains(&id) => 64,
         SIGN | SNOWBALL | EGG | ENDER_PEARL | BUCKET | WRITTEN_BOOK | ARMOR_STAND | BANNER => 16,

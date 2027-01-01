@@ -97,8 +97,7 @@ impl Game {
         let (wet, burning_hot) = (in_water(world, body), in_lava(world, body));
         let eyes = BlockPos::containing(body.eyes());
         let (under_water, stuck) = (world.block(eyes).is_water(), world.block(eyes).is_cube());
-        let in_fire =
-            body.aabb().grown(-0.001, -0.001, -0.001).blocks().any(|pos| world.block(pos).id() == blocks::FIRE);
+        let in_fire = body.touched().blocks().any(|pos| world.block(pos).id() == blocks::FIRE);
         let rained_on = self.rains_on(body.dimension, eyes);
         let below = body.pos.y < VOID_LEVEL;
         let ghost = self.players.get(&id).is_some_and(Player::is_spectator);
@@ -175,6 +174,10 @@ impl Game {
     }
 
     pub fn add_effect(&mut self, id: i32, effect: Effect) {
+        if effect.id > rules().last_effect {
+            return;
+        }
+
         if effects::is_instant(effect.id) {
             return self.instant_effect(id, effect, 1.0, None);
         }
@@ -272,6 +275,10 @@ impl Game {
     }
 
     pub fn feed(&mut self, id: i32, points: i32, saturation: f32) {
+        if !rules().basics.hunger {
+            return self.heal(id, points as f32, "EATING");
+        }
+
         let Some(player) = self.players.get(&id) else {
             return;
         };
@@ -364,6 +371,10 @@ impl Game {
             self.heal(id, 1.0, "REGEN");
         }
 
+        if !rules().basics.hunger {
+            return;
+        }
+
         let player = self.players.get_mut(&id).unwrap();
         let heals = regenerates && player.food >= 18 && hurt;
         if !heals && player.food > 0 {
@@ -404,11 +415,15 @@ impl Game {
         let edible = items::food(stack.id).is_some() || items::is_drink(stack.id);
         if edible && ticks >= EAT_TICKS {
             player.using = None;
-            let reply = fire!(self, "consume", id, &stack);
-            match self.altered(reply, Some(stack)) {
-                Ok(eaten) => eaten.into_iter().for_each(|stack| self.finish_eating(id, &stack)),
-                Err(()) => self.spit_out(id),
-            }
+            self.eat(id, stack);
+        }
+    }
+
+    pub fn eat(&mut self, id: i32, stack: ItemStack) {
+        let reply = fire!(self, "consume", id, &stack);
+        match self.altered(reply, Some(stack)) {
+            Ok(eaten) => eaten.into_iter().for_each(|stack| self.finish_eating(id, &stack)),
+            Err(()) => self.spit_out(id),
         }
     }
 
@@ -431,7 +446,7 @@ impl Game {
             _ => None,
         };
         if let Some(container) = container.filter(|_| !is_creative) {
-            self.give(id, ItemStack::new(container, 1, 0));
+            self.hand_back(id, ItemStack::new(container, 1, 0));
         }
 
         if stack.id == items::MILK_BUCKET {
@@ -451,6 +466,14 @@ impl Game {
         }
 
         self.food_effects(id, stack);
+    }
+
+    fn hand_back(&mut self, id: i32, stack: ItemStack) {
+        let held = self.players.get_mut(&id).unwrap().inventory.held_mut();
+        match held {
+            None => *held = Some(stack),
+            Some(_) => self.give(id, stack),
+        }
     }
 
     fn food_effects(&mut self, id: i32, stack: &ItemStack) {
@@ -844,7 +867,7 @@ impl Game {
 
     fn touch_blocks(&mut self, id: i32) {
         let body = self.body(id).unwrap();
-        let area = body.aabb().grown(-0.001, -0.001, -0.001);
+        let area = body.touched();
         let world = self.world(body.dimension);
         let touches = |id: u16| area.blocks().any(|pos| world.block(pos).id() == id);
         let (pricked, webbed) = (touches(blocks::CACTUS), touches(blocks::WEB));

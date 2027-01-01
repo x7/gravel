@@ -286,6 +286,10 @@ impl Body {
         Aabb::standing(self.pos, self.width, self.height)
     }
 
+    pub fn touched(&self) -> Aabb {
+        self.aabb().grown(-0.001, -0.001, -0.001)
+    }
+
     pub fn block(&self) -> BlockPos {
         BlockPos::containing(self.pos)
     }

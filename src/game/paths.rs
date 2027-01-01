@@ -74,7 +74,9 @@ impl World {
 
                 came.insert(next, (pos, cost));
                 open.push((Reverse(cost + guess(next, to)), Reverse(cost), next));
-                best = best.min((guess(next, to), next));
+                if guess(next, to) < best.0 {
+                    best = (guess(next, to), next);
+                }
             }
         }
 

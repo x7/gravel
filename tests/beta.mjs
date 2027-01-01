@@ -1,10 +1,10 @@
 import { Server, check, near, run, sleep, until } from './harness.mjs';
-import { isBeta } from './old_client.mjs';
+import { isBeta, isEarly } from './old_client.mjs';
 import { OldBot, at, hold, stack, stand } from './old_bot.mjs';
 
 const version = process.argv[2] ?? 'b1.8.1';
 const beta = isBeta(version);
-const server = new Server(`beta ${version}`, 25770 + Number(beta), {
+const server = new Server(`beta ${version}`, 25770 + ['1.0', 'b1.8.1', 'b1.7.3'].indexOf(version), {
     top: { version, gamemode: 'survival', difficulty: 'normal' }
 });
 server.speaks = version;
@@ -25,6 +25,17 @@ async function duel(z) {
     await sleep(3300);
 }
 
+async function mend() {
+    if(!isEarly(version)) {
+        await server.command('effect Bob 6 1 5');
+        return sleep(1200);
+    }
+
+    await hold(server, bob, 'golden_apple', stack(322));
+    await bob.next('update_health', () => bob.use(-1, 255, -1, -1, stack(322)), data => data.health === 20);
+    await sleep(1200);
+}
+
 const wounds = action => bob.next('update_health', action, data => data.health < 20);
 
 const scenarios = [
@@ -33,8 +44,7 @@ const scenarios = [
         await hold(server, alice, 'diamond_sword', stack(276));
         const { health } = await wounds(() => alice.touch(bob.id, 1));
         check(health === pick(10, 13), `health ${health}`);
-        await server.command('effect Bob 6 1 5');
-        await sleep(1200);
+        await mend();
         const from = bob.log.length;
         await stand(server, alice, 0.5, 8, 0.5);
         for(const y of [7, 6, 5]) {
@@ -44,7 +54,7 @@ const scenarios = [
         await bob.next('entity_status', () => alice.touch(bob.id, 1), data => data.entityStatus === 2);
         await sleep(100);
         check(heard(bob, from, 'animation', data => data.animation === 6).length === pick(0, 1), 'critical hit');
-        await server.command('effect Bob 6 1 5');
+        await mend();
     }],
     ['running hits push twice as far in beta', async () => {
         await duel(4.5);
@@ -115,6 +125,7 @@ const scenarios = [
         check(/Removed 1 /.test(left) === beta, left);
     }],
     ['fences need ground in beta', async () => {
+        await stand(server, alice, 100.5, 4, 0.5);
         await server.command('setblock 100 6 2 stone');
         await hold(server, alice, 'fence 5', stack(85, 5));
         alice.use(100, 6, 2, 4, stack(85, 5));
@@ -134,7 +145,7 @@ const scenarios = [
         };
         check(await falls('oak_stairs', pick(5, 53)), 'stairs');
         check(await falls('bookshelf', 340) !== beta, 'books');
-        check(await falls('glass_pane', 102) === beta, 'pane');
+        check(isEarly(version) || await falls('glass_pane', 102) === beta, 'pane');
     }],
     ['experience and creative items arrive', async () => {
         const told = await alice.next('experience', () => server.command('xp 5 Alice'));
@@ -155,7 +166,9 @@ const scenarios = [
     }]
 ];
 
-const failed = await run(`beta ${version}`, scenarios);
+const NOT_IN_EARLY = /^(running hits|endermen|experience|nobody drinks)/;
+const known = scenarios.filter(([name]) => !isEarly(version) || !NOT_IN_EARLY.test(name));
+const failed = await run(`beta ${version}`, known);
 const broken = [...alice.log, ...bob.log].filter(([name]) => name === 'error' || name === 'kick_disconnect');
 check(broken.length === 0, JSON.stringify(broken));
 alice.leave();

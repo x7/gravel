@@ -97,6 +97,16 @@ const HALF: &[[f64; 6]] = &[[0.0, 0.0, 0.0, 1.0, 0.5, 1.0]];
 const SNOW: OwnBoxes = (blocks::SNOW_LAYER, &[&[], &[], &[], HALF, HALF, HALF, HALF, HALF]);
 
 pub const DATA: Data = Data {
+    own_titles: &[
+        ("container.chest", "Chest"),
+        ("container.chestDouble", "Large chest"),
+        ("container.minecart", "Minecart"),
+        ("container.crafting", "Crafting"),
+        ("container.furnace", "Furnace"),
+        ("container.dispenser", "Trap"),
+        ("container.enchant", "Enchant"),
+        ("container.brewing", "Brewing Stand"),
+    ],
     unknown_ids: &[123..=199, 384..=1000, 2267..=2267],
     own_recipes: &[
         BUTTON,

@@ -1,11 +1,11 @@
 import { Server, check, run, sleep, until } from './harness.mjs';
-import { isBeta } from './old_client.mjs';
+import { isBeta, isEarly } from './old_client.mjs';
 import { OldBot, at, hold, stack, stand } from './old_bot.mjs';
 
 const version = process.argv[2] ?? '1.0';
 const first = version !== '1.1';
 const beta = isBeta(version);
-const server = new Server(`first ${version}`, 25760 + ['1.1', '1.0', 'b1.8.1'].indexOf(version), {
+const server = new Server(`first ${version}`, 25760 + ['1.1', '1.0', 'b1.8.1', 'b1.7.3'].indexOf(version), {
     top: { version, gamemode: 'survival', difficulty: 'normal' }
 });
 server.speaks = version;
@@ -75,7 +75,7 @@ const scenarios = [
         await stand(server, alice, 50.5, 4, 0.5);
         await hold(server, alice, 'shears', stack(359));
         const counts = [];
-        for(let idx = 0; idx < 12; idx++) {
+        for(let idx = 0; idx < 24; idx++) {
             const sheep = await alice.next('spawn_entity_living', () => server.command('summon Sheep 50.5 4 2.5'));
             const from = alice.log.length;
             alice.touch(sheep.entityId);
@@ -128,15 +128,46 @@ const scenarios = [
         const eaten = heard(from, 'block_change', data => data.type === 3 && data.location.x > 90).length;
         check(first ? eaten === 0 : eaten > 0, `${eaten} eaten`);
     }],
+    ['every window opens with a short name', async () => {
+        await stand(server, alice, 130.5, 4, 0.5);
+        const wanted = { crafting_table: 'Crafting', furnace: 'Furnace', dispenser: 'Trap', chest: 'Chest' };
+        const open = async (x, title) => {
+            const { windowTitle } = await alice.next('open_window', () => alice.use(x, 4, 2, 1));
+            check(windowTitle === title, `${windowTitle} instead of ${title}`);
+            alice.close();
+        };
+        await server.command('clear Alice');
+        for(const [block, title] of Object.entries(wanted)) {
+            await server.command(`setblock 130 4 2 ${block}`);
+            await open(130, title);
+        }
+
+        await server.command('setblock 131 4 2 chest');
+        await open(131, 'Large chest');
+        const cart = await alice.next('spawn_entity', () => server.command('summon MinecartChest 133.5 4 1.5'));
+        const { windowTitle } = await alice.next('open_window', () => alice.touch(cart.entityId));
+        check(windowTitle === 'Minecart', windowTitle);
+        alice.close();
+    }],
     ['has nothing newer', async () => {
         const missing = first ? ['give Alice spawn_egg 1 92'] : [];
         for(const line of [...missing, 'give Alice redstone_lamp', 'give Alice fire_charge']) {
             await server.command(line, /no item|There is no|unknown/i);
         }
+    }],
+    ['a portal takes whoever touches it', async () => {
+        await stand(server, alice, 150.5, 10, 4.5);
+        row(4, idx => `setblock ${150 + idx} 5 0 obsidian\nsetblock ${150 + idx} 9 0 obsidian`);
+        row(3, idx => `setblock 150 ${6 + idx} 0 obsidian\nsetblock 153 ${6 + idx} 0 obsidian`);
+        await server.command('setblock 151 6 0 fire');
+        await stand(server, alice, 151.5, 5.99999999, 0.5);
+        const { dimension } = await alice.next('respawn', () => {});
+        check(dimension === -1, `dimension ${dimension}`);
     }]
 ];
 
-const known = scenarios.filter(([name]) => !beta || !name.startsWith('magma cubes'));
+const NOT_IN_EARLY = /^(magma cubes|golden apples|gates)/;
+const known = scenarios.filter(([name]) => !isEarly(version) || !NOT_IN_EARLY.test(name)).filter(([name]) => !beta || !name.startsWith('magma cubes'));
 const failed = await run(`first ${version}`, known);
 alice.leave();
 const code = await server.stop();

@@ -55,6 +55,10 @@ impl Game {
             self.players.get_mut(&id).unwrap().active = self.tick;
         }
 
+        if !rules().basics.answers_keep_alive {
+            self.players.get_mut(&id).unwrap().keep_alive = None;
+        }
+
         match packet {
             Serverbound::KeepAlive(number) => self.answer_keep_alive(id, number),
             Serverbound::Chat(message) => self.chat(id, &message),

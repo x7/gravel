@@ -1,6 +1,7 @@
 use super::mob::{self, MobKind};
 use crate::random::Random;
 use crate::version::rules;
+use crate::world::generator::biome::{FOREST, TAIGA};
 
 #[derive(Clone, Copy)]
 pub struct Herd {
@@ -20,6 +21,7 @@ pub struct Fauna {
     pub slime_ceiling: i32,
     pub slimes_like_swamps: bool,
     pub snow_feeds_animals: bool,
+    pub animals_everywhere: bool,
 }
 
 const FEW: [i32; 2] = [4, 4];
@@ -57,6 +59,7 @@ pub const MODERN: Fauna = Fauna {
     slime_ceiling: 40,
     slimes_like_swamps: true,
     snow_feeds_animals: false,
+    animals_everywhere: false,
 };
 
 const ENDERMEN: &[Herd] = &[herd(MobKind::Enderman, 10, FEW)];
@@ -81,9 +84,15 @@ pub fn monsters(biome: u8) -> Vec<Herd> {
 }
 
 pub fn animals(biome: u8) -> Vec<Herd> {
+    let fauna = &rules().wild.fauna;
+    if fauna.animals_everywhere {
+        let wolves = matches!(biome, FOREST | TAIGA).then_some(herd(MobKind::Wolf, 2, FEW));
+        return FARM.into_iter().chain(wolves).collect();
+    }
+
     let extra = match biome {
         0 | 2 | 7..=11 | 16 | 17 | 24..=26 | 37..=39 => return Vec::new(),
-        12 | 13 if !rules().wild.fauna.snow_feeds_animals => return Vec::new(),
+        12 | 13 if !fauna.snow_feeds_animals => return Vec::new(),
         14 | 15 => return vec![herd(MobKind::Mooshroom, 8, [4, 8])],
         1 => Some(herd(MobKind::Horse, 5, [2, 6])),
         35 | 36 => Some(herd(MobKind::Horse, 1, [2, 6])),
@@ -121,8 +130,8 @@ pub fn choose(herds: &[Herd], random: &mut Random) -> Option<Herd> {
 mod tests {
     use super::*;
     use crate::version::current;
+    use crate::world::generator::biome::{DESERT, PLAINS};
 
-    const PLAINS: u8 = 1;
     const TRIES: i32 = 40_000;
 
     fn share(kind: MobKind) -> f64 {
@@ -136,6 +145,9 @@ mod tests {
     #[test]
     fn endermen_are_rarer_than_zombies() {
         let ratio = share(MobKind::Zombie) / share(MobKind::Enderman);
+        if !mob::exists(MobKind::Enderman) {
+            return;
+        }
 
         assert!((4.0..13.0).contains(&ratio), "{ratio} zombies for every enderman");
     }
@@ -147,6 +159,14 @@ mod tests {
         let modern = ["1.7", "1.8"].iter().any(|start| current().name.starts_with(start));
         assert_eq!(share(MobKind::Witch) > 0.0, modern);
         assert_eq!(animals(ICE_PLAINS).is_empty(), modern);
+    }
+
+    #[test]
+    fn beta_1_7_has_animals_in_deserts_and_wolves_in_forests() {
+        let early = current().name == "b1.7.3";
+        let wolves = |biome: u8| animals(biome).iter().any(|herd| herd.kind == MobKind::Wolf);
+        assert_eq!(animals(DESERT).is_empty(), !early);
+        assert!(wolves(FOREST) && wolves(TAIGA) && !wolves(PLAINS));
     }
 
     #[test]

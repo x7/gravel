@@ -7,9 +7,9 @@ use super::canvas::Canvas;
 use super::caves;
 use super::features;
 use super::noise::{Lattice, Perlin, mix, spread};
+use super::shores::{Crust, Shores};
 use super::stages::{Stages, Terrain};
 use super::structures::{NETHER, Site, Structures};
-use super::surface::SEA_LEVEL;
 use super::trees::Ground;
 use crate::data::blocks::{self, BlockState};
 use crate::random::JavaRandom;
@@ -21,14 +21,19 @@ const LEVELS: usize = 17;
 const LAVA_SEA: i32 = 32;
 const ROCK: BlockState = BlockState::new(blocks::NETHERRACK, 0);
 const LAVA: BlockState = BlockState::new(blocks::LAVA, 0);
+const CRUST: Crust = Crust {
+    rock: ROCK,
+    sea: LAVA,
+    gravel_above: 0.0,
+    roofed: true,
+};
 
 pub struct Nether {
     seed: i64,
     low: Perlin,
     high: Perlin,
     blend: Perlin,
-    patches: Perlin,
-    thickness: Perlin,
+    shores: Shores,
     stages: Stages,
 }
 
@@ -68,8 +73,7 @@ impl Nether {
             low: Perlin::new(&mut random, 16),
             high: Perlin::new(&mut random, 16),
             blend: Perlin::new(&mut random, 8),
-            patches: Perlin::new(&mut random, 4),
-            thickness: Perlin::new(&mut random, 4),
+            shores: Shores::new(&mut random),
             stages: Stages::new(structures.then(|| Structures::new(seed, NETHER))),
         }
     }
@@ -97,76 +101,14 @@ impl Nether {
     }
 
     fn paint(&self, chunk: &mut Chunk, random: &mut JavaRandom) {
-        let (left, back) = (chunk.pos.x * 16, chunk.pos.z * 16);
-        let sheet = |scale: f64| Lattice {
-            start: [left, back, 0],
-            size: [16, 16, 1],
-            scale: [scale; 3],
-        };
-        let sand = self.patches.sample(sheet(0.03125));
-        let gravel = self.patches.sample(Lattice {
-            start: [left, 109, back],
-            size: [16, 1, 16],
-            scale: [0.03125, 1.0, 0.03125],
-        });
-        let thickness = self.thickness.sample(sheet(0.0625));
-        for spot in 0..256 {
-            let (x, z) = (spot & 15, spot >> 4);
-            let idx = x * 16 + z;
-            let sandy = sand[idx] + random.double() * 0.2 > 0.0;
-            let stony = gravel[idx] + random.double() * 0.2 > 0.0;
-            let depth = (thickness[idx] / 3.0 + 3.0 + random.double() * 0.25) as i32;
-            let shore = match (sandy, stony) {
+        self.shores.paint(chunk, random, &CRUST, |_, beach| {
+            let shore = match (beach.sandy, beach.stony) {
                 (true, _) => [BlockState::new(blocks::SOUL_SAND, 0); 2],
                 (_, true) => [BlockState::new(blocks::GRAVEL, 0), ROCK],
                 _ => [ROCK; 2],
             };
-            paint_column(chunk, (x, z), depth, shore, random);
-        }
-    }
-}
-
-fn paint_column(
-    chunk: &mut Chunk,
-    (x, z): (usize, usize),
-    thickness: i32,
-    shore: [BlockState; 2],
-    random: &mut JavaRandom,
-) {
-    let [mut top, mut filler] = [ROCK; 2];
-    let mut depth = -1;
-    for y in (0..128).rev() {
-        if y >= 127 - random.below(5) || y <= random.below(5) {
-            chunk.set_block(x, y, z, BlockState::new(blocks::BEDROCK, 0));
-            continue;
-        }
-
-        let block = chunk.block(x, y, z);
-        if block != ROCK || depth == 0 {
-            depth = [depth, -1][block.is_air() as usize];
-            continue;
-        }
-
-        if depth > 0 {
-            depth -= 1;
-            chunk.set_block(x, y, z, filler);
-            continue;
-        }
-
-        if thickness <= 0 {
-            [top, filler] = [BlockState::AIR, ROCK];
-        }
-
-        if thickness > 0 && (SEA_LEVEL - 3..=SEA_LEVEL + 2).contains(&y) {
-            [top, filler] = shore;
-        }
-
-        if y <= SEA_LEVEL && top.is_air() {
-            top = LAVA;
-        }
-
-        depth = thickness;
-        chunk.set_block(x, y, z, [filler, top][(y >= SEA_LEVEL) as usize]);
+            [[ROCK; 2], shore]
+        });
     }
 }
 

@@ -6,9 +6,10 @@ use crate::nbt::Compound;
 use crate::net::codec::{Decoded, PacketWriter};
 use crate::net::packets::*;
 use crate::net::serverbound::Serverbound;
+use crate::text;
 use crate::version::v1_2_5::wire::{Packets as Newer, cut};
 use crate::version::v1_3_2::wire::Packets as Third;
-use crate::version::v1_7_10::wire::CHUNK;
+use crate::version::v1_7_10::wire::{CHUNK, shortened};
 use crate::world::chunk::Chunk;
 use crate::world::columns::{Columns, HEIGHT};
 use crate::world::position::{BlockPos, ChunkPos};
@@ -49,6 +50,14 @@ impl Wire for Packets {
         const HEAD: usize = 20;
 
         cut(&self.based_on().spawn_mob(entity, kind, placed, metadata), HEAD, 1)
+    }
+
+    fn open_window(&self, window: u8, kind: &str, title: &str, slots: u8) -> Bytes {
+        const LONGEST: usize = 16;
+
+        let title = shortened(&text::legacy_from_json(title), LONGEST);
+
+        self.based_on().open_window(window, kind, &text::json(&title), slots)
     }
 
     fn head(&self, _entity: i32, _yaw: i8) -> Bytes {

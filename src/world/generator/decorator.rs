@@ -1,3 +1,5 @@
+mod early;
+
 use super::biome::{self, *};
 use super::canvas::Canvas;
 use super::features;
@@ -13,6 +15,8 @@ const FERN: u8 = 3;
 const DAISY: BlockState = BlockState::new(blocks::RED_FLOWER, 8);
 const DANDELION: BlockState = BlockState::new(blocks::YELLOW_FLOWER, 0);
 const POPPY: BlockState = BlockState::new(blocks::RED_FLOWER, 0);
+const TALL_GRASS: BlockState = BlockState::new(blocks::TALL_GRASS, 1);
+const FERN_GRASS: BlockState = BlockState::new(blocks::TALL_GRASS, 2);
 
 #[derive(Clone, Copy)]
 struct Recipe {
@@ -253,6 +257,19 @@ pub fn decorate(canvas: &mut Canvas, biome: u8, seed: i64, random: &mut JavaRand
     decorator.after();
 }
 
+pub fn decorate_early(canvas: &mut Canvas, biome: u8, woods: f64, random: &mut JavaRandom) {
+    let mut decorator = Decorator {
+        canvas,
+        random,
+        biome,
+        seed: 0,
+        classic: true,
+    };
+    decorator.clay();
+    decorator.ores();
+    decorator.early_plants(woods);
+}
+
 impl Decorator<'_> {
     fn spot(&mut self) -> (i32, i32) {
         let x = self.canvas.corner.x + self.random.below(16) + 8;
@@ -364,7 +381,11 @@ impl Decorator<'_> {
         }
 
         self.cover(recipe);
-        self.water_plants(recipe);
+        self.water_plants(recipe.reeds, recipe.cacti);
+        self.springs();
+    }
+
+    fn springs(&mut self) {
         for _ in 0..50 {
             self.spring(blocks::FLOWING_WATER);
         }
@@ -390,8 +411,8 @@ impl Decorator<'_> {
     fn cover(&mut self, recipe: &Recipe) {
         for _ in 0..recipe.grass {
             if let Some(pos) = self.wherever() {
-                let plant = BlockState::new(blocks::TALL_GRASS, self.grass_kind());
-                features::grass(self.canvas, pos, plant, self.random);
+                let fern = self.wants_fern();
+                features::grass(self.canvas, pos, [TALL_GRASS, FERN_GRASS][fern as usize], self.random);
             }
         }
 
@@ -434,9 +455,9 @@ impl Decorator<'_> {
         }
     }
 
-    fn water_plants(&mut self, recipe: &Recipe) {
-        for idx in 0..recipe.reeds + 10 {
-            let place = [Self::wherever, Self::column][(idx < recipe.reeds) as usize](self);
+    fn water_plants(&mut self, reeds: i32, cacti: i32) {
+        for idx in 0..reeds + 10 {
+            let place = [Self::wherever, Self::column][(idx < reeds) as usize](self);
             if let Some(pos) = place {
                 features::reeds(self.canvas, pos, self.random);
             }
@@ -448,7 +469,7 @@ impl Decorator<'_> {
             features::pumpkins(self.canvas, pos, self.random);
         }
 
-        for _ in 0..recipe.cacti {
+        for _ in 0..cacti {
             if let Some(pos) = self.wherever() {
                 features::cacti(self.canvas, pos, self.random);
             }
@@ -470,14 +491,12 @@ impl Decorator<'_> {
         features::spring(self.canvas, pos, liquid, blocks::STONE);
     }
 
-    fn grass_kind(&mut self) -> u8 {
-        let fern = match biome::family(self.biome) {
+    fn wants_fern(&mut self) -> bool {
+        match biome::family(self.biome) {
             TAIGA if !self.classic => self.random.below(5) > 0,
             JUNGLE => self.random.below(4) == 0,
             _ => false,
-        };
-
-        1 + fern as u8
+        }
     }
 
     fn giant_mushroom(&mut self, pos: BlockPos) {

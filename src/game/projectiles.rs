@@ -121,8 +121,25 @@ impl Game {
     pub fn shoot_bow(&mut self, id: i32, ticks: i32) {
         let charge = ticks as f32 / 20.0;
         let power = ((charge * charge + charge * 2.0) / 3.0).min(1.0);
+        if power < 0.1 {
+            return;
+        }
+
+        let pitch = 1.0 / (self.random.float() * 0.4 + 1.2) + power * 0.5;
+        self.loose(id, power, power as f64 * 3.0, pitch);
+    }
+
+    pub fn snap_bow(&mut self, id: i32) {
+        const POWER: f32 = 0.5;
+        const SPEED: f64 = 1.5;
+
+        let pitch = 1.0 / (self.random.float() * 0.4 + 0.8);
+        self.loose(id, POWER, SPEED, pitch);
+    }
+
+    fn loose(&mut self, id: i32, power: f32, speed: f64, pitch: f32) {
         let player = self.players.get_mut(&id).unwrap();
-        let Some(bow) = player.inventory.held_item().clone().filter(|_| power >= 0.1) else {
+        let Some(bow) = player.inventory.held_item().clone() else {
             return;
         };
 
@@ -143,7 +160,7 @@ impl Game {
             stuck_ticks: 0,
         };
         let shot = Shot {
-            speed: power as f64 * 3.0,
+            speed,
             spread: 1.0,
             lift: 0.0,
         };
@@ -162,7 +179,6 @@ impl Game {
         }
 
         self.wear_held(id, 1);
-        let pitch = 1.0 / (self.random.float() * 0.4 + 1.2) + power * 0.5;
         self.sound(dimension, pos, "random.bow", 1.0, pitch);
     }
 
@@ -666,7 +682,8 @@ impl Game {
         };
 
         let (critical, punch, base) = (arrow.critical, arrow.punch, arrow.damage);
-        let mut damage = (motion.length() * base).ceil() as i32;
+        let strength = (motion.length() * base).ceil() as i32;
+        let mut damage = rules().basics.arrow_damage.unwrap_or(strength);
         if critical {
             damage += self.random.below(damage / 2 + 2);
         }

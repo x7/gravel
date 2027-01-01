@@ -417,7 +417,7 @@ mod tests {
     use super::*;
     use crate::data::items;
 
-    const BEFORE_1_4: [&str; 6] = ["1.3.2", "1.2.5", "1.2.3", "1.1", "1.0", "b1.8.1"];
+    const BEFORE_1_4: [&str; 7] = ["1.3.2", "1.2.5", "1.2.3", "1.1", "1.0", "b1.8.1", "b1.7.3"];
 
     fn speed(tool: i16, block: u16) -> f32 {
         BlockState::new(block, 0).info().speeds.get(&tool).copied().unwrap_or(1.0)
@@ -426,7 +426,8 @@ mod tests {
     #[test]
     fn tools_dig_as_fast_as_in_the_real_game() {
         let name = version::current().name;
-        let slabs = [6.0, 1.0][(name == "b1.8.1" || name.starts_with("1.7") || name.starts_with("1.8")) as usize];
+        let slabs =
+            [6.0, 1.0][(name.starts_with("b1.") || name.starts_with("1.7") || name.starts_with("1.8")) as usize];
         let sword = [1.0, 1.5][BEFORE_1_4.contains(&name) as usize];
         assert_eq!(speed(items::IRON_SWORD, STONE), sword);
         assert_eq!(speed(items::IRON_AXE, STONE_SLAB), slabs);
@@ -436,11 +437,12 @@ mod tests {
 
     #[test]
     fn stairs_are_as_strong_as_their_blocks() {
-        for (stairs, whole) in [
+        let pairs = [
             (OAK_STAIRS, PLANKS),
             (STONE_STAIRS, COBBLESTONE),
             (BRICK_STAIRS, BRICK_BLOCK),
-        ] {
+        ];
+        for (stairs, whole) in pairs.into_iter().filter(|(stairs, _)| exists(*stairs)) {
             let [stairs, whole] = [stairs, whole].map(|id| BlockState::new(id, 0).info().resistance);
             assert_eq!(stairs, whole);
         }

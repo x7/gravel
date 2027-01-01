@@ -123,7 +123,7 @@ fn state_for(block: u16, damage: i16, aim: &Aim) -> Option<BlockState> {
         _ if plain.is_log() && rules().olden.logs_always_stand => damage as u8 & 3,
         _ if plain.is_log() && rules().handling.logs_follow_eyes => damage as u8 & 3 | log_axis(aim.towards_player()),
         _ if plain.is_log() => damage as u8 & 3 | log_axis(face),
-        _ if plain.is_leaves() => damage as u8 & 3 | 4,
+        _ if plain.is_leaves() => damage as u8 & 3 | rules().basics.placed_leaves,
         _ if plain.is_fence_gate() => aim.facing().horizontal_index(),
         _ if plain.is_rail() => 0,
         blocks::HAY_BLOCK => log_axis(face),
@@ -131,6 +131,7 @@ fn state_for(block: u16, damage: i16, aim: &Aim) -> Option<BlockState> {
         blocks::TORCH | blocks::REDSTONE_TORCH | blocks::UNLIT_REDSTONE_TORCH => Aim::wall_meta(face),
         blocks::LADDER if face.is_horizontal() => face.index(),
         blocks::LADDER => return None,
+        blocks::CHEST if !rules().basics.chests_turn => 0,
         blocks::CHEST | blocks::TRAPPED_CHEST | blocks::ENDER_CHEST => back.index(),
         blocks::FURNACE | blocks::LIT_FURNACE => back.index(),
         blocks::BROWN_MUSHROOM_BLOCK | blocks::RED_MUSHROOM_BLOCK => rules().handling.mushroom_cap,
@@ -514,7 +515,7 @@ impl Game {
         }
 
         self.add_block_entity(id, pos, state, stack, &aim);
-        if is_chest {
+        if is_chest && rules().basics.chests_turn {
             self.align_chests(dimension, pos, state);
         }
 

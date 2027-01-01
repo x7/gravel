@@ -1,5 +1,5 @@
-mod incoming;
-mod wire;
+pub mod incoming;
+pub mod wire;
 
 use super::v1_3_2::swords_cut_all;
 use super::{Data, Ground, Olden, OwnRecipe, Rooms, Rules, Version, Wild, v1_0, with};
@@ -31,7 +31,7 @@ fn shelter(points: i32, worn: &[Slot]) -> i32 {
     (points - 1) * (whole - used) / whole + 1
 }
 
-const RULES: Rules = Rules {
+pub const RULES: Rules = Rules {
     level_cost: |level| 10 * (level + 1),
     ground: Ground {
         own_shapes: &[
@@ -68,6 +68,7 @@ const RULES: Rules = Rules {
         ],
         growth_radius: 9,
         early_fences: true,
+        beds_bring_nightmares: true,
         ..v1_0::RULES.olden
     },
     wild: Wild {
@@ -110,6 +111,7 @@ const RULES: Rules = Rules {
         endermen_burn: true,
         endermen_dodge: false,
         boats_survive_crashes: true,
+        vanishing: &[MobKind::Wolf],
         ..v1_0::RULES.wild
     },
     fight: Fight {
@@ -175,7 +177,7 @@ const fn stew(parts: &'static [i16; 3]) -> OwnRecipe {
     }
 }
 
-const DATA: Data = Data {
+pub const DATA: Data = Data {
     unknown_ids: &[110..=199, 369..=1000, 2258..=2267],
     own_hardness: &[(blocks::OBSIDIAN, 10.0)],
     own_speeds: dig_speed,

@@ -101,6 +101,7 @@ pub const WOODEN_SLAB: OwnRecipe = OwnRecipe {
 };
 
 pub const DATA: Data = Data {
+    own_titles: &[("container.chestDouble", "Large chest")],
     unknown_ids: &[125..=199, 386..=1000, 2267..=2267],
     unknown_recipes: &[
         CRACKED_BRICKS,

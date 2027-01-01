@@ -54,6 +54,7 @@ impl Game {
         match (self.mob_of(id).kind, dead) {
             (MobKind::Dragon, true) => self.dragon_falls(id),
             (MobKind::Dragon, false) => self.tick_dragon(id),
+            _ if self.difficulty == 0 => self.entities.get_mut(&id).unwrap().body.removed = true,
             (_, true) => self.tick_corpse(id),
             _ => self.tick_wither(id),
         }

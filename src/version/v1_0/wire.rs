@@ -6,6 +6,7 @@ use crate::net::packets::*;
 use crate::net::serverbound::Serverbound;
 use crate::version::v1_1::wire::Packets as Newer;
 use crate::version::v1_3_2::wire::Packets as Third;
+use crate::version::v1_7_10::wire::shortened;
 use crate::world::columns::HEIGHT;
 
 pub struct Packets;
@@ -37,6 +38,12 @@ impl Wire for Packets {
         let writer = PacketWriter::new(0x07).i8(dimension as i8).u8(difficulty).u8(mode);
 
         writer.i16(HEIGHT as i16).i64(seed).finish()
+    }
+
+    fn disconnect(&self, reason: &str) -> Bytes {
+        const LONGEST: usize = 100;
+
+        self.based_on().disconnect(&shortened(reason, LONGEST))
     }
 
     fn plugin_message(&self, _channel: &str, _data: &[u8]) -> Bytes {

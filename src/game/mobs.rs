@@ -796,7 +796,10 @@ impl Game {
         let skilled = rules().wild.skilled_archers;
         let power = [1.0, bow_power(aim.length())][skilled as usize];
         let entity = self.entities.get_mut(&id).unwrap();
-        let (dimension, from) = (entity.body.dimension, entity.body.eyes());
+        let steady = kind == MobKind::Skeleton && rules().wild.steady_archers;
+        let raise = [0.0, 1.4][steady as usize];
+        let (dimension, from) = (entity.body.dimension, entity.body.eyes().raised(raise));
+        let aim = aim.raised(-raise);
         let mob = entity.mob_mut().unwrap();
         if kind != MobKind::Blaze {
             mob.cooldown = shooting_pause(kind, aim.length());
@@ -825,7 +828,7 @@ impl Game {
                     stuck_in: None,
                     stuck_ticks: 0,
                 };
-                (EntityKind::Arrow(arrow), 1.6, "random.bow")
+                (EntityKind::Arrow(arrow), [1.6, 0.6][steady as usize], "random.bow")
             }
             MobKind::Blaze => {
                 let stack = ItemStack::new(items::FIRE_CHARGE, 1, 0);
@@ -876,11 +879,14 @@ impl Game {
         let entity = &self.entities[&id];
         let mob = entity.mob().unwrap();
         let (dimension, pos) = (entity.body.dimension, entity.body.pos);
-        let wild = matches!(
-            mob.kind,
-            MobKind::Enderman | MobKind::PigZombie | MobKind::Bat | MobKind::Squid | MobKind::Ocelot
-        );
-        let hostile = mob.info().hostile || wild;
+        if self.difficulty == 0 && mob.is_monster() {
+            self.entities.get_mut(&id).unwrap().body.removed = true;
+            return;
+        }
+
+        let wild = matches!(mob.kind, MobKind::Bat | MobKind::Squid);
+        let strays = rules().wild.vanishing.contains(&mob.kind) && entity.body.age > rules().wild.vanishing_after;
+        let hostile = mob.is_monster() || wild || strays;
         let kept = mob.persistent || mob.owner.is_some() || mob.leash.is_some() || entity.body.rider.is_some();
         if kept || entity.body.name.is_some() || !hostile {
             return;
@@ -891,8 +897,7 @@ impl Game {
         let closest = gaps.reduce(f64::min).unwrap_or(0.0);
         let far = closest > DESPAWN_FAR * DESPAWN_FAR;
         let bored = closest > DESPAWN_NEAR * DESPAWN_NEAR && self.random.below(800) == 0;
-        let peaceful = self.difficulty == 0 && mob.info().hostile;
-        self.entities.get_mut(&id).unwrap().body.removed |= far || bored || peaceful;
+        self.entities.get_mut(&id).unwrap().body.removed |= far || bored;
     }
 
     pub fn split_slime(&mut self, id: i32, dimension: Dimension, pos: Vec3, kind: MobKind, size: i32) {
@@ -918,7 +923,8 @@ impl Game {
             ids.iter().for_each(|id| self.spawn_near(*id, true));
         }
 
-        if self.config.world.animals && self.tick % 100 == 0 {
+        let restless = rules().wild.fauna.animals_everywhere;
+        if self.config.world.animals && (restless || self.tick % 100 == 0) {
             ids.iter().for_each(|id| self.spawn_near(*id, false));
         }
     }
@@ -928,7 +934,7 @@ impl Game {
         let (dimension, middle) = (player.body.dimension, player.body.pos);
         let near = self.entities.values().filter(|entity| {
             let counted = entity.mob().is_some_and(|mob| match hostile {
-                true => mob.info().hostile || matches!(mob.kind, MobKind::Enderman | MobKind::PigZombie),
+                true => mob.is_monster(),
                 false => mob.is_animal(),
             });
             counted && entity.body.dimension == dimension && entity.body.pos.distance_squared(middle) < 16384.0
@@ -937,8 +943,8 @@ impl Game {
             return;
         }
 
-        if hostile {
-            return (0..MONSTER_TRIES).for_each(|_| self.spawn_pack(dimension, middle, true));
+        if hostile || rules().wild.fauna.animals_everywhere {
+            return (0..MONSTER_TRIES).for_each(|_| self.spawn_pack(dimension, middle, hostile));
         }
 
         self.spawn_pack(dimension, middle, false);
@@ -1017,13 +1023,14 @@ impl Game {
         home && pos.y < fauna.slime_ceiling && self.random.below(10) == 0
     }
 
-    fn monster_fits(&mut self, dimension: Dimension, pos: BlockPos, kind: MobKind) -> bool {
+    pub fn monster_fits(&mut self, dimension: Dimension, pos: BlockPos, kind: MobKind) -> bool {
         let dark = self.world(dimension).light_at(pos, self.sky_darkness()) <= self.random.below(8) as u8;
+        let covered = self.world(dimension).sky_light_at(pos) <= self.random.below(32) as u8;
 
         match kind {
             MobKind::Slime => self.slimes_like(pos, dark),
             MobKind::Ghast => self.random.below(20) == 0,
-            _ => dark || dimension != Dimension::Overworld,
+            _ => dark && covered || dimension != Dimension::Overworld,
         }
     }
 
@@ -1112,7 +1119,7 @@ impl Game {
             return;
         }
 
-        mob.persistent = !hostile && !swims;
+        mob.persistent = !hostile && !swims && !rules().wild.vanishing.contains(&kind);
         let id = self.spawn(dimension, spot, Vec3::ZERO, EntityKind::Mob(Box::new(mob)));
         let yaw = self.random.float() * 360.0;
         let body = &mut self.entities.get_mut(&id).unwrap().body;
@@ -1188,6 +1195,7 @@ fn shooting_pause(kind: MobKind, distance: f64) -> i32 {
         MobKind::Blaze => 0,
         MobKind::Skeleton if rules().wild.skilled_archers => (20.0 + bow_power(distance) * 40.0) as i32,
         MobKind::SnowMan => 20,
+        MobKind::Skeleton if rules().wild.steady_archers => 30,
         _ => 60,
     }
 }

@@ -423,6 +423,10 @@ impl Mob {
         (base + barding + worn.map(|armor| armor.points).sum::<i32>()).min(20)
     }
 
+    pub fn is_monster(&self) -> bool {
+        self.info().hostile || matches!(self.kind, MobKind::Enderman | MobKind::PigZombie)
+    }
+
     pub fn may_mate(&self) -> bool {
         let ready = self.kind != MobKind::Wolf || self.owner.is_some() && !self.sitting;
 

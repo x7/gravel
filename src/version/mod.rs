@@ -1,3 +1,4 @@
+mod b1_7;
 mod b1_8;
 mod v1_0;
 mod v1_1;
@@ -80,6 +81,8 @@ pub struct Data {
     pub never_smelted: &'static [u16],
     pub never_stacked: &'static [i16],
     pub fully_stacked: &'static [i16],
+    pub own_stacks: &'static [(i16, u8)],
+    pub own_titles: &'static [(&'static str, &'static str)],
     pub never_drunk: &'static [i16],
     pub never_worn: &'static [i16],
     pub unknown_enchantments: &'static [i16],
@@ -95,7 +98,8 @@ pub struct Version {
     pub rules: Rules,
 }
 
-pub static ALL: [&Version; 18] = [
+pub static ALL: [&Version; 19] = [
+    &b1_7::VERSION,
     &b1_8::VERSION,
     &v1_0::VERSION,
     &v1_1::VERSION,
@@ -159,6 +163,7 @@ pub type Vein = (BlockState, i32, i32, i32);
 
 pub struct Ground {
     pub classic: bool,
+    pub climatic: bool,
     pub ceiling: i32,
     pub veins: &'static [Vein],
     pub veins_reach_their_end: bool,
@@ -321,6 +326,20 @@ pub struct Olden {
     pub growth_radius: i32,
     pub early_fences: bool,
     pub brewing_ticks: i32,
+    pub beds_bring_nightmares: bool,
+}
+
+pub struct Basics {
+    pub hunger: bool,
+    pub experience: bool,
+    pub creative: bool,
+    pub bows_draw: bool,
+    pub answers_keep_alive: bool,
+    pub chests_turn: bool,
+    pub fences_hold_plates: bool,
+    pub placed_leaves: u8,
+    pub cake: i32,
+    pub arrow_damage: Option<i32>,
 }
 
 pub struct Wild {
@@ -378,6 +397,9 @@ pub struct Wild {
     pub endermen_dodge: bool,
     pub boats_survive_crashes: bool,
     pub boats_survive_falls: bool,
+    pub vanishing: &'static [MobKind],
+    pub vanishing_after: i64,
+    pub steady_archers: bool,
 }
 
 pub struct Rare {
@@ -437,6 +459,7 @@ pub struct Rules {
     pub anvil: fn(&ItemStack, Option<&ItemStack>, Option<&str>, bool) -> Option<Work>,
     pub trades: Market,
     pub repriced: &'static [Deal],
+    pub basics: Basics,
     pub handling: Handling,
     pub olden: Olden,
     pub wild: Wild,

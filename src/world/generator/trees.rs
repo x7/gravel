@@ -150,6 +150,10 @@ fn is_brush(state: BlockState) -> bool {
 }
 
 fn is_growable(state: BlockState) -> bool {
+    if rules().ground.climatic {
+        return is_open(state);
+    }
+
     let plant = matches!(state.id(), blocks::SAPLING | blocks::VINE) && !rules().ground.classic;
 
     is_open(state) || plant || matches!(state.id(), blocks::GRASS | blocks::DIRT) || state.is_log()

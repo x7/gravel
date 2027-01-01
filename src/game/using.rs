@@ -54,7 +54,10 @@ impl Game {
             return self.throw(id, kind);
         }
 
+        let basics = &rules().basics;
         match stack.id {
+            items::BOW if !basics.bows_draw => self.snap_bow(id),
+            _ if !basics.hunger && items::food(stack.id).is_some() => self.eat(id, stack),
             items::FISHING_ROD => self.use_rod(id),
             items::BOAT => self.place_boat(id),
             items::ENDER_EYE => self.throw_eye(id),
@@ -272,12 +275,16 @@ impl Game {
 
     fn eat_cake(&mut self, id: i32, pos: BlockPos, state: BlockState) -> bool {
         let player = &self.players[&id];
-        if player.food >= 20 && !player.is_creative() {
+        let full = match rules().basics.hunger {
+            true => player.food >= 20,
+            false => player.living.health >= player.living.max_health,
+        };
+        if full && !player.is_creative() {
             return false;
         }
 
         let dimension = player.body.dimension;
-        self.feed(id, 2, 0.4);
+        self.feed(id, rules().basics.cake, 0.4);
         let left = match state.meta() {
             6.. => BlockState::AIR,
             bites => state.with_meta(bites + 1),

@@ -1,7 +1,9 @@
 mod incoming;
 pub mod wire;
 
-use super::{Copies, Data, Gear, Ground, Handling, Missing, Olden, Place, Rare, Rooms, Rules, Vein, Version, Wild};
+use super::{
+    Basics, Copies, Data, Gear, Ground, Handling, Missing, Olden, Place, Rare, Rooms, Rules, Vein, Version, Wild,
+};
 use crate::data::blocks::{self, BlockState};
 use crate::data::{effects, items};
 use crate::game::cats::Cats;
@@ -82,6 +84,18 @@ pub const RULES: Rules = Rules {
     anvil: anvil::work_on,
     trades: Market::Careers,
     repriced: &[],
+    basics: Basics {
+        hunger: true,
+        experience: true,
+        creative: true,
+        bows_draw: true,
+        answers_keep_alive: true,
+        chests_turn: true,
+        fences_hold_plates: true,
+        placed_leaves: 4,
+        cake: 2,
+        arrow_damage: None,
+    },
     handling: Handling {
         simple_dispensers: false,
         repeaters_lock: true,
@@ -173,6 +187,7 @@ pub const RULES: Rules = Rules {
         growth_radius: 7,
         early_fences: false,
         brewing_ticks: 400,
+        beds_bring_nightmares: false,
     },
     wild: Wild {
         baby_zombies: true,
@@ -243,6 +258,9 @@ pub const RULES: Rules = Rules {
         endermen_dodge: true,
         boats_survive_crashes: false,
         boats_survive_falls: false,
+        vanishing: &[MobKind::Wolf, MobKind::Ocelot],
+        vanishing_after: 2400,
+        steady_archers: false,
         rare: &[
             Rare {
                 mob: MobKind::Zombie,
@@ -259,6 +277,7 @@ pub const RULES: Rules = Rules {
     fight: fight::MODERN,
     ground: Ground {
         classic: false,
+        climatic: false,
         ceiling: 256,
         veins: VEINS,
         veins_reach_their_end: false,
@@ -354,6 +373,8 @@ pub const DATA: Data = Data {
     own_drops: |_| None,
     never_smelted: &[],
     fully_stacked: &[],
+    own_stacks: &[],
+    own_titles: &[],
     never_drunk: &[],
     never_worn: &[],
     recipes: include_str!("../../../data/1.8.9/recipes.json"),
