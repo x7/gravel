@@ -413,6 +413,7 @@ impl Game {
             return false;
         }
 
+        self.shake_off_wool(target, &damage);
         let amount = match rules().fight.whole_hearts {
             true => self.scaled(target, &damage).floor(),
             false => self.scaled(target, &damage),
@@ -461,6 +462,16 @@ impl Game {
         self.answer_hit(target, &damage);
 
         true
+    }
+
+    fn shake_off_wool(&mut self, target: i32, damage: &Damage) {
+        let by_mob = damage.attacker.is_some_and(|attacker| !self.players.contains_key(&attacker));
+        let by_hand = damage.attacker.is_some() && (damage.cause != Cause::Explosion || by_mob);
+        let mob = self.entities.get(&target).and_then(|entity| entity.mob());
+        let woolly = mob.is_some_and(|mob| mob.kind == MobKind::Sheep && !mob.sheared);
+        if by_hand && woolly && rules().wild.hits_shear_sheep {
+            self.take_fleece(target);
+        }
     }
 
     fn answer_hit(&mut self, target: i32, damage: &Damage) {

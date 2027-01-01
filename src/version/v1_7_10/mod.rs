@@ -160,6 +160,7 @@ pub const RULES: Rules = Rules {
     ground: Ground {
         classic: false,
         climatic: false,
+        skewed_clay: false,
         ceiling: 256,
         veins: VEINS,
         veins_reach_their_end: true,

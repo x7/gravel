@@ -4,7 +4,7 @@ The game code never asks which version is running. It asks for a rule, like `rul
 
 `src/version/v1_7_10` is a complete example, and `src/version/v1_7_5.rs` and `src/version/v1_6_1.rs` show how small a version can be when it is close to another one.
 
-Versions build on each other: beta 1.7 only lists what differs from beta 1.8, beta 1.8 only lists what differs from 1.0, 1.0 only lists what differs from 1.1, 1.1 only lists what differs from 1.2, 1.2 only lists what differs from 1.3, 1.3 only lists what differs from 1.4, 1.4 only lists what differs from 1.5, 1.5 only what differs from 1.6, 1.6 only what differs from 1.7, and 1.7 only what differs from 1.8.
+Versions build on each other: beta 1.6 only lists what differs from beta 1.7, beta 1.7 only lists what differs from beta 1.8, beta 1.8 only lists what differs from 1.0, 1.0 only lists what differs from 1.1, 1.1 only lists what differs from 1.2, 1.2 only lists what differs from 1.3, 1.3 only lists what differs from 1.4, 1.4 only lists what differs from 1.5, 1.5 only what differs from 1.6, 1.6 only what differs from 1.7, and 1.7 only what differs from 1.8.
 
 ## The parts of a version
 
@@ -55,7 +55,7 @@ Commands a version does not have are hidden from players and command blocks. The
 ## Checking it
 
 - `GRAVEL_VERSION=1.x cargo test` runs the unit tests as that version.
-- `tests/old.mjs` and `tests/old_play.mjs` play beta 1.7 to release 1.7 with a small client, `tests/old_client.mjs` speaks the packets of beta 1.7 to 1.6 and `tests/four.mjs` checks what only beta 1.7 to 1.4 do. `tests/first.mjs` checks where 1.0 and 1.1 differ, `tests/beta.mjs` where beta 1.8 and 1.0 do, and `tests/early.mjs` where beta 1.7 and beta 1.8 do. Copy the parts you need for the new version.
+- `tests/old.mjs` and `tests/old_play.mjs` play beta 1.6 to release 1.7 with a small client, `tests/old_client.mjs` speaks the packets of beta 1.6 to release 1.6 and `tests/four.mjs` checks what only beta 1.6 to release 1.4 do. `tests/first.mjs` checks where 1.0 and 1.1 differ, `tests/beta.mjs` where beta 1.8 and 1.0 do, `tests/early.mjs` where beta 1.7 and beta 1.8 do, and `tests/sixth.mjs` where beta 1.6 and beta 1.7 do. Copy the parts you need for the new version.
 - `src/world/generator/reference.rs` compares generated worlds with worlds made by a real server. Put those in a folder and run:
 
   ```sh

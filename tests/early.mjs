@@ -1,11 +1,11 @@
 import { Server, check, near, run, sleep, until } from './harness.mjs';
-import { isEarly } from './old_client.mjs';
+import { isEarly, isSixth } from './old_client.mjs';
 import { OldBot, at, hold, stack, stand } from './old_bot.mjs';
 
 const version = process.argv[2] ?? 'b1.7.3';
 const early = isEarly(version);
 const part = Number(process.argv[3] ?? 1);
-const server = new Server(`early ${version} ${part}`, 25780 + Number(early) * 2 + part, {
+const server = new Server(`early ${version} ${part}`, 25780 + ['b1.8.1', 'b1.7.3', 'b1.6.6'].indexOf(version) * 2 + part, {
     top: { version, gamemode: 'survival', difficulty: 'normal' }, world: { monsters: true }
 });
 server.speaks = version;
@@ -138,7 +138,7 @@ const food = [
             return alice.next('block_change', () => alice.use(x, y, 2, 1, stack(id)), data => at(data, x, y + 1, 2) && data.type === block);
         };
         check((await put('chest', 54, 20, 3, 54)).metadata === 0, 'chest');
-        check((await put('leaves', 18, 22, 3, 18)).metadata === 8, 'leaves');
+        check((await put('leaves', 18, 22, 3, 18)).metadata === [8, 0][Number(isSixth(version))], 'leaves');
         await server.command('setblock 18 4 2 fence');
         await hold(server, alice, 'stone_pressure_plate', stack(70));
         alice.use(18, 4, 2, 1, stack(70));

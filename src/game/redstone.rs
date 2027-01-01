@@ -87,8 +87,9 @@ impl World {
             let climbs = !self.block(pos.up()).is_cube() && self.block(next.up()).id() == blocks::REDSTONE_WIRE;
             let drops = !state.is_cube() && self.block(next.down()).id() == blocks::REDSTONE_WIRE;
             let repeater = matches!(state.id(), blocks::UNPOWERED_REPEATER | blocks::POWERED_REPEATER);
-            let in_line = diode_output(state) == side || diode_output(state) == side.opposite();
-            is_component(state) && (!repeater || in_line) || climbs || drops
+            let in_line = [side, side.opposite()].contains(&diode_output(state));
+            let bends = in_line && !rules().basics.dust_ignores_repeaters;
+            is_component(state) && (!repeater || bends) || climbs || drops
         };
         let sides = SIDES.map(joins);
         let index = |side: Face| sides[side as usize - 2];
@@ -373,7 +374,8 @@ impl Game {
         let back = diode_output(state).opposite();
         let world = self.world(dimension);
         let behind = world.block(pos.side(back));
-        let wire = [0, behind.meta()][(behind.id() == blocks::REDSTONE_WIRE) as usize];
+        let passing = behind.id() == blocks::REDSTONE_WIRE && !rules().basics.dust_ignores_repeaters;
+        let wire = [0, behind.meta()][passing as usize];
 
         world.signal(pos.side(back), back.opposite(), true).max(wire)
     }

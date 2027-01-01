@@ -695,7 +695,7 @@ impl Mob {
                 Some(cooked.map_or(stack, |done| done.with_count(count as u8)))
             })
             .collect();
-        if self.kind == MobKind::Sheep && !self.sheared {
+        if self.kind == MobKind::Sheep && !self.sheared && !rules().wild.hits_shear_sheep {
             ret.push(ItemStack::new(blocks::WOOL as i16, 1, self.color as i16));
         }
 

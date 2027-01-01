@@ -6,7 +6,7 @@ import nbt from 'prismarine-nbt';
 import { check } from './harness.mjs';
 
 export const PROTOCOLS = {
-    'b1.7': 14, 'b1.7.2': 14, 'b1.7.3': 14, 'b1.8': 17, 'b1.8.1': 17, '1.0': 22, '1.0.1': 22, '1.1': 23, '1.2.1': 28, '1.2.2': 28, '1.2.3': 28, '1.2.4': 29, '1.2.5': 29,
+    'b1.6': 13, 'b1.6.6': 13, 'b1.7': 14, 'b1.7.2': 14, 'b1.7.3': 14, 'b1.8': 17, 'b1.8.1': 17, '1.0': 22, '1.0.1': 22, '1.1': 23, '1.2.1': 28, '1.2.2': 28, '1.2.3': 28, '1.2.4': 29, '1.2.5': 29,
     '1.3': 39, '1.3.1': 39, '1.3.2': 39,
     '1.4': 47, '1.4.1': 47, '1.4.2': 47, '1.4.3': 48, '1.4.4': 49, '1.4.5': 49, '1.4.6': 51, '1.4.7': 51,
     '1.5': 60, '1.5.1': 60, '1.5.2': 61, '1.6.1': 73, '1.6.2': 74, '1.6.4': 78
@@ -267,6 +267,7 @@ export const isTwo = version => PROTOCOLS[version] < 30;
 export const isOne = version => PROTOCOLS[version] < 24;
 export const isBeta = version => PROTOCOLS[version] < 18;
 export const isEarly = version => PROTOCOLS[version] < 15;
+export const isSixth = version => PROTOCOLS[version] < 14;
 const pick = (list, version = '1.6.4') => list.findLast(([newest]) => PROTOCOLS[version] <= newest)[1];
 const fields = spec => spec.split(' ').slice(1).map(field => field.split(':'));
 const times = (count, read) => Array.from({ length: count }, read);

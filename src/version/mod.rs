@@ -1,3 +1,4 @@
+mod b1_6;
 mod b1_7;
 mod b1_8;
 mod v1_0;
@@ -98,7 +99,8 @@ pub struct Version {
     pub rules: Rules,
 }
 
-pub static ALL: [&Version; 19] = [
+pub static ALL: [&Version; 20] = [
+    &b1_6::VERSION,
     &b1_7::VERSION,
     &b1_8::VERSION,
     &v1_0::VERSION,
@@ -164,6 +166,7 @@ pub type Vein = (BlockState, i32, i32, i32);
 pub struct Ground {
     pub classic: bool,
     pub climatic: bool,
+    pub skewed_clay: bool,
     pub ceiling: i32,
     pub veins: &'static [Vein],
     pub veins_reach_their_end: bool,
@@ -337,7 +340,11 @@ pub struct Basics {
     pub answers_keep_alive: bool,
     pub chests_turn: bool,
     pub fences_hold_plates: bool,
-    pub placed_leaves: u8,
+    pub placed_leaves: fn(u8) -> u8,
+    pub bare_fences: bool,
+    pub woolly_webs: bool,
+    pub digging_lights_tnt: bool,
+    pub dust_ignores_repeaters: bool,
     pub cake: i32,
     pub arrow_damage: Option<i32>,
 }
@@ -347,6 +354,8 @@ pub struct Wild {
     pub chicken_jockeys: bool,
     pub slimes_follow_moon: bool,
     pub squids_need_water: bool,
+    pub squids_stay: bool,
+    pub hits_shear_sheep: bool,
     pub eggs_make_babies: bool,
     pub skilled_archers: bool,
     pub zombie_sight: f64,

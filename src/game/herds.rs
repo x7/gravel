@@ -162,8 +162,8 @@ mod tests {
     }
 
     #[test]
-    fn beta_1_7_has_animals_in_deserts_and_wolves_in_forests() {
-        let early = current().name == "b1.7.3";
+    fn early_beta_has_animals_in_deserts_and_wolves_in_forests() {
+        let early = ["b1.6.6", "b1.7.3"].contains(&current().name);
         let wolves = |biome: u8| animals(biome).iter().any(|herd| herd.kind == MobKind::Wolf);
         assert_eq!(animals(DESERT).is_empty(), !early);
         assert!(wolves(FOREST) && wolves(TAIGA) && !wolves(PLAINS));

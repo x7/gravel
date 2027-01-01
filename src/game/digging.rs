@@ -272,7 +272,8 @@ impl Game {
         let state = self.world(dimension).block(pos);
         self.world_event(dimension, pos, 2001, state.id() as i32 | (state.meta() as i32) << 12, Some(id));
         let tool = Tool { stack: held.as_ref() };
-        let harvested = !creative && tool.can_harvest(state);
+        let lit = state.id() == blocks::TNT && rules().basics.digging_lights_tnt;
+        let harvested = !creative && !lit && tool.can_harvest(state);
         let silk = held.as_ref().is_some_and(|stack| stack.enchantment(enchant::SILK_TOUCH) > 0);
         let mut loot = Vec::new();
         if harvested && self.level.rule("doTileDrops") {
@@ -297,6 +298,10 @@ impl Game {
         let shears = held.as_ref().is_some_and(|stack| stack.id == items::SHEARS);
         if state.id() == blocks::TRIPWIRE && !shears {
             self.cut_wire(dimension, pos);
+        }
+
+        if lit {
+            self.prime_tnt(dimension, pos, 80, Some(id));
         }
 
         loot.into_iter().for_each(|stack| self.scatter_item(dimension, pos, stack));

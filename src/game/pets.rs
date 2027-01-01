@@ -102,15 +102,8 @@ impl Game {
             }
             (MobKind::Mooshroom, items::SHEARS) if !mob.is_baby() => self.shear_mooshroom(id, target),
             (MobKind::Sheep, items::SHEARS) if !mob.sheared && !mob.is_baby() => {
-                mob.sheared = true;
-                let color = mob.color as i16;
-                let [least, most] = rules().wild.fleece;
-                let count = self.random.between(least, most);
+                self.take_fleece(target);
                 self.sound(dimension, pos, "mob.sheep.shear", 1.0, 1.0);
-                for _ in 0..count {
-                    self.toss_item(dimension, pos.raised(1.0), ItemStack::new(blocks::WOOL as i16, 1, color));
-                }
-
                 self.wear_held(id, 1);
             }
             (MobKind::Sheep, items::DYE) => {
@@ -140,6 +133,18 @@ impl Game {
             }
             (MobKind::Pig, _) if mob.saddled => self.mount(id, target),
             _ => {}
+        }
+    }
+
+    pub fn take_fleece(&mut self, id: i32) {
+        let body = &self.entities[&id].body;
+        let (dimension, pos) = (body.dimension, body.pos);
+        let mob = self.mob_of(id);
+        mob.sheared = true;
+        let wool = ItemStack::new(blocks::WOOL as i16, 1, mob.color as i16);
+        let [least, most] = rules().wild.fleece;
+        for _ in 0..self.random.between(least, most) {
+            self.toss_item(dimension, pos.raised(1.0), wool.clone());
         }
     }
 

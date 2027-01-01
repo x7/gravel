@@ -123,7 +123,7 @@ fn state_for(block: u16, damage: i16, aim: &Aim) -> Option<BlockState> {
         _ if plain.is_log() && rules().olden.logs_always_stand => damage as u8 & 3,
         _ if plain.is_log() && rules().handling.logs_follow_eyes => damage as u8 & 3 | log_axis(aim.towards_player()),
         _ if plain.is_log() => damage as u8 & 3 | log_axis(face),
-        _ if plain.is_leaves() => damage as u8 & 3 | rules().basics.placed_leaves,
+        _ if plain.is_leaves() => (rules().basics.placed_leaves)(damage as u8 & 3),
         _ if plain.is_fence_gate() => aim.facing().horizontal_index(),
         _ if plain.is_rail() => 0,
         blocks::HAY_BLOCK => log_axis(face),
@@ -352,7 +352,7 @@ impl Game {
     fn light(&mut self, id: i32, pos: BlockPos, beside: BlockPos, item: i16) -> bool {
         let dimension = self.players[&id].body.dimension;
         let world = self.world(dimension);
-        let is_tnt = world.block(pos).id() == blocks::TNT;
+        let is_tnt = world.block(pos).id() == blocks::TNT && !rules().basics.digging_lights_tnt;
         if !is_tnt && !world.block(beside).is_air() {
             return false;
         }

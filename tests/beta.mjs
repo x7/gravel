@@ -1,10 +1,10 @@
 import { Server, check, near, run, sleep, until } from './harness.mjs';
-import { isBeta, isEarly } from './old_client.mjs';
+import { isBeta, isEarly, isSixth } from './old_client.mjs';
 import { OldBot, at, hold, stack, stand } from './old_bot.mjs';
 
 const version = process.argv[2] ?? 'b1.8.1';
 const beta = isBeta(version);
-const server = new Server(`beta ${version}`, 25770 + ['1.0', 'b1.8.1', 'b1.7.3'].indexOf(version), {
+const server = new Server(`beta ${version}`, 25770 + ['1.0', 'b1.8.1', 'b1.7.3', 'b1.6.6'].indexOf(version), {
     top: { version, gamemode: 'survival', difficulty: 'normal' }
 });
 server.speaks = version;
@@ -101,9 +101,9 @@ const scenarios = [
         await stand(server, alice, 60.5, 4, 0.5);
         const { entityId } = await alice.next('spawn_entity_living', () => server.command('summon Enderman 68.5 4 6.5'));
         const from = alice.log.length;
-        await sleep(4500);
-        const flags = heard(alice, from, 'entity_metadata', data => data.entityId === entityId);
-        const burns = flags.some(([, { metadata }]) => metadata.some(({ key, value }) => key === 0 && value & 1));
+        const burning = ({ key, value }) => key === 0 && value & 1;
+        const flames = () => heard(alice, from, 'entity_metadata', data => data.entityId === entityId && data.metadata.some(burning));
+        const burns = await until(() => flames().length > 0, 'flames', pick(15000, 4500)).catch(() => false);
         check(burns === beta, `burns ${burns}`);
     }],
     ['boats survive a crash only in beta', async () => {
@@ -132,6 +132,10 @@ const scenarios = [
         await sleep(300);
         check(await is(99, 6, 2, 'air') === beta, 'fence in the air');
         await alice.next('block_change', () => alice.use(100, 3, 2, 1, stack(85, 5)), data => at(data, 100, 4, 2));
+        if(isSixth(version)) {
+            return;
+        }
+
         await alice.next('block_change', () => alice.use(100, 4, 2, 1, stack(85, 5)), data => at(data, 100, 5, 2));
     }],
     ['stairs and shelves fall apart in beta', async () => {
@@ -151,6 +155,7 @@ const scenarios = [
         const told = await alice.next('experience', () => server.command('xp 5 Alice'));
         check(told.totalExperience === 5, JSON.stringify(told));
         check(!beta || told.points === 5 && told.level === 0, JSON.stringify(told));
+        await server.command('difficulty peaceful');
         await server.command('gamemode 1 Alice');
         alice.client.write('set_creative_slot', { slot: 36, item: stack(41, 7) });
         await sleep(100);

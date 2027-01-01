@@ -67,7 +67,8 @@ impl World {
             blocks::TORCH | blocks::REDSTONE_TORCH | blocks::UNLIT_REDSTONE_TORCH => {
                 let face = attached_face(state);
                 let flipped = below.is_stairs() && below.meta() & 4 != 0;
-                let post = below.is_fence() || flipped || rules().handling.torch_posts.contains(&below.id());
+                let fence = below.is_fence() && !rules().basics.bare_fences;
+                let post = fence || flipped || rules().handling.torch_posts.contains(&below.id());
                 self.holds(pos, face) || face == Face::Down && post
             }
             blocks::LEVER => self.holds(pos, lever_face(state)),
@@ -158,7 +159,10 @@ impl World {
                 let below = self.block(pos.down());
                 let picky = state.is_fence_gate() || state.is_fence() && rules().olden.early_fences;
 
-                !picky || below.is_solid() || state.is_fence() && below.is_fence()
+                let stacked = state.is_fence() && below.is_fence();
+                let refused = stacked && rules().basics.bare_fences;
+
+                !picky || !refused && (below.is_solid() || stacked)
             }
         }
     }

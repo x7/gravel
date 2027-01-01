@@ -884,7 +884,7 @@ impl Game {
             return;
         }
 
-        let wild = matches!(mob.kind, MobKind::Bat | MobKind::Squid);
+        let wild = mob.kind == MobKind::Bat || mob.kind == MobKind::Squid && !rules().wild.squids_stay;
         let strays = rules().wild.vanishing.contains(&mob.kind) && entity.body.age > rules().wild.vanishing_after;
         let hostile = mob.is_monster() || wild || strays;
         let kept = mob.persistent || mob.owner.is_some() || mob.leash.is_some() || entity.body.rider.is_some();

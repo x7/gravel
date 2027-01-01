@@ -291,7 +291,8 @@ impl Noise {
 
 fn opacity(id: u16) -> u8 {
     match id {
-        LEAVES | LEAVES2 | WEB => 1,
+        WEB => !rules().basics.woolly_webs as u8,
+        LEAVES | LEAVES2 => 1,
         FLOWING_WATER | WATER | ICE => 3,
         AIR | SAPLING | GLASS | BED | GOLDEN_RAIL | DETECTOR_RAIL | STICKY_PISTON => 0,
         FLOWING_LAVA | LAVA => 0,
@@ -323,6 +324,10 @@ fn emitted_light(id: u16, listed: u8) -> u8 {
 fn is_cube(id: u16) -> bool {
     let state = BlockState::new(id, 0);
     let full = !state.is_stairs() && !state.is_slab() && !matches!(id, FARMLAND | SOUL_SAND);
+
+    if id == WEB {
+        return rules().basics.woolly_webs;
+    }
 
     full && opacity(id) == 15 && !matches!(id, REDSTONE_BLOCK)
 }
@@ -389,6 +394,8 @@ fn load() -> Vec<Option<BlockInfo>> {
     for (id, hardness) in version::current().data.own_hardness {
         if let Some(block) = &mut ret[*id as usize] {
             block.hardness = Some(*hardness);
+            block.needs_tool &= *hardness > 0.0;
+            block.resistance = [block.resistance, 0.0][(*hardness == 0.0) as usize];
         }
     }
 
@@ -417,7 +424,7 @@ mod tests {
     use super::*;
     use crate::data::items;
 
-    const BEFORE_1_4: [&str; 7] = ["1.3.2", "1.2.5", "1.2.3", "1.1", "1.0", "b1.8.1", "b1.7.3"];
+    const BEFORE_1_4: [&str; 8] = ["1.3.2", "1.2.5", "1.2.3", "1.1", "1.0", "b1.8.1", "b1.7.3", "b1.6.6"];
 
     fn speed(tool: i16, block: u16) -> f32 {
         BlockState::new(block, 0).info().speeds.get(&tool).copied().unwrap_or(1.0)

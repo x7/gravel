@@ -1,5 +1,5 @@
 mod incoming;
-mod wire;
+pub mod wire;
 
 use super::{Basics, Data, Ground, Missing, MobLoot, Rules, Version, Wild, b1_8, with};
 use crate::data::blocks::STONE_SLAB;
@@ -22,7 +22,7 @@ const fn prowler(kind: MobKind) -> Herd {
     herd(kind, 10, FEW)
 }
 
-const RULES: Rules = Rules {
+pub const RULES: Rules = Rules {
     missing_commands: Missing {
         names: &["gamemode", "defaultgamemode", "xp", "effect", "enchant"],
         newer: Some(&b1_8::RULES.missing_commands),
@@ -36,7 +36,11 @@ const RULES: Rules = Rules {
         answers_keep_alive: false,
         chests_turn: false,
         fences_hold_plates: false,
-        placed_leaves: 8,
+        placed_leaves: |kind| kind | 8,
+        bare_fences: false,
+        woolly_webs: false,
+        digging_lights_tnt: false,
+        dust_ignores_repeaters: false,
         cake: 3,
         arrow_damage: Some(4),
     },
@@ -86,7 +90,7 @@ const RULES: Rules = Rules {
     ..b1_8::RULES
 };
 
-const DATA: Data = Data {
+pub const DATA: Data = Data {
     unknown_ids: &[97..=199, 360..=1000, 2258..=2267],
     own_foods: &[
         (items::APPLE, 4, 0.0),
