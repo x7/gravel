@@ -298,12 +298,13 @@ impl MobKind {
 
 impl Mob {
     pub fn new(kind: MobKind, random: &mut Random) -> Self {
+        let colorful = !rules().dawn.sheep_come_in_gray;
         let color = match random.below(100) {
             0..=4 => 15,
             5..=9 => 7,
             10..=14 => 8,
-            15..=17 => 12,
-            18 => 6,
+            15..=17 if colorful => 12,
+            _ if colorful && random.below(500) == 0 => 6,
             _ => 0,
         };
 
@@ -590,6 +591,7 @@ impl Mob {
                 ret.push((Field::Main, Meta::Byte([-1, 1][(self.fuse >= 0) as usize])));
                 ret.push((Field::Second, Meta::Byte(self.variant as i8)));
             }
+            MobKind::Slime if rules().dawn.slimes_hide_their_size => {}
             MobKind::Slime | MobKind::MagmaCube => ret.push((Field::Main, Meta::Byte(self.size as i8))),
             MobKind::Skeleton => ret.push((Field::Bones, Meta::Byte(self.variant as i8))),
             MobKind::Rabbit => ret.push((Field::Third, Meta::Byte(self.variant as i8))),
@@ -777,6 +779,18 @@ impl Mob {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pink_sheep_are_rare() {
+        let mut random = Random::new(7);
+        let flock: Vec<u8> = (0..50_000).map(|_| Mob::new(MobKind::Sheep, &mut random).color).collect();
+        let count = |color| flock.iter().filter(|own| **own == color).count();
+        let colorful = !rules().dawn.sheep_come_in_gray;
+
+        assert!((2_300..2_700).contains(&count(15)));
+        assert_eq!((1_350..1_650).contains(&count(12)), colorful);
+        assert_eq!((55..110).contains(&count(6)), colorful);
+    }
 
     #[test]
     fn mobs_drop_only_known_items() {

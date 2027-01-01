@@ -29,6 +29,8 @@ const scenarios = [
     }],
     ['a second player shows up', async () => {
         bob = await server.bot('Bob');
+        await server.command('tp Alice 0.5 4 0.5');
+        await server.command('tp Bob 0.5 4 0.5');
         await until(() => alice.players.Bob?.entity, 'Alice sees Bob');
         await until(() => bob.players.Alice?.entity, 'Bob sees Alice');
     }],

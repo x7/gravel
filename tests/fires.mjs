@@ -2,7 +2,7 @@ import { Server, check, run, sleep, until } from './harness.mjs';
 import { PROTOCOLS, isFifth, isFourth, isOne } from './old_client.mjs';
 import { OldBot, at, stand } from './old_bot.mjs';
 
-const VERSIONS = ['1.7.10', '1.6.4', '1.2.5', '1.1', 'b1.6.6', 'b1.5_01', 'b1.4_01'];
+const VERSIONS = ['1.7.10', '1.6.4', '1.2.5', '1.1', 'b1.6.6', 'b1.5_01', 'b1.4_01', 'b1.3_01'];
 const version = process.argv[2] ?? '1.6.4';
 const server = new Server(`fires ${version}`, 25820 + VERSIONS.indexOf(version), {
     top: { version, gamemode: 'survival', difficulty: 'normal' }

@@ -100,6 +100,7 @@ pub const RULES: Rules = Rules {
     anvil: anvil::work_on,
     trades: Market::Luck(&trades::JOBS),
     repriced: &[],
+    dawn: v1_8_9::RULES.dawn,
     bare: v1_8_9::RULES.bare,
     early: v1_8_9::RULES.early,
     basics: v1_8_9::RULES.basics,

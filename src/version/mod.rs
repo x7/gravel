@@ -1,3 +1,4 @@
+mod b1_3;
 mod b1_4;
 mod b1_5;
 mod b1_6;
@@ -103,7 +104,8 @@ pub struct Version {
     pub rules: Rules,
 }
 
-pub static ALL: [&Version; 22] = [
+pub static ALL: [&Version; 23] = [
+    &b1_3::VERSION,
     &b1_4::VERSION,
     &b1_5::VERSION,
     &b1_6::VERSION,
@@ -246,6 +248,7 @@ pub enum Copies {
 
 pub struct Handling {
     pub simple_dispensers: bool,
+    pub spawn_reach: fn(i32) -> i32,
     pub repeaters_lock: bool,
     pub beacon_step: f64,
     pub springs_stack: bool,
@@ -359,6 +362,7 @@ pub struct Basics {
     pub dust_ignores_repeaters: bool,
     pub cake: i32,
     pub arrow_damage: Option<i32>,
+    pub people_land_on_leaves: bool,
 }
 
 pub struct Early {
@@ -378,10 +382,12 @@ pub struct Early {
     pub boats_bob: bool,
     pub riders_land_softly: bool,
     pub one_world: bool,
+    pub beds_speak_for_themselves: bool,
 }
 
 pub struct Bare {
     pub skies_stay_clear: bool,
+    pub people_land_on_water: bool,
     pub one_sapling: bool,
     pub leaves_wait_marked: bool,
     pub seeds_need_a_farmer: bool,
@@ -391,6 +397,12 @@ pub struct Bare {
     pub nobody_times_flight: bool,
     pub snow_bears_nothing: bool,
     pub current_push: f64,
+}
+
+pub struct Dawn {
+    pub beds_forget: bool,
+    pub sheep_come_in_gray: bool,
+    pub slimes_hide_their_size: bool,
 }
 
 pub struct Wild {
@@ -538,6 +550,7 @@ pub struct Rules {
     pub anvil: fn(&ItemStack, Option<&ItemStack>, Option<&str>, bool) -> Option<Work>,
     pub trades: Market,
     pub repriced: &'static [Deal],
+    pub dawn: Dawn,
     pub bare: Bare,
     pub early: Early,
     pub basics: Basics,

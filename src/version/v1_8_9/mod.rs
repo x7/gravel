@@ -2,7 +2,7 @@ mod incoming;
 pub mod wire;
 
 use super::{
-    Aimed, Archery, Bare, Basics, Copies, Data, Early, Gear, Ground, Handling, Missing, Olden, Pace, Place, Rare,
+    Aimed, Archery, Bare, Basics, Copies, Data, Dawn, Early, Gear, Ground, Handling, Missing, Olden, Pace, Place, Rare,
     Rooms, Rules, Vein, Version, Wild,
 };
 use crate::data::blocks::{self, BlockState};
@@ -85,8 +85,14 @@ pub const RULES: Rules = Rules {
     anvil: anvil::work_on,
     trades: Market::Careers,
     repriced: &[],
+    dawn: Dawn {
+        beds_forget: false,
+        sheep_come_in_gray: false,
+        slimes_hide_their_size: false,
+    },
     bare: Bare {
         skies_stay_clear: false,
+        people_land_on_water: false,
         one_sapling: false,
         leaves_wait_marked: false,
         seeds_need_a_farmer: false,
@@ -114,6 +120,7 @@ pub const RULES: Rules = Rules {
         boats_bob: false,
         riders_land_softly: false,
         one_world: false,
+        beds_speak_for_themselves: false,
     },
     basics: Basics {
         hunger: true,
@@ -130,8 +137,10 @@ pub const RULES: Rules = Rules {
         dust_ignores_repeaters: false,
         cake: 2,
         arrow_damage: None,
+        people_land_on_leaves: false,
     },
     handling: Handling {
+        spawn_reach: |protection| (protection - 6).max(5),
         simple_dispensers: false,
         repeaters_lock: true,
         beacon_step: 10.0,

@@ -1,9 +1,9 @@
 import { Server, check, run, sleep, until } from './harness.mjs';
 import { OldBot, at, hold, speakLike, stack, stand } from './old_bot.mjs';
-import { PROTOCOLS, isBeta, isEarly, isFive, isFour, isOne, isSixth, isThree, isTwo } from './old_client.mjs';
+import { PROTOCOLS, isBeta, isEarly, isFifth, isFive, isFour, isFourth, isOldest, isOne, isSixth, isThree, isTwo } from './old_client.mjs';
 
 const part = Number(process.argv[2] ?? 0);
-const version = ['1.7.10', '1.7.5', '1.6.4', '1.6.1', '1.5.2', '1.4.7', '1.4.2', '1.3.2', '1.2.5', '1.2.3', '1.1', '1.0', 'b1.8.1', 'b1.7.3', 'b1.6.6', 'b1.5_01', 'b1.4_01'][Math.floor(part / 2)];
+const version = ['1.7.10', '1.7.5', '1.6.4', '1.6.1', '1.5.2', '1.4.7', '1.4.2', '1.3.2', '1.2.5', '1.2.3', '1.1', '1.0', 'b1.8.1', 'b1.7.3', 'b1.6.6', 'b1.5_01', 'b1.4_01', 'b1.3_01'][Math.floor(part / 2)];
 const ancient = Boolean(PROTOCOLS[version]);
 const four = isFour(version);
 const WAKES = ancient ? 3 : 2;
@@ -18,8 +18,11 @@ const { client } = alice;
 
 const place = (...lines) => server.process.stdin.write(`${lines.join('\n')}\n`);
 const oldest = isOne(version);
-const DARK = oldest ? ['golden_rail', 0] : ['redstone_lamp', 0];
-const LIT = oldest ? ['golden_rail', 8] : ['lit_redstone_lamp', 0];
+const fourth = isFourth(version);
+const lamps = [['redstone_lamp', 0, 'lit_redstone_lamp', 0], ['golden_rail', 0, 'golden_rail', 8], ['iron_door', 0, 'iron_door', 4]];
+const [dark, darkMeta, lit, litMeta] = lamps[Number(oldest) + Number(fourth)];
+const DARK = [dark, darkMeta];
+const LIT = [lit, litMeta];
 const row = (from, to, line) => Array.from({ length: to - from + 1 }, (_, idx) => line(from + idx));
 
 async function is(x, y, z, block, meta = -1) {
@@ -42,6 +45,13 @@ const becomes = (x, y, z, block, meta) => until(() => is(x, y, z, block, meta), 
 const spawns = name => (kind, action, limit) => alice.next(name, action, ({ type }) => type === kind, limit);
 const object = spawns('spawn_entity');
 const mob = spawns('spawn_entity_living');
+
+async function lamp(x, y, z) {
+    await server.command(`setblock ${x} ${y} ${z} ${DARK[0]}`);
+    if(fourth) {
+        await server.command(`setblock ${x} ${y + 1} ${z} ${DARK[0]} 8`);
+    }
+}
 
 async function brew(ingredient, damage) {
     const window = alice.window;
@@ -107,7 +117,7 @@ const play = [
         await server.command('setblock 1 4 31 redstone_wire');
         await server.command('setblock 2 4 31 unpowered_repeater 1');
         await server.command(`setblock 3 4 31 ${four ? 'redstone_wire' : 'unpowered_comparator 1'}`);
-        await server.command(`setblock 4 4 31 ${DARK[0]}`);
+        await lamp(4, 4, 31);
         alice.use(0, 4, 31, 1);
         await becomes(1, 4, 31, 'redstone_wire', 15);
         await becomes(4, 4, 31, ...LIT);
@@ -116,7 +126,7 @@ const play = [
     }],
     ['a pressure plate and a button work', async () => {
         await server.command('setblock 10 4 31 stone_pressure_plate');
-        await server.command(`setblock 11 4 31 ${DARK[0]}`);
+        await lamp(11, 4, 31);
         await stand(server, alice, 10.5, 4, 31.5);
         await becomes(11, 4, 31, ...LIT);
         await stand(server, alice, 13.5, 4, 29.5);
@@ -152,7 +162,11 @@ const play = [
         await server.command('setblock 30 4 31 bed 8');
         await stand(server, alice, 31.5, 4, 30.5);
         await server.command('time set 1000');
-        await alice.next('chat', () => alice.use(30, 4, 30, 1), ({ message }) => /night/.test(message));
+        const from = alice.log.length;
+        alice.use(30, 4, 30, 1);
+        await sleep(300);
+        const answers = alice.log.slice(from).filter(([name]) => name === 'chat' || name === 'bed');
+        check(answers.length === Number(!isFifth(version)) && answers.every(([, { message }]) => /night/.test(message)), JSON.stringify(answers));
         await server.command('time set 14000');
         await alice.next('bed', () => alice.use(30, 4, 30, 1), ({ entityId }) => entityId === alice.id);
         await alice.next('animation', () => {}, ({ entityId, animation }) => entityId === alice.id && animation === WAKES, 9000);
@@ -160,7 +174,8 @@ const play = [
         check(Math.abs(Number(time)) % 24000 < 1000, `it is ${time}`);
         await alice.next('update_health', () => server.command('kill Alice'), ({ health }) => health <= 0);
         await alice.next('position', () => client.write('client_command', RESPAWN));
-        check(Math.hypot(alice.pos.x - 30.5, alice.pos.z - 30.5) < 4, JSON.stringify(alice.pos));
+        const home = isOldest(version) ? Math.hypot(alice.pos.x, alice.pos.z) < 20 : alice.pos.x === 29.5 && alice.pos.z === 30.5;
+        check(home, JSON.stringify(alice.pos));
     }],
     ['commands answer', async () => {
         const lines = [
@@ -324,8 +339,10 @@ const living = [
 ];
 
 const NOT_IN_BETA = ['brews a speed potion', 'breeds cows', 'meets the dragon in the end'];
+const NOT_IN_1_4 = ['rides a minecart on powered rails'];
+const NOT_IN_1_3 = ['tames a wolf and saddles a horse'];
 const NOT_IN_1_6 = ['pushes and pulls with pistons', 'a piston moves twelve blocks, not thirteen'];
-const unknown = [...isThree(version) ? ['fights a wither'] : [], ...isTwo(version) ? ['a tripwire powers its hooks'] : [], ...isBeta(version) ? NOT_IN_BETA : [], ...isSixth(version) ? NOT_IN_1_6 : []];
+const unknown = [...isThree(version) ? ['fights a wither'] : [], ...isTwo(version) ? ['a tripwire powers its hooks'] : [], ...isBeta(version) ? NOT_IN_BETA : [], ...isSixth(version) ? NOT_IN_1_6 : [], ...fourth ? NOT_IN_1_4 : [], ...isOldest(version) ? NOT_IN_1_3 : []];
 const scenarios = [play, living][part % 2].filter(([name]) => !unknown.includes(name));
 const failed = await run(`old play ${version}`, scenarios);
 const broken = alice.log.filter(([name]) => name === 'error' || name === 'kick_disconnect');

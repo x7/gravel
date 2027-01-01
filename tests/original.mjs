@@ -1,9 +1,9 @@
 import { connect } from 'node:net';
-import { Server, check, run, sleep } from './harness.mjs';
+import { Server, check, run, sleep, until } from './harness.mjs';
 import { isBeta, isEarly, isFifth, isFourth, isTwo } from './old_client.mjs';
 import { OldBot, hold, stack, stand } from './old_bot.mjs';
 
-const VERSIONS = ['1.6.4', '1.2.5', '1.0', 'b1.8.1', 'b1.7.3', 'b1.5_01', 'b1.4_01'];
+const VERSIONS = ['1.6.4', '1.2.5', '1.0', 'b1.8.1', 'b1.7.3', 'b1.5_01', 'b1.4_01', 'b1.3_01'];
 const version = process.argv[2] ?? 'b1.5_01';
 const [beta, early, fifth, fourth] = [isBeta, isEarly, isFifth, isFourth].map(matches => matches(version));
 const server = new Server(`original ${version}`, 25840 + VERSIONS.indexOf(version), {
@@ -49,7 +49,7 @@ const is = async (x, y, z, block, meta = -1) => {
 
 const scenarios = [
     ['nobody is told about their own arrival', async () => {
-        check(lines(alice, 'joined the game') === 1, 'alice hears of bob');
+        await until(() => lines(alice, 'joined the game') === 1, 'alice hears of bob');
         check(lines(bob, 'joined the game') === 0, 'bob hears of himself');
     }],
     ['a greeting may come in pieces', async () => {

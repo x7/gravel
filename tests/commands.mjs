@@ -165,6 +165,20 @@ const scenarios = [
         await run_('worldborder damage amount 0.2');
         await run_('worldborder damage buffer 5');
     }],
+    ['people come back inside the border', async () => {
+        await run_('worldborder set 6');
+        for(let idx = 0; idx < 6; idx++) {
+            const back = new Promise(done => bob.once('respawn', done));
+            await run_('kill Bob');
+            await Promise.race([back, sleep(3000)]);
+            await until(() => bob.health > 0, 'back alive');
+            await sleep(200);
+            const { x, z } = bob.entity.position;
+            check(Math.max(Math.abs(x), Math.abs(z)) < 3, `${x} ${z}`);
+        }
+
+        await run_('worldborder set 60000000');
+    }],
     ['a beacon gives its effect', async () => {
         await run_('fill 29 4 29 31 4 31 iron_block');
         await run_('setblock 30 5 30 beacon 0 replace {Primary:1}', /Placed/);

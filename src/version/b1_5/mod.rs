@@ -28,6 +28,7 @@ pub const RULES: Rules = Rules {
         boats_bob: true,
         riders_land_softly: true,
         one_world: true,
+        beds_speak_for_themselves: true,
     },
     basics: Basics {
         woolly_webs: false,

@@ -3,7 +3,7 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use super::position::BlockPos;
+use super::position::{BlockPos, Vec3};
 use crate::config::World as WorldConfig;
 use crate::game::people;
 use crate::nbt::{self, Compound, Tag};
@@ -57,6 +57,10 @@ impl Border {
         self.size = [target, self.size][(seconds > 0) as usize];
         self.target = target;
         self.time_left = seconds * 20;
+    }
+
+    pub fn room(&self, pos: Vec3) -> f64 {
+        self.size / 2.0 - (pos.x - self.x).abs().max((pos.z - self.z).abs())
     }
 }
 

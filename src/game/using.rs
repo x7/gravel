@@ -13,6 +13,7 @@ use crate::net::codec::PacketReader;
 use crate::text;
 use crate::version::{rules, wire};
 use crate::world::Dimension;
+use crate::world::aabb::Aabb;
 use crate::world::position::{BlockPos, Face, Vec3};
 use crate::{fire, refused, values};
 
@@ -478,24 +479,23 @@ impl Game {
             return self.blow_up_bed(dimension, pos, head);
         }
 
-        let spot = player.body.pos;
+        if self.world(dimension).block(head).meta() & 4 != 0 {
+            return self.deny_sleep(id, "This bed is occupied");
+        }
+
+        let gap = player.body.pos - head.corner();
+        let far = gap.x.abs() > 3.0 || gap.y.abs() > 2.0 || gap.z.abs() > 3.0;
         let night = self.is_night() || self.level.thundering;
-        let occupied = self.world(dimension).block(head).meta() & 4 != 0;
-        let monsters = self.entities.values().any(|entity| {
-            let gap = entity.body.pos - head.center();
-            let hostile = entity.mob().is_some_and(|mob| mob.info().hostile);
-            hostile && entity.body.dimension == dimension && gap.horizontal() < 8.0 && gap.y.abs() < 5.0
-        });
-        let gap = spot - head.center();
-        let refusal = match (night, occupied, gap.horizontal() > 3.5 || gap.y.abs() > 2.5, monsters) {
-            (false, ..) => Some("You can only sleep at night"),
-            (_, true, ..) => Some("This bed is occupied"),
-            (_, _, true, _) => Some("You may not rest now, the bed is too far away"),
-            (_, _, _, true) => Some("You may not rest now, there are monsters nearby"),
-            _ => None,
-        };
-        if let Some(refusal) = refusal {
-            return self.players[&id].tell(refusal);
+        if !night {
+            return self.deny_sleep(id, "You can only sleep at night");
+        }
+
+        if far {
+            return;
+        }
+
+        if !rules().olden.beds_bring_nightmares && self.monsters_lurk(dimension, head) {
+            return self.deny_sleep(id, "You may not rest now, there are monsters nearby");
         }
 
         if refused!(self, "bed_enter", id, Spot(dimension, head)) {
@@ -505,11 +505,26 @@ impl Game {
         let block = self.world(dimension).block(head);
         self.set_quietly(dimension, head, block.with_meta(block.meta() | 4));
         let player = self.players.get_mut(&id).unwrap();
-        player.bed = Some(head);
         player.sleeping = Some(head);
         player.sleep_ticks = 0;
         player.body.pos = head.corner() + Vec3::new(0.5, 0.6875, 0.5);
         self.send_viewers(id, true, wire().use_bed(id, head));
+    }
+
+    fn deny_sleep(&self, id: i32, excuse: &str) {
+        if !rules().early.beds_speak_for_themselves {
+            self.players[&id].tell(excuse);
+        }
+    }
+
+    fn monsters_lurk(&self, dimension: Dimension, bed: BlockPos) -> bool {
+        let corner = bed.corner();
+        let near = Aabb::new(corner, corner).grown(8.0, 5.0, 8.0);
+
+        self.entities.values().any(|entity| {
+            let hostile = entity.mob().is_some_and(|mob| mob.info().hostile);
+            hostile && entity.body.dimension == dimension && entity.body.aabb().intersects(&near)
+        })
     }
 
     fn blow_up_bed(&mut self, dimension: Dimension, pos: BlockPos, head: BlockPos) {
@@ -529,20 +544,26 @@ impl Game {
     pub fn bed_exit(&mut self, bed: BlockPos) -> Option<Vec3> {
         self.load_now(Dimension::Overworld, bed.chunk(), 1);
         let world = self.world(Dimension::Overworld);
-        if world.block(bed).id() != blocks::BED {
+        let state = world.block(bed);
+        if state.id() != blocks::BED {
             return None;
         }
 
-        let spots = (0..75).map(|idx| bed.offset(idx % 5 - 2, idx / 25 - 1, idx / 5 % 5 - 2));
+        let (toes_x, _, toes_z) = horizontal(state.meta() & 3).offset();
+        let mut spots = (0..18).map(|idx| {
+            let half = idx / 9;
+            bed.offset(idx / 3 % 3 - 1 - toes_x * half, 0, idx % 3 - 1 - toes_z * half)
+        });
         let open = |pos: &BlockPos| {
             let clear = |pos: BlockPos| !world.block(pos).blocks_movement() && !world.block(pos).is_liquid();
             world.is_solid_top(pos.down()) && clear(*pos) && clear(pos.up())
         };
-        let closest = spots
-            .filter(open)
-            .min_by_key(|pos| (pos.x - bed.x).pow(2) + (pos.y - bed.y).pow(2) + (pos.z - bed.z).pow(2))?;
 
-        Some(closest.corner() + Vec3::new(0.5, 0.1, 0.5))
+        spots.find(open).map(|spot| spot.corner() + Vec3::new(0.5, 0.1, 0.5))
+    }
+
+    pub fn beside_bed(&mut self, bed: BlockPos) -> Vec3 {
+        self.bed_exit(bed).unwrap_or(bed.corner() + Vec3::new(0.5, 1.1, 0.5))
     }
 
     pub fn write_sign(&mut self, id: i32, pos: BlockPos, lines: [String; 4]) {

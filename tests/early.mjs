@@ -1,11 +1,11 @@
 import { Server, check, near, run, sleep, until } from './harness.mjs';
-import { isEarly, isSixth } from './old_client.mjs';
+import { isEarly, isOldest, isSixth } from './old_client.mjs';
 import { OldBot, at, hold, stack, stand } from './old_bot.mjs';
 
 const version = process.argv[2] ?? 'b1.7.3';
 const early = isEarly(version);
 const part = Number(process.argv[3] ?? 1);
-const server = new Server(`early ${version} ${part}`, 25780 + ['b1.8.1', 'b1.7.3', 'b1.6.6', 'b1.5_01', 'b1.4_01'].indexOf(version) * 2 + part, {
+const server = new Server(`early ${version} ${part}`, 25870 + ['b1.8.1', 'b1.7.3', 'b1.6.6', 'b1.5_01', 'b1.4_01', 'b1.3_01'].indexOf(version) * 2 + part, {
     top: { version, gamemode: 'survival', difficulty: 'normal' }, world: { monsters: true }
 });
 server.speaks = version;
@@ -39,22 +39,15 @@ async function recover() {
     await alice.next('update_health', () => use(alice, stack(322)), ({ health }) => health === 20);
 }
 
-async function lieDown(tries = 4) {
+async function lieDown() {
     await server.command('difficulty peaceful');
     await recover();
     await server.command('time set 14000');
     await server.command('difficulty normal');
     const from = alice.log.length;
-    alice.use(100, 4, 0, 1);
-    await until(() => heard(alice, from, 'bed', () => true).length || heard(alice, from, 'chat', () => true).length, 'an answer from the bed');
-    if(heard(alice, from, 'bed', () => true).length) {
-        return from;
-    }
+    await alice.next('bed', () => alice.use(100, 4, 0, 1));
 
-    const { message } = alice.last('chat');
-    check(tries > 1 && /monsters/.test(message), message);
-
-    return lieDown(tries - 1);
+    return from;
 }
 
 async function sleepOnce(walls) {
@@ -94,7 +87,7 @@ const food = [
         const { health } = await fight(0.5);
         await sleep(5000);
         check(bob.last('update_health').health === health, 'healed alone');
-        const meals = [['cookie', 357, 1], ['bread', 297, 5]];
+        const meals = [['cookie', 357, 1], ['bread', 297, 5]].slice(Number(isOldest(version)));
         let now = health;
         for(const [name, id, points] of meals) {
             await hold(server, bob, name, stack(id));
@@ -118,7 +111,7 @@ const food = [
         await sleep(400);
         const counts = id => heard(alice, from, 'set_slot', ({ item }) => item.blockId === id).map(([, { item }]) => item.itemCount);
         check(counts(297).join() === '1,1,1', `bread ${counts(297)}`);
-        check(counts(357).sort().join() === '4,8,8', `cookies ${counts(357)}`);
+        check(isOldest(version) || counts(357).sort().join() === '4,8,8', `cookies ${counts(357)}`);
         await server.command('clear Alice');
     }],
     ['bows shoot at once for two hearts', async () => {

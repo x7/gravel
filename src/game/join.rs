@@ -141,7 +141,7 @@ impl Game {
         let host = joined.host.clone();
         let id = self.take_entity_id();
         let mode = GameMode::parse(&self.config.gamemode).unwrap_or(GameMode::Survival);
-        let spawn = self.spawn_spot();
+        let spawn = self.landing_spot();
         let mut player = Player::new(id, joined, spawn, mode, self.config.view_distance);
         people::remember(player.profile.uuid, &player.profile.name);
         if let Some(saved) = read_player(&self.folder, player.profile.uuid) {
@@ -234,11 +234,39 @@ impl Game {
     pub fn spawn_spot(&mut self) -> Vec3 {
         let spawn = self.level.spawn.unwrap_or(BlockPos::new(0, 64, 0));
         self.load_now(Dimension::Overworld, spawn.chunk(), 1);
+
+        self.free_above(spawn)
+    }
+
+    fn free_above(&self, spot: BlockPos) -> Vec3 {
         let world = self.world(Dimension::Overworld);
         let blocked = |pos: BlockPos| world.block(pos).blocks_movement() || world.block(pos.up()).blocks_movement();
-        let free = (spawn.y..256).map(|y| BlockPos::new(spawn.x, y, spawn.z)).find(|pos| !blocked(*pos));
+        let free = (spot.y..256).map(|y| BlockPos::new(spot.x, y, spot.z)).find(|pos| !blocked(*pos));
 
-        free.unwrap_or(spawn).middle()
+        free.unwrap_or(spot).middle()
+    }
+
+    pub fn landing_spot(&mut self) -> Vec3 {
+        let spot = self.spawn_spot();
+        if GameMode::parse(&self.config.gamemode) == Some(GameMode::Adventure) {
+            return spot;
+        }
+
+        let room = self.level.border.room(spot).floor().max(1.0) as i32;
+        let reach = (rules().handling.spawn_reach)(self.config.spawn_protection).min(room);
+        let mut stray = || self.random.below(reach * 2) - reach;
+        let column = BlockPos::containing(spot).offset(stray(), 0, stray());
+        self.load_now(Dimension::Overworld, column.chunk(), 1);
+        let world = self.world(Dimension::Overworld);
+        let holds = |pos: &BlockPos| {
+            let state = world.block(*pos);
+            let leafy = state.is_leaves() && !rules().basics.people_land_on_leaves;
+
+            state.blocks_movement() && !leafy || state.is_liquid() && rules().bare.people_land_on_water
+        };
+        let ground = (0..256).rev().map(|y| BlockPos::new(column.x, y, column.z)).find(holds);
+
+        ground.map_or(spot, |pos| self.free_above(pos.up()))
     }
 
     fn travel_line(&self, id: i32, verb: &str) -> String {
@@ -398,7 +426,7 @@ fn load(player: &mut Player, saved: &Compound) {
         }
     }
 
-    if saved.int("SpawnX").is_some() {
+    if saved.int("SpawnX").is_some() && !rules().dawn.beds_forget {
         let axis = |name| saved.int_or(name, 0) as i32;
         let pos = Some(BlockPos::new(axis("SpawnX"), axis("SpawnY"), axis("SpawnZ")));
         match saved.int_or("SpawnForced", 0) {

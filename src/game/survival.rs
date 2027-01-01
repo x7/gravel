@@ -819,7 +819,7 @@ impl Game {
         let had_bed = bed.is_some();
         let bed = bed.and_then(|bed| self.bed_exit(bed));
         let home = player_home(&self.players[&id]);
-        let spot = bed.or(home).unwrap_or_else(|| self.spawn_spot());
+        let spot = bed.or(home).unwrap_or_else(|| self.landing_spot());
         let (difficulty, level_type, seed) = (self.difficulty, self.level_type(), self.level.seed);
         let place = Place {
             dimension: Dimension::Overworld,

@@ -18,6 +18,7 @@ pub struct Fauna {
     pub monsters: &'static [Herd],
     pub nether: &'static [Herd],
     pub fortress: &'static [Herd],
+    pub farm: &'static [Herd],
     pub slime_ceiling: i32,
     pub slimes_like_swamps: bool,
     pub snow_feeds_animals: bool,
@@ -56,6 +57,13 @@ pub const MODERN: Fauna = Fauna {
         herd(MobKind::Skeleton, 10, FEW),
         herd(MobKind::MagmaCube, 3, FEW),
     ],
+    farm: &[
+        herd(MobKind::Sheep, 12, FEW),
+        herd(MobKind::Rabbit, 10, [3, 3]),
+        herd(MobKind::Pig, 10, FEW),
+        herd(MobKind::Chicken, 10, FEW),
+        herd(MobKind::Cow, 8, FEW),
+    ],
     slime_ceiling: 40,
     slimes_like_swamps: true,
     snow_feeds_animals: false,
@@ -64,14 +72,6 @@ pub const MODERN: Fauna = Fauna {
 
 const ENDERMEN: &[Herd] = &[herd(MobKind::Enderman, 10, FEW)];
 const OCELOT: Herd = herd(MobKind::Ocelot, 20, [1, 1]);
-
-const FARM: [Herd; 5] = [
-    herd(MobKind::Sheep, 12, FEW),
-    herd(MobKind::Rabbit, 10, [3, 3]),
-    herd(MobKind::Pig, 10, FEW),
-    herd(MobKind::Chicken, 10, FEW),
-    herd(MobKind::Cow, 8, FEW),
-];
 
 pub fn monsters(biome: u8) -> Vec<Herd> {
     let fauna = &rules().wild.fauna;
@@ -87,7 +87,7 @@ pub fn animals(biome: u8) -> Vec<Herd> {
     let fauna = &rules().wild.fauna;
     if fauna.animals_everywhere {
         let wolves = matches!(biome, FOREST | TAIGA).then_some(herd(MobKind::Wolf, 2, FEW));
-        return FARM.into_iter().chain(wolves).collect();
+        return fauna.farm.iter().copied().chain(wolves).collect();
     }
 
     let extra = match biome {
@@ -102,7 +102,7 @@ pub fn animals(biome: u8) -> Vec<Herd> {
         _ => None,
     };
 
-    FARM.into_iter().chain(extra).collect()
+    fauna.farm.iter().copied().chain(extra).collect()
 }
 
 pub fn nether(on_bricks: bool) -> &'static [Herd] {
@@ -163,7 +163,7 @@ mod tests {
 
     #[test]
     fn early_beta_has_animals_in_deserts_and_wolves_in_forests() {
-        let early = ["b1.4_01", "b1.5_01", "b1.6.6", "b1.7.3"].contains(&current().name);
+        let early = ["b1.3_01", "b1.4_01", "b1.5_01", "b1.6.6", "b1.7.3"].contains(&current().name);
         let wolves = |biome: u8| animals(biome).iter().any(|herd| herd.kind == MobKind::Wolf);
         assert_eq!(animals(DESERT).is_empty(), !early);
         assert!(wolves(FOREST) && wolves(TAIGA) && !wolves(PLAINS));

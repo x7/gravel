@@ -4,12 +4,12 @@ import { gunzipSync, inflateSync } from 'node:zlib';
 import protocol from 'minecraft-protocol';
 import nbt from 'prismarine-nbt';
 import { Server, check, near, run, sleep, until } from './harness.mjs';
-import { PROTOCOLS, isBeta, isEarly, isFifth, isFive, isFourth, isOne, isThree, isTwo, pingOld } from './old_client.mjs';
+import { PROTOCOLS, isBeta, isEarly, isFifth, isFive, isFourth, isOldest, isOne, isThree, isTwo, pingOld } from './old_client.mjs';
 import { OldBot, at, hold, speakLike, stack, stand } from './old_bot.mjs';
 
 const REFUSED = /Unknown command|There is no|not a mob|cannot/i;
 
-const VERSIONS = ['1.7.10', '1.7.5', '1.6.4', '1.6.2', '1.6.1', '1.5.2', '1.5.1', '1.4.7', '1.4.5', '1.4.3', '1.4.2', '1.3.2', '1.2.5', '1.2.3', '1.1', '1.0', 'b1.8.1', 'b1.7.3', 'b1.6.6', 'b1.5_01', 'b1.4_01'];
+const VERSIONS = ['1.7.10', '1.7.5', '1.6.4', '1.6.2', '1.6.1', '1.5.2', '1.5.1', '1.4.7', '1.4.5', '1.4.3', '1.4.2', '1.3.2', '1.2.5', '1.2.3', '1.1', '1.0', 'b1.8.1', 'b1.7.3', 'b1.6.6', 'b1.5_01', 'b1.4_01', 'b1.3_01'];
 const version = process.argv[2] ?? '1.7.10';
 const byName = version !== '1.7.10';
 const ancient = Boolean(PROTOCOLS[version]);
@@ -367,7 +367,7 @@ const scenarios = [
         const wolf = nearby.find(({ id }) => id === 'Wolf');
         check(nearby.some(({ id }) => id === 'Creeper'), 'monsters stay when everyone leaves');
         const people = ['world/playerdata', 'world/players'][Number(byName)];
-        check(byName ? wolf.Owner === 'Alice' : wolf.OwnerUUID?.length === 36, JSON.stringify(wolf));
+        check(isOldest(version) || (byName ? wolf.Owner === 'Alice' : wolf.OwnerUUID?.length === 36), JSON.stringify(wolf));
         check(existsSync(join(server.folder, people)) && existsSync(join(server.folder, 'world/level.dat')), people);
         check(!byName || existsSync(join(server.folder, people, 'Alice.dat')), 'Alice.dat');
         check(!byName || existsSync(join(server.folder, 'world/stats/Alice.json')), 'Alice.json');
@@ -385,6 +385,6 @@ const scenarios = [
     }]
 ];
 
-const unknown = [...isFourth(version) ? ['counts what the client asks for'] : [], ...isFifth(version) ? ['goes to the nether and back'] : [], ...three ? UNKNOWN_IN_1_3 : [], ...isTwo(version) ? UNKNOWN_IN_1_2 : [], ...isBeta(version) ? UNKNOWN_IN_BETA : [], ...isEarly(version) ? UNKNOWN_IN_EARLY : []];
+const unknown = [...isFourth(version) ? ['counts what the client asks for'] : [], ...isFifth(version) ? ['goes to the nether and back'] : [], ...three ? UNKNOWN_IN_1_3 : [], ...isTwo(version) ? UNKNOWN_IN_1_2 : [], ...isBeta(version) ? UNKNOWN_IN_BETA : [], ...isEarly(version) ? UNKNOWN_IN_EARLY : [], ...isOldest(version) ? ['tames a wolf'] : []];
 const known = scenarios.filter(([name]) => !unknown.includes(name));
 process.exit(await run(`old ${version}`, known));

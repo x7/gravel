@@ -261,7 +261,7 @@ impl Game {
 
         self.award(id, "theEnd");
         if from == Dimension::End {
-            let spot = self.spawn_spot();
+            let spot = self.landing_spot();
             self.go_to(id, Dimension::Overworld, spot, "END_PORTAL");
             return;
         }

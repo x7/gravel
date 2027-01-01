@@ -23,7 +23,8 @@ fn find(random: &mut dyn Dice) -> Option<ItemStack> {
         9 => 10,
         _ => 1,
     };
-    if odds > 1 && random.below(odds) != 0 {
+    let missing = kind == 10 && !items::exists(items::COOKIE);
+    if missing || odds > 1 && random.below(odds) != 0 {
         return None;
     }
 

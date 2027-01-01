@@ -8,7 +8,6 @@ use crate::data::blocks::{self, BlockState};
 use crate::net::packets;
 use crate::version::{rules, wire};
 use crate::world::generator::climate;
-use crate::world::level::Border;
 use crate::world::position::{BlockPos, ChunkPos, Vec3};
 use crate::world::{Dimension, World};
 use crate::{fire, refused};
@@ -237,26 +236,16 @@ impl Game {
             border.time_left -= 1;
         }
 
-        let Border {
-            x,
-            z,
-            size,
-            damage,
-            buffer,
-            ..
-        } = *border;
+        let border = *border;
         let outside: Vec<(i32, f64)> = self
             .players
             .values()
             .filter(|player| player.mode.is_vulnerable() && player.is_alive())
-            .map(|player| {
-                let gap = (player.body.pos.x - x).abs().max((player.body.pos.z - z).abs()) - size / 2.0;
-                (player.id(), gap - buffer)
-            })
-            .filter(|(_, gap)| *gap > 0.0 && damage > 0.0)
+            .map(|player| (player.id(), -border.room(player.body.pos) - border.buffer))
+            .filter(|(_, gap)| *gap > 0.0 && border.damage > 0.0)
             .collect();
         for (id, gap) in outside {
-            self.hurt(id, Damage::plain(Cause::Suffocation, (gap * damage).max(1.0) as f32));
+            self.hurt(id, Damage::plain(Cause::Suffocation, (gap * border.damage).max(1.0) as f32));
         }
     }
 
@@ -279,7 +268,7 @@ impl Game {
         }
 
         let ids: Vec<i32> = self.players.keys().copied().collect();
-        ids.into_iter().for_each(|id| self.wake_up(id));
+        ids.into_iter().for_each(|id| self.get_up(id));
         if self.level.raining {
             let left = 12000 + self.random.below(168_000) as i64;
             self.set_weather(false, false, left);
@@ -340,15 +329,25 @@ impl Game {
 
             (x as f64 - sleeper.x).abs() < CLOSE && (end.z as f64 - sleeper.z).abs() < CLOSE
         });
-        let Some(spot) = self.bed_exit(bed).filter(|_| arrives) else {
+        if !arrives {
             return false;
-        };
+        }
 
+        let spot = self.beside_bed(bed);
         let monster = self.spawn_wild(Dimension::Overworld, spot, kind);
         self.announce(monster, "BED");
         self.wake_up(id);
 
         true
+    }
+
+    pub fn get_up(&mut self, id: i32) {
+        let player = self.players.get_mut(&id).unwrap();
+        if player.sleeping.is_some() && !rules().dawn.beds_forget {
+            player.bed = player.sleeping;
+        }
+
+        self.wake_up(id);
     }
 
     pub fn wake_up(&mut self, id: i32) {
@@ -369,7 +368,7 @@ impl Game {
             self.set_quietly(dimension, bed, state.with_meta(state.meta() & !4));
         }
 
-        let spot = self.bed_exit(bed).unwrap_or(bed.corner() + Vec3::new(0.5, 0.6, 0.5));
+        let spot = self.beside_bed(bed);
         self.teleport(id, spot, yaw, 0.0);
     }
 
@@ -381,9 +380,12 @@ impl Game {
 
         player.sleep_ticks = (player.sleep_ticks + 1).min(100);
         let dimension = player.body.dimension;
-        let gone = self.world(dimension).block(bed).id() != blocks::BED;
-        if gone || !self.is_night() && !self.level.thundering {
-            self.wake_up(id);
+        if self.world(dimension).block(bed).id() != blocks::BED {
+            return self.wake_up(id);
+        }
+
+        if !self.is_night() && !self.level.thundering {
+            self.get_up(id);
         }
     }
 }

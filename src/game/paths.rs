@@ -179,7 +179,7 @@ mod tests {
     #[test]
     fn mobs_find_their_way_as_they_did() {
         let mut world = corridor("paths");
-        let (simple, oldest) = (rules().wild.simple_paths, current().name == "b1.4_01");
+        let (simple, oldest) = (rules().wild.simple_paths, ["b1.3_01", "b1.4_01"].contains(&current().name));
         let stone = (blocks::STONE, 0);
         assert!(passes(&mut world, [stone, (0, 0), (0, 0)]));
         assert_eq!(passes(&mut world, [stone, (blocks::FIRE, 0), (0, 0)]), simple);

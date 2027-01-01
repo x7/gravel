@@ -185,7 +185,7 @@ impl Game {
         match action {
             0 => player.sneaking = true,
             1 => player.sneaking = false,
-            2 => self.wake_up(id),
+            2 => self.get_up(id),
             3 => player.sprinting = true,
             4 => player.sprinting = false,
             5 => self.charge_horse(id, strength),

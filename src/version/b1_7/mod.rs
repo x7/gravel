@@ -20,7 +20,7 @@ const STONE_BRICK: i16 = 5;
 const UNKNOWN_RECIPES: usize = b1_8::DATA.unknown_recipes.len() + 2;
 const SINGLE: usize = b1_8::DATA.never_stacked.len() + 9;
 
-const fn prowler(kind: MobKind) -> Herd {
+pub const fn prowler(kind: MobKind) -> Herd {
     herd(kind, 10, FEW)
 }
 
@@ -51,6 +51,7 @@ pub const RULES: Rules = Rules {
         dust_ignores_repeaters: false,
         cake: 3,
         arrow_damage: Some(4),
+        people_land_on_leaves: true,
     },
     ground: Ground {
         climatic: true,
