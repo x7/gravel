@@ -68,10 +68,6 @@ fn grows(state: BlockState) -> bool {
     )
 }
 
-fn leaf_may_rot(state: BlockState) -> bool {
-    rules().bare.leaves_wait_marked || state.meta() & 4 == 0
-}
-
 fn flammability(state: BlockState) -> (i32, i32) {
     if current().data.never_burns.contains(&state.id()) {
         return (0, 0);
@@ -227,7 +223,7 @@ impl Game {
             blocks::PORTAL => self.lure_pigman(dimension, pos),
             blocks::CACTUS | blocks::REEDS => self.grow_column(dimension, pos, state),
             blocks::SAPLING => self.age_sapling(dimension, pos, state),
-            blocks::LEAVES | blocks::LEAVES2 if leaf_may_rot(state) => self.decay(dimension, pos),
+            blocks::LEAVES | blocks::LEAVES2 => self.leaf_tick(dimension, pos, state),
             blocks::VINE => self.grow_vine(dimension, pos, state),
             blocks::BROWN_MUSHROOM | blocks::RED_MUSHROOM => self.grow_mushroom(dimension, pos, state),
             blocks::FARMLAND => self.dry_farmland(dimension, pos, state),
@@ -492,32 +488,6 @@ impl Game {
         corners
             .into_iter()
             .find(|corner| [(0, 0), (1, 0), (0, 1), (1, 1)].into_iter().all(|(x, z)| matches(corner.offset(x, 0, z))))
-    }
-
-    fn decay(&mut self, dimension: Dimension, pos: BlockPos) {
-        let world = self.world(dimension);
-        let mut seen = vec![pos];
-        let mut edge = vec![pos];
-        for _ in 0..4 {
-            let around: Vec<BlockPos> = edge.iter().flat_map(|pos| FACES.map(|face| pos.side(face))).collect();
-            if around.iter().any(|pos| world.block(*pos).is_log() || !world.is_loaded(*pos)) {
-                return;
-            }
-
-            edge = around.into_iter().filter(|pos| world.block(*pos).is_leaves() && !seen.contains(pos)).collect();
-            edge.sort();
-            edge.dedup();
-            seen.extend(&edge);
-        }
-
-        if refused!(self, "decay", Spot(dimension, pos)) {
-            return;
-        }
-
-        let state = self.world(dimension).block(pos);
-        let loot = super::drops::drops(state, &super::drops::Tool::NONE, &mut self.random);
-        self.change_block(dimension, pos, BlockState::AIR);
-        loot.into_iter().for_each(|stack| self.scatter_item(dimension, pos, stack));
     }
 
     fn dry_farmland(&mut self, dimension: Dimension, pos: BlockPos, state: BlockState) {

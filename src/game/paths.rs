@@ -165,7 +165,7 @@ impl Game {
 }
 
 #[cfg(test)]
-mod tests {
+pub mod tests {
     use super::*;
     use crate::data::blocks::BlockState;
     use crate::version::before;
@@ -177,7 +177,7 @@ mod tests {
 
     const FLOOR: i32 = 60;
 
-    fn corridor(name: &str, floor: impl Iterator<Item = BlockPos>) -> World {
+    pub fn corridor(name: &str, floor: impl Iterator<Item = BlockPos>) -> World {
         let folder = std::env::temp_dir().join(format!("gravel-{name}-{}", std::process::id()));
         let generator = Generator::new("flat", Dimension::Overworld, 0, false);
         let loader = ChunkLoader::start(Storage::new(folder), generator, true, 1);

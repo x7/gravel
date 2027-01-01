@@ -5,7 +5,7 @@ import { OldBot, at, hold, stack, stand } from './old_bot.mjs';
 const version = process.argv[2] ?? 'b1.7.3';
 const early = isEarly(version);
 const part = Number(process.argv[3] ?? 1);
-const server = new Server(`early ${version} ${part}`, 25870 + ['b1.8.1', 'b1.7.3', 'b1.6.6', 'b1.5_01', 'b1.4_01', 'b1.3_01', 'b1.2_01', 'b1.1_02'].indexOf(version) * 2 + part, {
+const server = new Server(`early ${version} ${part}`, 25870 + ['b1.8.1', 'b1.7.3', 'b1.6.6', 'b1.5_01', 'b1.4_01', 'b1.3_01', 'b1.2_01', 'b1.1_02', 'b1.0.2'].indexOf(version) * 2 + part, {
     top: { version, gamemode: 'survival', difficulty: 'normal' }, world: { monsters: true }
 });
 server.speaks = version;

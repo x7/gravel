@@ -1,3 +1,4 @@
+mod b1_0;
 mod b1_1;
 mod b1_1_01;
 mod b1_2;
@@ -137,7 +138,8 @@ pub struct Version {
     pub rules: Rules,
 }
 
-pub static ALL: [&Version; 26] = [
+pub static ALL: [&Version; 27] = [
+    &b1_0::VERSION,
     &b1_1_01::VERSION,
     &b1_1::VERSION,
     &b1_2::VERSION,
@@ -444,7 +446,6 @@ pub struct Bare {
     pub skies_stay_clear: bool,
     pub people_land_on_water: bool,
     pub one_sapling: bool,
-    pub leaves_wait_marked: bool,
     pub seeds_need_a_farmer: bool,
     pub pumpkins_look_away: bool,
     pub fluids_hold_anything: bool,
@@ -465,6 +466,26 @@ pub struct Raw {
     pub punches_leave_fire: bool,
     pub paths_get_mixed_up: bool,
     pub squids_give_milk: bool,
+}
+
+#[derive(Clone, Copy)]
+pub struct LeafMark {
+    mask: u8,
+    sign: u8,
+}
+
+impl LeafMark {
+    pub fn is_on(self, meta: u8) -> bool {
+        meta & self.mask == self.sign
+    }
+
+    pub fn with(self, meta: u8) -> u8 {
+        meta | self.sign
+    }
+
+    pub fn without(self, meta: u8) -> u8 {
+        meta & !self.sign
+    }
 }
 
 pub struct Crude {
@@ -617,6 +638,7 @@ pub struct Rules {
     pub biggest_portal: [i32; 2],
     pub portals_know_their_side: bool,
     pub level_cost: fn(i32) -> i32,
+    pub leaf_mark: Option<LeafMark>,
     pub anvil: fn(&ItemStack, Option<&ItemStack>, Option<&str>, bool) -> Option<Work>,
     pub trades: Market,
     pub repriced: &'static [Deal],

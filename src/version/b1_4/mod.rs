@@ -2,7 +2,7 @@ pub mod incoming;
 pub mod wire;
 
 use super::v1_1::ladder;
-use super::{Bare, Data, Missing, Olden, Rules, Version, Wild, b1_5, b1_8, with};
+use super::{Bare, Data, LeafMark, Missing, Olden, Rules, Version, Wild, b1_5, b1_8, with};
 use crate::data::blocks;
 use crate::game::fight::Fight;
 use crate::game::mob::MobKind;
@@ -15,11 +15,11 @@ pub const RULES: Rules = Rules {
         names: &["toggledownfall"],
         newer: Some(&b1_5::RULES.missing_commands),
     },
+    leaf_mark: Some(LeafMark { mask: 4, sign: 4 }),
     bare: Bare {
         skies_stay_clear: true,
         people_land_on_water: true,
         one_sapling: true,
-        leaves_wait_marked: true,
         seeds_need_a_farmer: true,
         pumpkins_look_away: true,
         fluids_hold_anything: true,

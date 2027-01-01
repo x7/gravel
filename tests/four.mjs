@@ -3,7 +3,7 @@ import { OldBot, at, hold, stack, stand } from './old_bot.mjs';
 import { PROTOCOLS, isBeta, isEarly, isFirst, isOne, isSecond, isThree, isTwo } from './old_client.mjs';
 
 const version = process.argv[2] ?? '1.4.7';
-const VERSIONS = ['1.4.7', '1.4.5', '1.4.2', '1.3.2', '1.2.5', '1.2.3', '1.1', '1.0', 'b1.8.1', 'b1.7.3', 'b1.6.6', 'b1.5_01', 'b1.4_01', 'b1.3_01', 'b1.2_01', 'b1.1_02'];
+const VERSIONS = ['1.4.7', '1.4.5', '1.4.2', '1.3.2', '1.2.5', '1.2.3', '1.1', '1.0', 'b1.8.1', 'b1.7.3', 'b1.6.6', 'b1.5_01', 'b1.4_01', 'b1.3_01', 'b1.2_01', 'b1.1_02', 'b1.0.2'];
 const newest = version === '1.4.7';
 const three = isThree(version);
 const selfish = version === '1.4.2' || three;

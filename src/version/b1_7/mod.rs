@@ -1,7 +1,9 @@
 pub mod incoming;
 pub mod wire;
 
-use super::{Aimed, Archery, Basics, Data, Ground, Missing, MobLoot, Rules, Version, Wild, b1_8, with, without};
+use super::{
+    Aimed, Archery, Basics, Data, Ground, LeafMark, Missing, MobLoot, Rules, Version, Wild, b1_8, with, without,
+};
 use crate::data::blocks::STONE_SLAB;
 use crate::data::items;
 use crate::game::fight::{Fight, Strike};
@@ -38,6 +40,7 @@ pub const RULES: Rules = Rules {
         newer: Some(&b1_8::RULES.missing_commands),
     },
     last_effect: 0,
+    leaf_mark: Some(LeafMark { mask: 8, sign: 8 }),
     basics: Basics {
         hunger: false,
         experience: false,

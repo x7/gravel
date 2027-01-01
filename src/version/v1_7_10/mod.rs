@@ -98,6 +98,7 @@ pub const RULES: Rules = Rules {
     biggest_portal: [21, 21],
     portals_know_their_side: true,
     level_cost,
+    leaf_mark: v1_8_9::RULES.leaf_mark,
     anvil: anvil::work_on,
     trades: Market::Luck(&trades::JOBS),
     repriced: &[],

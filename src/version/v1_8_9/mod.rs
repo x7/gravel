@@ -2,8 +2,8 @@ mod incoming;
 pub mod wire;
 
 use super::{
-    Aimed, Archery, Bare, Basics, Copies, Crude, Data, Dawn, Early, Gear, Ground, Handling, Missing, Olden, Pace,
-    Place, Rare, Raw, Rooms, Rules, Saves, Vein, Version, Wild,
+    Aimed, Archery, Bare, Basics, Copies, Crude, Data, Dawn, Early, Gear, Ground, Handling, LeafMark, Missing, Olden,
+    Pace, Place, Rare, Raw, Rooms, Rules, Saves, Vein, Version, Wild,
 };
 use crate::data::blocks::{self, BlockState};
 use crate::data::{effects, items};
@@ -82,6 +82,7 @@ pub const RULES: Rules = Rules {
     biggest_portal: [21, 21],
     portals_know_their_side: true,
     level_cost,
+    leaf_mark: Some(LeafMark { mask: 12, sign: 8 }),
     anvil: anvil::work_on,
     trades: Market::Careers,
     repriced: &[],
@@ -104,7 +105,6 @@ pub const RULES: Rules = Rules {
         skies_stay_clear: false,
         people_land_on_water: false,
         one_sapling: false,
-        leaves_wait_marked: false,
         seeds_need_a_farmer: false,
         pumpkins_look_away: false,
         fluids_hold_anything: false,

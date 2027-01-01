@@ -6,7 +6,7 @@ import nbt from 'prismarine-nbt';
 import { check } from './harness.mjs';
 
 export const PROTOCOLS = {
-    'b1.1': 7, 'b1.1_01': 7, 'b1.1_02': 8, 'b1.2': 8, 'b1.2_01': 8, 'b1.2_02': 8, 'b1.3': 9, 'b1.3_01': 9, 'b1.4': 10, 'b1.4_01': 10, 'b1.5': 11, 'b1.5_01': 11, 'b1.6': 13, 'b1.6.6': 13, 'b1.7': 14, 'b1.7.2': 14, 'b1.7.3': 14, 'b1.8': 17, 'b1.8.1': 17, '1.0': 22, '1.0.1': 22, '1.1': 23, '1.2.1': 28, '1.2.2': 28, '1.2.3': 28, '1.2.4': 29, '1.2.5': 29,
+    'b1.0': 7, 'b1.0_01': 7, 'b1.0.2': 7, 'b1.1': 7, 'b1.1_01': 7, 'b1.1_02': 8, 'b1.2': 8, 'b1.2_01': 8, 'b1.2_02': 8, 'b1.3': 9, 'b1.3_01': 9, 'b1.4': 10, 'b1.4_01': 10, 'b1.5': 11, 'b1.5_01': 11, 'b1.6': 13, 'b1.6.6': 13, 'b1.7': 14, 'b1.7.2': 14, 'b1.7.3': 14, 'b1.8': 17, 'b1.8.1': 17, '1.0': 22, '1.0.1': 22, '1.1': 23, '1.2.1': 28, '1.2.2': 28, '1.2.3': 28, '1.2.4': 29, '1.2.5': 29,
     '1.3': 39, '1.3.1': 39, '1.3.2': 39,
     '1.4': 47, '1.4.1': 47, '1.4.2': 47, '1.4.3': 48, '1.4.4': 49, '1.4.5': 49, '1.4.6': 51, '1.4.7': 51,
     '1.5': 60, '1.5.1': 60, '1.5.2': 61, '1.6.1': 73, '1.6.2': 74, '1.6.4': 78
@@ -312,7 +312,7 @@ export const isFifth = version => PROTOCOLS[version] < 13;
 export const isFourth = version => PROTOCOLS[version] < 11;
 export const isOldest = version => PROTOCOLS[version] < 10;
 export const isSecond = version => PROTOCOLS[version] < 9;
-export const isFirst = version => PROTOCOLS[version] !== undefined && version.startsWith('b1.1');
+export const isFirst = version => PROTOCOLS[version] !== undefined && /^b1\.[01]/.test(version);
 const speech = version => isFirst(version) ? 7 : PROTOCOLS[version];
 const pick = (list, version = '1.6.4') => list.findLast(([newest]) => speech(version) <= newest)[1];
 const fields = spec => spec.split(' ').slice(1).map(field => field.split(':'));

@@ -1,7 +1,7 @@
 mod incoming;
 pub mod wire;
 
-use super::{Crude, Data, Ground, Rules, Version, Wild, b1_2, with};
+use super::{Crude, Data, Ground, LeafMark, Rules, Version, Wild, b1_2, with};
 use crate::data::blocks;
 use crate::game::herds::Fauna;
 use crate::game::mob::MobKind;
@@ -11,6 +11,7 @@ const NEVER_SMELTED: usize = b1_2::DATA.never_smelted.len() + 1;
 
 pub const RULES: Rules = Rules {
     missing_mobs: &with::<_, MOBS>(b1_2::RULES.missing_mobs, &[MobKind::Squid]),
+    leaf_mark: Some(LeafMark { mask: 15, sign: 7 }),
     crude: Crude {
         saddles_need_a_hit: true,
         wool_is_white: true,

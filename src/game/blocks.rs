@@ -207,7 +207,7 @@ pub fn can_fall_through(state: BlockState) -> bool {
 impl Game {
     pub fn change_block(&mut self, dimension: Dimension, pos: BlockPos, state: BlockState) -> bool {
         let old = self.world(dimension).block(pos);
-        if !self.world_mut(dimension).set_block(pos, state) {
+        if !self.set_quietly(dimension, pos, state) {
             return false;
         }
 
@@ -228,7 +228,13 @@ impl Game {
     }
 
     pub fn set_quietly(&mut self, dimension: Dimension, pos: BlockPos, state: BlockState) -> bool {
-        self.world_mut(dimension).set_block(pos, state)
+        let old = self.world(dimension).block(pos);
+        let changed = self.world_mut(dimension).set_block(pos, state);
+        if changed && old.id() != state.id() {
+            self.alert_leaves(dimension, pos, old);
+        }
+
+        changed
     }
 
     pub fn notify_around(&mut self, dimension: Dimension, pos: BlockPos) {
@@ -311,6 +317,10 @@ impl Game {
             self.liquid_changed(dimension, pos, state);
         }
 
+        if state.is_leaves() {
+            self.leaf_lets_go(dimension, pos, state);
+        }
+
         if state.id() == blocks::PORTAL && !self.portal_holds(dimension, pos) {
             self.set_quietly(dimension, pos, BlockState::AIR);
             return true;
@@ -338,7 +348,7 @@ impl Game {
             blocks::SNOW_LAYER | blocks::FIRE | blocks::PISTON_HEAD => Vec::new(),
             _ => loot,
         };
-        if !self.world_mut(dimension).set_block(pos, BlockState::AIR) {
+        if !self.set_quietly(dimension, pos, BlockState::AIR) {
             return;
         }
 
