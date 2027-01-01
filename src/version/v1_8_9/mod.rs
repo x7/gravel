@@ -121,6 +121,7 @@ pub const RULES: Rules = Rules {
         riders_land_softly: false,
         one_world: false,
         beds_speak_for_themselves: false,
+        even_spots_crash_games: false,
     },
     basics: Basics {
         hunger: true,

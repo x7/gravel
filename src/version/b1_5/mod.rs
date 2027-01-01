@@ -29,6 +29,7 @@ pub const RULES: Rules = Rules {
         riders_land_softly: true,
         one_world: true,
         beds_speak_for_themselves: true,
+        even_spots_crash_games: true,
     },
     basics: Basics {
         woolly_webs: false,

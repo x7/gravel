@@ -1,6 +1,6 @@
 import { Server, check, run, sleep } from './harness.mjs';
 import { OldBot, speakLike, stand } from './old_bot.mjs';
-import { PROTOCOLS, isBeta, isFour, isOldest, isOne, isTwo } from './old_client.mjs';
+import { PROTOCOLS, isBeta, isFifth, isFour, isOldest, isOne, isTwo } from './old_client.mjs';
 
 const VERSIONS = ['1.7.10', '1.4.7', '1.2.5', '1.0', 'b1.8.1', 'b1.6.6', 'b1.4_01', 'b1.3_01'];
 const version = process.argv[2] ?? VERSIONS[0];
@@ -46,6 +46,14 @@ const scenarios = [
         check(new Set(spots.map(String)).size > 6, `spots ${spots.join(' ')}`);
         check(edges[0] >= -REACH && edges[1] < REACH && edges[1] - edges[0] > REACH, `edges ${edges}`);
     }],
+    ['old games never stand on an even spot', async () => {
+        for(const [x, z] of [[0.5, 0.5], [8.5, -8.5], [-3.5, 4.5]]) {
+            await alice.next('position', () => server.command(`tp Alice ${x} 6 ${z}`));
+            const shift = [alice.pos.x - x, alice.pos.z - z];
+            const uneven = shift.every(by => by > 0 && by < 0.05) && shift[0] !== shift[1];
+            check(uneven === isFifth(version) && distance(x, z) < 0.05, `off by ${shift}`);
+        }
+    }],
     ['monsters nearby keep people awake only since 1.0', async () => {
         await makeBed(40);
         await server.command('summon Zombie 46.5 4 1.5 {NoAI:1}');
@@ -75,7 +83,7 @@ const scenarios = [
         await lieDown(80);
         await alice.next('animation', () => {}, ({ entityId, animation }) => entityId === alice.id && animation > 1, 9000);
         await dieAndReturn();
-        const home = alice.pos.x === 79.5 && alice.pos.z === 0.5;
+        const home = distance(79.5, 0.5) < 0.05;
         check(home === !isOldest(version), `woke up at ${JSON.stringify(alice.pos)}`);
     }]
 ];

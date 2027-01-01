@@ -383,6 +383,7 @@ pub struct Early {
     pub riders_land_softly: bool,
     pub one_world: bool,
     pub beds_speak_for_themselves: bool,
+    pub even_spots_crash_games: bool,
 }
 
 pub struct Bare {

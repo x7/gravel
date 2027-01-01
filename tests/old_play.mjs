@@ -174,7 +174,7 @@ const play = [
         check(Math.abs(Number(time)) % 24000 < 1000, `it is ${time}`);
         await alice.next('update_health', () => server.command('kill Alice'), ({ health }) => health <= 0);
         await alice.next('position', () => client.write('client_command', RESPAWN));
-        const home = isOldest(version) ? Math.hypot(alice.pos.x, alice.pos.z) < 20 : alice.pos.x === 29.5 && alice.pos.z === 30.5;
+        const home = isOldest(version) ? Math.hypot(alice.pos.x, alice.pos.z) < 20 : Math.hypot(alice.pos.x - 29.5, alice.pos.z - 30.5) < 0.05;
         check(home, JSON.stringify(alice.pos));
     }],
     ['commands answer', async () => {

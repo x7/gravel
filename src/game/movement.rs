@@ -60,6 +60,15 @@ fn simulate_drag(player: &mut Player, slipperiness: f64) {
     motion.y = (vertical - 0.08) * 0.98;
 }
 
+fn uneven(pos: Vec3) -> Vec3 {
+    let nudge = |at: f64, by: f64| match (at * 4.0).fract() == 0.0 {
+        true => at + by,
+        false => at,
+    };
+
+    Vec3::new(nudge(pos.x, 0.0137), pos.y, nudge(pos.z, 0.0291))
+}
+
 impl Game {
     pub fn handle_move(&mut self, id: i32, pos: Option<Vec3>, look: Option<(f32, f32)>, on_ground: bool) {
         let player = self.players.get_mut(&id).unwrap();
@@ -243,6 +252,10 @@ impl Game {
             return;
         };
 
+        let pos = match rules().early.even_spots_crash_games {
+            true => uneven(pos),
+            false => pos,
+        };
         player.body.pos = pos;
         player.body.yaw = yaw;
         player.body.pitch = pitch;
