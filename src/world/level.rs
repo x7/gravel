@@ -124,8 +124,9 @@ impl Level {
         level.spawn = Some(BlockPos::new(axis("SpawnX"), axis("SpawnY"), axis("SpawnZ")));
         level.age = data.int_or("Time", 0);
         level.day_time = data.int_or("DayTime", level.age);
-        level.raining = data.int_or("raining", 0) != 0;
-        level.thundering = data.int_or("thundering", 0) != 0;
+        let cloudy = |name| data.int_or(name, 0) != 0 && !rules().bare.skies_stay_clear;
+        level.raining = cloudy("raining");
+        level.thundering = cloudy("thundering");
         level.weather_left = data.int_or("rainTime", 12000);
         for (name, value) in data.compound("GameRules").into_iter().flat_map(Compound::iter) {
             if let Some(value) = value.as_str() {

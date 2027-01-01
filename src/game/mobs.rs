@@ -13,7 +13,7 @@ use crate::data::items;
 use crate::item::ItemStack;
 use crate::net::packets;
 use crate::random::is_slime_chunk;
-use crate::version::{rules, wire};
+use crate::version::{Aimed, rules, wire};
 use crate::world::aabb::Aabb;
 use crate::world::position::{BlockPos, ChunkPos, Vec3};
 use crate::world::{Dimension, World};
@@ -556,7 +556,7 @@ impl Game {
         }
 
         let before = entity.body.pos;
-        entity.body.motion += current(world, entity.body.block()) * 0.014;
+        entity.body.motion += current(world, entity.body.block()) * rules().bare.current_push;
         let friction = match (wet || hot, entity.body.on_ground) {
             (true, _) => 0.8,
             (_, true) => world.block(entity.body.block().down()).slipperiness() * 0.91,
@@ -630,6 +630,7 @@ impl Game {
         let (pos, spot, eyes) = (entity.body.pos, target.pos, target.eyes());
         let (victim, distance) = (target.id, spot.distance_squared(pos));
         let sees = self.world(entity.body.dimension).can_see(entity.body.eyes(), eyes);
+        let gaze = self.players.get(&victim).map_or(eyes, |player| player.eyes());
         let (kind, width) = (mob.kind, entity.body.width);
         let ranged = shoots(mob);
         let armed = mob.gear[0].as_ref().map_or(0.0, |stack| items::attack_damage(stack.id));
@@ -645,7 +646,11 @@ impl Game {
         let damage = (base + armed) * [1.0, mob.size as f32 / 2.0][mob.is_slime() as usize];
         let yaw = yaw_to(pos, spot);
         let height = match kind {
-            MobKind::Skeleton => target.height / 3.0,
+            MobKind::Skeleton => match rules().wild.archery.aims_at {
+                Aimed::Feet => -0.2,
+                Aimed::Eyes(below) => gaze.y - spot.y - below,
+                Aimed::Chest => target.height / 3.0,
+            },
             MobKind::Blaze => target.height / 2.0,
             _ if ranged => eyes.y - spot.y - 1.1,
             _ => eyes.y - spot.y,
@@ -804,8 +809,15 @@ impl Game {
         let power = [1.0, bow_power(aim.length())][skilled as usize];
         let entity = self.entities.get_mut(&id).unwrap();
         let steady = kind == MobKind::Skeleton && rules().wild.steady_archers;
-        let raise = [0.0, 1.4][steady as usize];
-        let (dimension, from) = (entity.body.dimension, entity.body.eyes().raised(raise));
+        let raise = match kind {
+            MobKind::Skeleton => [-0.1, 1.3][steady as usize],
+            _ => 0.0,
+        };
+        let ahead = match kind {
+            MobKind::Skeleton => bow_hand(aim, entity.body.yaw),
+            _ => Vec3::ZERO,
+        };
+        let (dimension, from) = (entity.body.dimension, entity.body.eyes().raised(raise) + ahead);
         let aim = aim.raised(-raise);
         let mob = entity.mob_mut().unwrap();
         if kind != MobKind::Blaze {
@@ -886,7 +898,8 @@ impl Game {
         let entity = &self.entities[&id];
         let mob = entity.mob().unwrap();
         let (dimension, pos) = (entity.body.dimension, entity.body.pos);
-        if self.difficulty == 0 && mob.is_monster() {
+        let peaceful = mob.kind == MobKind::Slime && rules().wild.slimes_like_peace;
+        if self.difficulty == 0 && mob.is_monster() && !peaceful {
             self.entities.get_mut(&id).unwrap().body.removed = true;
             return;
         }
@@ -895,7 +908,8 @@ impl Game {
         let strays = rules().wild.vanishing.contains(&mob.kind) && entity.body.age > rules().wild.vanishing_after;
         let hostile = mob.is_monster() || wild || strays;
         let kept = mob.persistent || mob.owner.is_some() || mob.leash.is_some() || entity.body.rider.is_some();
-        if kept || entity.body.name.is_some() || !hostile {
+        let lingers = rules().wild.lingering.contains(&mob.kind);
+        if kept || lingers || entity.body.name.is_some() || !hostile {
             return;
         }
 
@@ -1195,6 +1209,16 @@ impl Game {
 
 fn bow_power(distance: f64) -> f64 {
     (distance / 15.0).clamp(0.1, 1.0)
+}
+
+fn bow_hand(aim: Vec3, yaw: f32) -> Vec3 {
+    if rules().wild.archery.shoots_from_ahead {
+        return Vec3::new(aim.x, 0.0, aim.z).normalized();
+    }
+
+    let (sin, cos) = (yaw as f64).to_radians().sin_cos();
+
+    Vec3::new(-cos, 0.0, -sin) * 0.16
 }
 
 fn shooting_pause(kind: MobKind, distance: f64) -> i32 {

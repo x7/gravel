@@ -35,6 +35,7 @@ pub const RULES: Rules = Rules {
         ..v1_3_2::RULES.ground
     },
     olden: Olden {
+        whispers_are_plain: true,
         never_silked: &[blocks::ICE, blocks::GLASS_PANE],
         silk_halves_slabs: true,
         instant_blocks_wear_tools: true,

@@ -1,8 +1,8 @@
 import { Server, check, run, sleep, until } from './harness.mjs';
-import { PROTOCOLS, isOne } from './old_client.mjs';
+import { PROTOCOLS, isFifth, isFourth, isOne } from './old_client.mjs';
 import { OldBot, at, stand } from './old_bot.mjs';
 
-const VERSIONS = ['1.7.10', '1.6.4', '1.2.5', '1.1', 'b1.6.6', 'b1.5_01'];
+const VERSIONS = ['1.7.10', '1.6.4', '1.2.5', '1.1', 'b1.6.6', 'b1.5_01', 'b1.4_01'];
 const version = process.argv[2] ?? '1.6.4';
 const server = new Server(`fires ${version}`, 25820 + VERSIONS.indexOf(version), {
     top: { version, gamemode: 'survival', difficulty: 'normal' }
@@ -11,7 +11,7 @@ server.speaks = PROTOCOLS[version] ? version : '1.7';
 await server.start();
 const alice = await new OldBot(server, 'Alice').join();
 
-const hasty = version === 'b1.5_01';
+const hasty = isFifth(version);
 const spots = (x, count) => Array.from({ length: count }, (_, idx) => [x + idx % 4 * 16, 2 + Math.floor(idx / 4) * 16]);
 const type = blocks => server.process.stdin.write(blocks.map(block => `setblock ${block}\n`).join(''));
 const changes = (from, x, y, z) => alice.log.slice(from).filter(([name, data]) => name === 'block_change' && at(data, x, y, z)).map(([, data]) => data.type);
@@ -117,7 +117,8 @@ if(version === '1.7.10') {
     }]);
 }
 
-const failed = await run(`fires ${version}`, scenarios);
+const known = scenarios.filter(([name]) => !isFourth(version) || !name.startsWith('rain'));
+const failed = await run(`fires ${version}`, known);
 alice.leave();
 const code = await server.stop();
 process.exit(failed || code ? 1 : 0);

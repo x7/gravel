@@ -4,7 +4,7 @@ use super::plugins::wire::strings_tag;
 use crate::log;
 use crate::nbt::Tag;
 use crate::text;
-use crate::version::wire;
+use crate::version::{rules, wire};
 use crate::{fire, values};
 
 const SPAM_PER_LINE: i32 = 20;
@@ -75,11 +75,20 @@ impl Game {
     }
 
     pub fn whisper(&mut self, from: Option<i32>, to: i32, message: &str) {
-        let sender = from.map_or("Server".to_string(), |id| self.players[&id].name().to_string());
+        let plain = rules().olden.whispers_are_plain;
+        let console = ["Server", "CONSOLE"][plain as usize].to_string();
+        let sender = from.map_or(console, |id| self.players[&id].name().to_string());
         let target = self.players.get_mut(&to).unwrap();
-        target.tell(&format!("§7§o{sender} whispers to you: {message}"));
+        target.tell(&match plain {
+            true => format!("§7{sender} whispers {message}"),
+            false => format!("§7§o{sender} whispers to you: {message}"),
+        });
         target.last_message = Some(sender);
         let name = target.name().to_string();
+        if plain {
+            return;
+        }
+
         self.answer(from, &format!("§7§oYou whisper to {name}: {message}"));
     }
 

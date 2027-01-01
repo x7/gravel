@@ -662,7 +662,8 @@ impl Game {
         let message = self.death_message(id, damage);
         let keeps = self.level.rule("keepInventory") || self.players[&id].is_spectator();
         let end = self.plan_death(id, message, keeps);
-        let shown = end.message.as_ref().filter(|_| self.level.rule("showDeathMessages"));
+        let told = self.level.rule("showDeathMessages") && !rules().olden.deaths_go_unsaid;
+        let shown = end.message.as_ref().filter(|_| told);
         shown.into_iter().for_each(|message| self.tell_death(id, message));
         self.score_death(id, damage);
         self.send_viewers(id, false, wire().status(id, 3));

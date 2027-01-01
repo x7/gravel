@@ -6,6 +6,7 @@ pub const FIGHT: Fight = Fight {
     armor: MODERN.armor,
     sword_step: MODERN.sword_step,
     criticals: MODERN.criticals,
+    leaps_are_critical: MODERN.leaps_are_critical,
     sprint_push: MODERN.sprint_push,
     easy: MODERN.easy,
     protection: PROTECTION,

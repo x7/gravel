@@ -3,6 +3,7 @@ use std::collections::BinaryHeap;
 
 use super::Game;
 use crate::data::blocks;
+use crate::version::rules;
 use crate::world::position::{BlockPos, SIDES, Vec3};
 use crate::world::{QuickMap, World};
 
@@ -26,17 +27,28 @@ fn guess(from: BlockPos, to: BlockPos) -> i32 {
 impl World {
     fn is_open(&self, pos: BlockPos) -> bool {
         let state = self.block(pos);
-        let door = state.is_door() && state.id() != blocks::IRON_DOOR;
-        let harmful = state.is_lava() || matches!(state.id(), blocks::FIRE | blocks::CACTUS | blocks::WEB);
+        let wild = &rules().wild;
+        let door = match wild.simple_paths {
+            true => state.is_door() && !wild.doors_stop_mobs && self.door_stands_open(pos, state),
+            false => state.is_door() && state.id() != blocks::IRON_DOOR,
+        };
+        let harmful = match state.id() {
+            blocks::FIRE => !wild.simple_paths,
+            blocks::CACTUS | blocks::WEB => true,
+            _ => state.is_lava() && !wild.lava_tempts_mobs,
+        };
 
         !harmful && (door || !state.blocks_movement())
     }
 
     fn can_stand(&self, pos: BlockPos, cells: i32) -> bool {
         let below = self.block(pos.down());
-        let floor = below.blocks_movement() && !below.is_fence() || below.is_water();
+        let simple = rules().wild.simple_paths;
+        let steady = simple || !below.is_fence() && below.id() != blocks::CACTUS;
+        let floats = below.is_water() || below.is_lava() && rules().wild.lava_tempts_mobs;
+        let floor = below.blocks_movement() && steady || floats;
 
-        floor && below.id() != blocks::CACTUS && (0..cells).all(|up| self.is_open(pos.offset(0, up, 0)))
+        floor && (0..cells).all(|up| self.is_open(pos.offset(0, up, 0)))
     }
 
     fn step_to(&self, from: BlockPos, next: BlockPos, cells: i32) -> Option<BlockPos> {
@@ -125,5 +137,58 @@ impl Game {
         }
 
         path.steps.get(path.at).map_or(goal, middle)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::data::blocks::BlockState;
+    use crate::version::current;
+    use crate::world::Dimension;
+    use crate::world::chunk::Chunk;
+    use crate::world::generator::Generator;
+    use crate::world::loader::ChunkLoader;
+    use crate::world::position::ChunkPos;
+    use crate::world::storage::Storage;
+
+    const FLOOR: i32 = 60;
+
+    fn corridor(name: &str) -> World {
+        let folder = std::env::temp_dir().join(format!("gravel-{name}-{}", std::process::id()));
+        let generator = Generator::new("flat", Dimension::Overworld, 0, false);
+        let loader = ChunkLoader::start(Storage::new(folder), generator, true, 1);
+        let mut world = World::new(Dimension::Overworld, loader, 0);
+        world.insert(Chunk::empty(ChunkPos::new(0, 0), true));
+        for x in 0..16 {
+            world.set_block(BlockPos::new(x, FLOOR, 5), BlockState::new(blocks::STONE, 0));
+        }
+
+        world
+    }
+
+    fn passes(world: &mut World, middle: [(u16, u8); 3]) -> bool {
+        let goal = BlockPos::new(12, FLOOR + 1, 5);
+        for (up, (id, meta)) in middle.into_iter().enumerate() {
+            world.set_block(BlockPos::new(7, FLOOR + up as i32, 5), BlockState::new(id, meta));
+        }
+
+        world.find_path(BlockPos::new(2, FLOOR + 1, 5), goal, 2).last() == Some(&goal)
+    }
+
+    #[test]
+    fn mobs_find_their_way_as_they_did() {
+        let mut world = corridor("paths");
+        let (simple, oldest) = (rules().wild.simple_paths, current().name == "b1.4_01");
+        let stone = (blocks::STONE, 0);
+        assert!(passes(&mut world, [stone, (0, 0), (0, 0)]));
+        assert_eq!(passes(&mut world, [stone, (blocks::FIRE, 0), (0, 0)]), simple);
+        for (door, opens) in [(blocks::WOODEN_DOOR, !simple), (blocks::IRON_DOOR, false)] {
+            assert_eq!(passes(&mut world, [stone, (door, 0), (door, 8)]), opens);
+        }
+
+        let through_iron = passes(&mut world, [stone, (blocks::IRON_DOOR, 4), (blocks::IRON_DOOR, 8)]);
+        assert_eq!(through_iron, simple && !oldest);
+        assert_eq!(passes(&mut world, [(blocks::LAVA, 0), (0, 0), (0, 0)]), oldest);
     }
 }

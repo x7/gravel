@@ -156,9 +156,17 @@ impl World {
         }
     }
 
+    pub fn door_stands_open(&self, pos: BlockPos, state: BlockState) -> bool {
+        self.door_metas(pos, state).0 & 4 != 0
+    }
+
     pub fn shapes(&self, pos: BlockPos, out: &mut Vec<Shape>) {
         let state = self.block(pos);
         if state.is_air() {
+            return;
+        }
+
+        if state.id() == blocks::SNOW_LAYER && rules().bare.snow_bears_nothing {
             return;
         }
 

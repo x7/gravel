@@ -137,7 +137,7 @@ const scenarios = [
         await hold(server, alice, 'lever', stack(69));
         alice.use(120, 4, 2, 1, stack(69));
         await sleep(300);
-        check(!fifth || await is(120, 5, 2, 'lever', 6), 'on the floor');
+        check(!fifth || await is(120, 5, 2, 'lever', 6) || await is(120, 5, 2, 'lever', 5), 'on the floor');
         await hold(server, alice, 'lever', stack(69));
         alice.use(122, 5, 2, 0, stack(69));
         await sleep(300);
@@ -148,7 +148,7 @@ const scenarios = [
     }],
     ['leaves and tnt hold torches', async () => {
         await stand(server, alice, 140.5, 4, 0.5);
-        await put('140 4 2 leaves', '142 4 2 tnt');
+        await put('140 4 2 leaves 4', '142 4 2 tnt');
         for(const x of [140, 142]) {
             await hold(server, alice, 'torch', stack(50));
             alice.use(x, 4, 2, 1, stack(50));

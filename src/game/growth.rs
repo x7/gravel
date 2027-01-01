@@ -68,6 +68,10 @@ fn grows(state: BlockState) -> bool {
     )
 }
 
+fn leaf_may_rot(state: BlockState) -> bool {
+    rules().bare.leaves_wait_marked || state.meta() & 4 == 0
+}
+
 fn flammability(state: BlockState) -> (i32, i32) {
     if current().data.never_burns.contains(&state.id()) {
         return (0, 0);
@@ -223,7 +227,7 @@ impl Game {
             blocks::PORTAL => self.lure_pigman(dimension, pos),
             blocks::CACTUS | blocks::REEDS => self.grow_column(dimension, pos, state),
             blocks::SAPLING => self.age_sapling(dimension, pos, state),
-            blocks::LEAVES | blocks::LEAVES2 if state.meta() & 4 == 0 => self.decay(dimension, pos),
+            blocks::LEAVES | blocks::LEAVES2 if leaf_may_rot(state) => self.decay(dimension, pos),
             blocks::VINE => self.grow_vine(dimension, pos, state),
             blocks::BROWN_MUSHROOM | blocks::RED_MUSHROOM => self.grow_mushroom(dimension, pos, state),
             blocks::FARMLAND => self.dry_farmland(dimension, pos, state),
@@ -367,14 +371,17 @@ impl Game {
 
     fn age_sapling(&mut self, dimension: Dimension, pos: BlockPos, state: BlockState) {
         let bright = self.world(dimension).light_at(pos.up(), self.sky_darkness()) >= 9;
-        if bright && self.random.below(7) == 0 {
+        let chance = [7, 5][rules().bare.one_sapling as usize];
+        if bright && self.random.below(chance) == 0 {
             self.advance_sapling(dimension, pos, state, None);
         }
     }
 
     fn advance_sapling(&mut self, dimension: Dimension, pos: BlockPos, state: BlockState, by: Option<i32>) {
-        if state.meta() & 8 == 0 {
-            self.set_quietly(dimension, pos, state.with_meta(state.meta() | 8));
+        let plain = rules().bare.one_sapling;
+        let older = [state.meta() | 8, (state.meta() + 1).min(15)][plain as usize];
+        if older != state.meta() {
+            self.set_quietly(dimension, pos, state.with_meta(older));
             return;
         }
 
@@ -382,9 +389,10 @@ impl Game {
     }
 
     fn grow_tree(&mut self, dimension: Dimension, pos: BlockPos, state: BlockState, by: Option<i32>) {
-        let square = self.sapling_square(dimension, pos, state.meta() & 7);
+        let sapling = [state.meta() & 7, 0][rules().bare.one_sapling as usize];
+        let square = self.sapling_square(dimension, pos, sapling);
         let mut random = JavaRandom::new(self.random.next() as i64);
-        let kind = match (TreeKind::from_sapling(state.meta(), &mut random), square) {
+        let kind = match (TreeKind::from_sapling(sapling, &mut random), square) {
             (TreeKind::Jungle, Some(_)) => TreeKind::GiantJungle,
             (TreeKind::Spruce, Some(_)) => [TreeKind::GiantPine, TreeKind::GiantSpruce][random.below(2) as usize],
             (TreeKind::DarkOak, None) => return,
@@ -507,7 +515,7 @@ impl Game {
         }
 
         let state = self.world(dimension).block(pos);
-        let loot = super::drops::drops(state, &super::drops::Tool { stack: None }, &mut self.random);
+        let loot = super::drops::drops(state, &super::drops::Tool::NONE, &mut self.random);
         self.change_block(dimension, pos, BlockState::AIR);
         loot.into_iter().for_each(|stack| self.scatter_item(dimension, pos, stack));
     }
@@ -804,7 +812,7 @@ mod tests {
         ];
         let odds = odds.map(|(encouraged, level, age, damp)| fire_odds(encouraged, level, age, damp));
         let expected = match current().name {
-            "b1.5_01" => [30, 30, 60, 60],
+            "b1.4_01" | "b1.5_01" => [30, 30, 60, 60],
             _ if rules().olden.fires_ignore_difficulty => [2, 2, 2, 1],
             _ => [3, 2, 3, 2],
         };
@@ -820,6 +828,6 @@ mod tests {
         assert_eq!(burns(blocks::DEAD_BUSH), new);
         assert_eq!(burns(blocks::RED_FLOWER), !classic);
         assert_eq!(burns(blocks::CARPET), !classic);
-        assert_eq!(burns(blocks::FENCE), current().name != "b1.5_01");
+        assert_eq!(burns(blocks::FENCE), !["b1.4_01", "b1.5_01"].contains(&current().name));
     }
 }

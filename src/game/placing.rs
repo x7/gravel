@@ -137,6 +137,7 @@ fn state_for(block: u16, damage: i16, aim: &Aim) -> Option<BlockState> {
         blocks::BROWN_MUSHROOM_BLOCK | blocks::RED_MUSHROOM_BLOCK => rules().handling.mushroom_cap,
         blocks::DISPENSER if rules().handling.simple_dispensers => back.index(),
         blocks::DISPENSER | blocks::DROPPER | blocks::PISTON | blocks::STICKY_PISTON => aim.towards_player().index(),
+        blocks::PUMPKIN | blocks::LIT_PUMPKIN if rules().bare.pumpkins_look_away => aim.facing().horizontal_index(),
         blocks::PUMPKIN | blocks::LIT_PUMPKIN | blocks::END_PORTAL_FRAME => back.horizontal_index(),
         blocks::UNPOWERED_REPEATER | blocks::UNPOWERED_COMPARATOR => back.horizontal_index(),
         blocks::ANVIL => (rules().handling.anvil_side)(aim.facing()).horizontal_index() | ((damage as u8 & 3) << 2),
@@ -149,7 +150,6 @@ fn state_for(block: u16, damage: i16, aim: &Aim) -> Option<BlockState> {
                 false => matches!(aim.facing(), Face::East | Face::West),
             };
             match face {
-                Face::Up if rules().early.switches_land_anyhow => 6,
                 Face::Up => [5, 6][sideways as usize],
                 Face::Down => [7, 0][sideways as usize],
                 _ => Aim::wall_meta(face),
@@ -214,6 +214,22 @@ fn is_quiet(item: i16) -> bool {
             | items::WOODEN_DOOR
             | 427..=431
     )
+}
+
+fn clings_to(block: u16, found: BlockState) -> bool {
+    let picky = rules().bare.fluids_hold_anything;
+    let upright = BlockState::new(block, 0).is_door() || block == blocks::STANDING_SIGN;
+
+    picky
+        && match found.id() {
+            blocks::SNOW_LAYER => upright || block == blocks::REDSTONE_WIRE,
+            blocks::FIRE => upright,
+            _ => false,
+        }
+}
+
+fn drops_at_once(block: u16) -> bool {
+    matches!(block, blocks::TORCH | blocks::REDSTONE_TORCH | blocks::UNPOWERED_REPEATER)
 }
 
 impl Game {
@@ -466,12 +482,14 @@ impl Game {
 
         let player = &self.players[&id];
         let world = self.world(player.body.dimension);
-        let replaces = world.block(pos).is_replaceable();
+        let replaces = world.block(pos).is_replaceable() && !clings_to(block, world.block(pos));
         let (target, face) = match replaces {
             true => (pos, Face::Up),
             false => (pos.side(face), face),
         };
-        if !(0..rules().build_height).contains(&target.y) || !world.block(target).is_replaceable() {
+        let found = world.block(target);
+        let fits = found.is_replaceable() && !clings_to(block, found);
+        if !(0..rules().build_height).contains(&target.y) || !fits {
             return false;
         }
 
@@ -501,6 +519,7 @@ impl Game {
     fn place_plain(&mut self, id: i32, pos: BlockPos, block: u16, stack: &ItemStack, aim: Aim) -> bool {
         let dimension = self.players[&id].body.dimension;
         let world = self.world(dimension);
+        let anyhow = rules().bare.fluids_hold_anything && !world.block(pos).is_air();
         let clicked = aim.face;
         let sides = [clicked].into_iter().chain(SIDES).chain([Face::Up]);
         let finds_wall = block == blocks::STONE_BUTTON && rules().early.switches_land_anyhow;
@@ -509,10 +528,11 @@ impl Game {
         let mut states = sides
             .take([1, 6][tries_all as usize])
             .filter_map(|face| state_for(block, damage, &Aim { face, ..aim }))
-            .chain((block == blocks::LEVER && rules().early.switches_land_anyhow).then_some(BlockState::new(block, 0)));
+            .chain((block == blocks::LEVER && rules().early.switches_land_anyhow).then_some(BlockState::new(block, 0)))
+            .chain(anyhow.then_some(BlockState::new(block, 0)));
         let mushroom = matches!(block, blocks::BROWN_MUSHROOM | blocks::RED_MUSHROOM);
         let sprouts = mushroom && rules().olden.mushrooms_sprout_in_light && world.block(pos.down()).is_cube();
-        let holds = |state: &BlockState| sprouts || world.is_supported(pos, *state);
+        let holds = |state: &BlockState| sprouts || anyhow || world.is_supported(pos, *state);
         let Some(state) = states.find(|state| holds(state) && world.fits_on_ground(pos, *state)) else {
             return false;
         };
@@ -536,6 +556,10 @@ impl Game {
             blocks::SKULL if stack.damage == 1 => self.build_wither(dimension, pos),
             _ if state.is_rail() => self.join_rails(dimension, pos),
             _ => {}
+        }
+
+        if anyhow && drops_at_once(block) {
+            self.drop_if_loose(dimension, pos);
         }
 
         true

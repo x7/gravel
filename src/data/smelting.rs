@@ -75,7 +75,7 @@ pub fn burn_time(fuel: &ItemStack) -> i32 {
         BLAZE_ROD => 2400,
         STICK => 100,
         126 => 150,
-        6 => 100,
+        6 => [100, 0][rules().bare.one_sapling as usize],
         id if id < 256 && is_wooden(id as u16) => 300,
         id if matches!(items::tool(id), Some((_, Tier::Wood))) => {
             [200, 0][rules().olden.wooden_tools_never_burn as usize]

@@ -34,8 +34,21 @@ fn stops_liquid(state: BlockState) -> bool {
             | blocks::PORTAL
             | blocks::END_PORTAL
     );
+    let frail = matches!(
+        state.id(),
+        blocks::SNOW_LAYER
+            | blocks::CARPET
+            | blocks::UNPOWERED_REPEATER
+            | blocks::POWERED_REPEATER
+            | blocks::UNPOWERED_COMPARATOR
+            | blocks::POWERED_COMPARATOR
+            | blocks::SKULL
+            | blocks::FLOWER_POT
+            | blocks::COCOA
+            | blocks::WATERLILY
+    );
 
-    special || state.is_door() || state.blocks_movement() && !matches!(state.id(), blocks::SNOW_LAYER | blocks::CARPET)
+    special || state.is_door() || state.blocks_movement() && !frail
 }
 
 impl World {
@@ -171,16 +184,16 @@ impl Game {
 
     fn next_level(&self, dimension: Dimension, pos: BlockPos, water: bool, step: u8) -> Option<u8> {
         let world = self.world(dimension);
-        if world.liquid_level(pos.up(), water).is_some() {
-            return Some(FALLING);
-        }
-
         let around: Vec<u8> = SIDES.iter().filter_map(|side| world.liquid_level(pos.side(*side), water)).collect();
         let sources = around.iter().filter(|level| **level == 0).count();
         let below = world.block(pos.down());
         let spring = below.is_water() && below.meta() == 0 && rules().handling.springs_stack;
         if water && sources >= 2 && (below.is_cube() || spring) {
             return Some(0);
+        }
+
+        if let Some(above) = world.liquid_level(pos.up(), water) {
+            return Some(above | FALLING);
         }
 
         let lowest = around.into_iter().map(|level| [level, 0][(level >= FALLING) as usize]).min()?;

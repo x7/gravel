@@ -161,7 +161,7 @@ impl Game {
         let mut speed = held.and_then(|stack| state.info().speeds.get(&stack.id)).copied().unwrap_or(1.0);
         let efficiency = held.map_or(0, |stack| stack.enchantment(enchant::EFFICIENCY)) as f32;
         let elsewhere = rules().handling.efficiency_elsewhere;
-        let harvests = Tool { stack: held }.can_harvest(state);
+        let harvests = Tool::held(held).can_harvest(state);
         if efficiency > 0.0 && (harvests || elsewhere == 0.0) {
             let share = [elsewhere, 1.0][(speed > 1.0) as usize];
             speed += (efficiency * efficiency + 1.0) * share;
@@ -271,7 +271,10 @@ impl Game {
         let pos = self.main_half(dimension, pos, state, creative);
         let state = self.world(dimension).block(pos);
         self.world_event(dimension, pos, 2001, state.id() as i32 | (state.meta() as i32) << 12, Some(id));
-        let tool = Tool { stack: held.as_ref() };
+        let tool = Tool {
+            stack: held.as_ref(),
+            by_player: true,
+        };
         let lit = state.id() == blocks::TNT && rules().basics.digging_lights_tnt;
         let harvested = !creative && !lit && tool.can_harvest(state);
         let silk = held.as_ref().is_some_and(|stack| stack.enchantment(enchant::SILK_TOUCH) > 0);
@@ -325,7 +328,7 @@ impl Game {
         let held = player.inventory.held_item().as_ref();
         let silk = held.is_some_and(|stack| stack.enchantment(enchant::SILK_TOUCH) > 0);
         let empty = player.is_creative() || rules().olden.only_mobs_hold_experience;
-        let yields = !empty && !silk && (Tool { stack: held }).can_harvest(state);
+        let yields = !empty && !silk && Tool::held(held).can_harvest(state);
         let experience = match yields {
             true => drops::experience(state, &mut self.random),
             false => 0,
@@ -342,7 +345,7 @@ impl Game {
         }
 
         self.world_event(dimension, pos, 2001, state.id() as i32 | (state.meta() as i32) << 12, None);
-        let mut loot = drops::drops(state, &Tool { stack: None }, &mut self.random);
+        let mut loot = drops::drops(state, &Tool::NONE, &mut self.random);
         loot.extend(self.special_drops(dimension, pos, state));
         self.change_block(dimension, pos, BlockState::AIR);
         loot.into_iter().for_each(|stack| self.scatter_item(dimension, pos, stack));

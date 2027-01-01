@@ -7,9 +7,22 @@ use crate::version::{current, rules};
 
 pub struct Tool<'a> {
     pub stack: Option<&'a ItemStack>,
+    pub by_player: bool,
 }
 
 impl Tool<'_> {
+    pub const NONE: Self = Tool {
+        stack: None,
+        by_player: false,
+    };
+
+    pub fn held(stack: Option<&ItemStack>) -> Tool<'_> {
+        Tool {
+            stack,
+            by_player: false,
+        }
+    }
+
     fn level(&self, enchantment: i16) -> i32 {
         self.stack.map_or(0, |stack| stack.enchantment(enchantment)) as i32
     }
@@ -178,14 +191,19 @@ fn loot(state: BlockState, tool: &Tool, random: &mut Random) -> Vec<ItemStack> {
         SNOW => item(items::SNOWBALL, 4, 0),
         SNOW_LAYER => item(items::SNOWBALL, (meta & 7) as i32 * rules().handling.snow_piles_up as i32 + 1, 0),
         ENDER_CHEST => item(OBSIDIAN as i16, 8, 0),
-        SAPLING => itself(state, meta & 7),
+        SAPLING => itself(state, [meta & 7, 0][rules().bare.one_sapling as usize]),
         QUARTZ_BLOCK => itself(state, meta.min(2)),
         HAY_BLOCK => itself(state, 0),
         SKULL | STANDING_BANNER | WALL_BANNER => Vec::new(),
         ANVIL => itself(state, meta >> 2),
         BROWN_MUSHROOM_BLOCK | RED_MUSHROOM_BLOCK => item(state.id() as i16 - 60, (random.below(10) - 7).max(0), 0),
         WHEAT | CARROTS | POTATOES | NETHER_WART | COCOA | PUMPKIN_STEM | MELON_STEM => {
-            crop_drops(state, fortune, random)
+            let mut ret = crop_drops(state, fortune, random);
+            if rules().bare.seeds_need_a_farmer && !tool.by_player {
+                ret.retain(|stack| stack.id != items::WHEAT_SEEDS);
+            }
+
+            ret
         }
         _ => plain_drops(state, random),
     }
@@ -241,13 +259,15 @@ fn plain_drops(state: BlockState, random: &mut Random) -> Vec<ItemStack> {
 }
 
 fn leaf_drops(state: BlockState, tool: &Tool, fortune: i32, random: &mut Random) -> Vec<ItemStack> {
-    let kind = state.meta() & 3;
+    let plain = rules().bare.one_sapling;
+    let kind = [state.meta() & 3, 0][plain as usize];
     if tool.is(items::SHEARS) {
         return itself(state, kind);
     }
 
     let jungle = state.id() == LEAVES && kind == 3;
-    let chance = [20, 40][jungle as usize] - (2 << fortune).min(10) * (fortune > 0) as i32;
+    let usual = [[20, 40][jungle as usize], 16][plain as usize];
+    let chance = usual - (2 << fortune).min(10) * (fortune > 0) as i32;
     let sapling = kind + [0, 4][(state.id() == LEAVES2) as usize];
     let mut ret = Vec::new();
     if random.below(chance) == 0 {

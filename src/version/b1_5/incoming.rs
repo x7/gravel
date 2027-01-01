@@ -5,7 +5,7 @@ use crate::version::v1_6_4::incoming::{self as six, Part};
 
 const RESPAWN: u8 = 0x09;
 
-fn parts(id: u8) -> Decoded<&'static [Part]> {
+pub fn parts(id: u8) -> Decoded<&'static [Part]> {
     match id {
         RESPAWN => Ok(&[]),
         _ => newer::parts(id),

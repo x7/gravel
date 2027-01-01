@@ -38,7 +38,7 @@ impl Game {
         self.skip_night();
         self.tick_border();
         self.level.weather_left -= 1;
-        if self.level.weather_left <= 0 {
+        if self.level.weather_left <= 0 && !rules().bare.skies_stay_clear {
             let raining = !self.level.raining;
             let left = match raining {
                 true => 12000 + self.random.below(12000),
@@ -78,6 +78,10 @@ impl Game {
     }
 
     pub fn set_weather(&mut self, raining: bool, thundering: bool, ticks: i64) {
+        if rules().bare.skies_stay_clear {
+            return;
+        }
+
         self.level.weather_left = ticks;
         if self.level.raining == raining || !refused!(self, "weather", raining) {
             self.level.raining = raining;

@@ -134,7 +134,7 @@ impl Game {
         let (entity, world) = self.entity_and_world(id);
         let pos = entity.body.block();
         entity.body.motion.y -= gravity;
-        entity.body.motion += current(world, pos) * 0.014;
+        entity.body.motion += current(world, pos) * rules().bare.current_push;
         if in_lava(world, &entity.body) {
             entity.body.motion.y = 0.2;
         }

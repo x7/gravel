@@ -481,7 +481,11 @@ impl Game {
         };
 
         let [from, to] = exits(state).map(|exit| edge(pos, exit));
-        let id = self.spawn(dimension, (from + to) * 0.5, Vec3::ZERO, EntityKind::Cart(Box::new(Cart::new(kind))));
+        let spot = match rules().handling.carts_start_high {
+            true => pos.corner() + Vec3::new(0.5, 0.5, 0.5),
+            false => (from + to) * 0.5,
+        };
+        let id = self.spawn(dimension, spot, Vec3::ZERO, EntityKind::Cart(Box::new(Cart::new(kind))));
         self.entities.get_mut(&id).unwrap().body.name = item.display_name().map(str::to_string);
         crate::fire!(self, "vehicle_create", id);
 

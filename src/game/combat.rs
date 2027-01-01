@@ -182,7 +182,7 @@ impl Game {
         let weapon = player.inventory.held_item().clone();
         let level = |enchantment: i16| weapon.as_ref().map_or(0, |stack| stack.enchantment(enchantment)) as i32;
         let critical = rules().fight.criticals
-            && player.body.fall_distance > 0.0
+            && (player.body.fall_distance > 0.0 || rules().fight.leaps_are_critical)
             && !player.body.on_ground
             && !on_ladder(world, &player.body)
             && !in_water(world, &player.body)

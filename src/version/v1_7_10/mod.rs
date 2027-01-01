@@ -100,9 +100,11 @@ pub const RULES: Rules = Rules {
     anvil: anvil::work_on,
     trades: Market::Luck(&trades::JOBS),
     repriced: &[],
+    bare: v1_8_9::RULES.bare,
     early: v1_8_9::RULES.early,
     basics: v1_8_9::RULES.basics,
     handling: Handling {
+        carts_start_high: true,
         book_copies: Copies::Alike,
         hoppers_sound_wooden: true,
         map_middle: |spot, size| (spot / size as f64 + 0.5).floor() as i32 * size,
@@ -119,6 +121,7 @@ pub const RULES: Rules = Rules {
         ore_needs_a_step: true,
         ..v1_8_9::RULES.olden
     },
+    pace: v1_8_9::RULES.pace,
     wild: Wild {
         cats: Cats::Hesitant,
         lightning_makes_witches: false,

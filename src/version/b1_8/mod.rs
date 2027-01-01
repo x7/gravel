@@ -2,14 +2,15 @@ pub mod incoming;
 pub mod wire;
 
 use super::v1_3_2::swords_cut_all;
-use super::{Data, Ground, Olden, OwnRecipe, Rooms, Rules, Version, Wild, v1_0, with};
+use super::{Data, Ground, Olden, OwnRecipe, Pace, Rooms, Rules, Version, Wild, v1_0, with};
 use crate::data::blocks::{self, BlockState};
 use crate::data::items::{self, ToolKind};
-use crate::game::fight::{Armor, Fight};
+use crate::game::fight::{Armor, Fight, Strike};
 use crate::game::herds::{Fauna, PROWLERS, herd};
 use crate::game::mob::MobKind;
 use crate::item::Slot;
 use crate::random::JavaRandom;
+use crate::random::Random;
 use crate::world::generator::biome::{self, shape};
 use crate::world::generator::structures::keep;
 
@@ -29,6 +30,19 @@ fn shelter(points: i32, worn: &[Slot]) -> i32 {
     }
 
     (points - 1) * (whole - used) / whole + 1
+}
+
+pub fn strike(strike: &Strike, random: &mut Random) -> (f32, f32) {
+    let calm = Strike {
+        critical: false,
+        ..*strike
+    };
+    let (damage, extra) = (v1_0::RULES.fight.strike)(&calm, random);
+
+    match strike.critical {
+        true => ((damage * 1.5).floor() + 1.0, extra),
+        false => (damage, extra),
+    }
 }
 
 pub const RULES: Rules = Rules {
@@ -69,7 +83,13 @@ pub const RULES: Rules = Rules {
         growth_radius: 9,
         early_fences: true,
         beds_bring_nightmares: true,
+        deaths_go_unsaid: true,
         ..v1_0::RULES.olden
+    },
+    pace: Pace {
+        mob_range: 160.0,
+        vehicles: (160.0, 5),
+        ..v1_0::RULES.pace
     },
     wild: Wild {
         fauna: Fauna {
@@ -112,6 +132,7 @@ pub const RULES: Rules = Rules {
         endermen_dodge: false,
         boats_survive_crashes: true,
         vanishing: &[MobKind::Wolf],
+        slimes_like_peace: true,
         ..v1_0::RULES.wild
     },
     fight: Fight {
@@ -122,7 +143,8 @@ pub const RULES: Rules = Rules {
             wear: |damage| damage as i16,
         },
         sword_step: 2.0,
-        criticals: false,
+        leaps_are_critical: true,
+        strike,
         sprint_push: 1.0,
         easy: |damage| (damage / 3.0).floor() + 1.0,
         ..v1_0::RULES.fight

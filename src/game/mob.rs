@@ -691,7 +691,8 @@ impl Mob {
             .filter_map(|(id, low, high)| {
                 let count = random.between(*low, high + looting);
                 let stack = (count > 0).then(|| ItemStack::new(*id, count as u8, 0))?;
-                let cooked = smelting::result(&stack).filter(|_| burning);
+                let raw = self.kind == MobKind::Pig && rules().wild.burning_pigs_stay_raw;
+                let cooked = smelting::result(&stack).filter(|_| burning && !raw);
                 Some(cooked.map_or(stack, |done| done.with_count(count as u8)))
             })
             .collect();

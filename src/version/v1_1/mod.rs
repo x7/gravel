@@ -7,7 +7,7 @@ use super::v1_3_2::{BUTTON, MAP};
 use super::v1_4_2::{CHEST, WHOLE};
 use super::v1_4_5::NETHER_BRICK_SLAB;
 use super::v1_7_10::{CAKE, CRACKED_BRICKS};
-use super::{Data, Ground, Olden, OwnBoxes, OwnRecipe, Rules, Version, Wild, with};
+use super::{Archery, Data, Ground, Olden, OwnBoxes, OwnRecipe, Rules, Version, Wild, with};
 use crate::data::{blocks, items};
 use crate::game::mob::MobKind;
 
@@ -35,6 +35,10 @@ pub const RULES: Rules = Rules {
         ..v1_2_3::RULES.olden
     },
     wild: Wild {
+        archery: Archery {
+            shoots_from_ahead: false,
+            ..v1_2_3::RULES.wild.archery
+        },
         rare: &[],
         simple_minded: &[
             MobKind::Creeper,
@@ -51,6 +55,7 @@ pub const RULES: Rules = Rules {
         ],
         own_sizes: &with::<_, 9>(v1_2_3::RULES.wild.own_sizes, &[(MobKind::Wolf, (0.8, 0.8))]),
         mobs_ignore_villages: true,
+        simple_paths: true,
         wolves_never_mate: true,
         ..v1_2_3::RULES.wild
     },
@@ -70,21 +75,23 @@ pub const RULES: Rules = Rules {
     ..v1_2_3::RULES
 };
 
-const LADDER: OwnRecipe = OwnRecipe {
-    width: 3,
-    parts: &[
-        items::STICK,
-        0,
-        items::STICK,
-        items::STICK,
-        items::STICK,
-        items::STICK,
-        items::STICK,
-        0,
-        items::STICK,
-    ],
-    result: (blocks::LADDER as i16, 2, 0),
-};
+pub const fn ladder(count: u8) -> OwnRecipe {
+    OwnRecipe {
+        width: 3,
+        parts: &[
+            items::STICK,
+            0,
+            items::STICK,
+            items::STICK,
+            items::STICK,
+            items::STICK,
+            items::STICK,
+            0,
+            items::STICK,
+        ],
+        result: (blocks::LADDER as i16, count, 0),
+    }
+}
 
 const fn slab(source: &'static [i16; 3], damage: i16) -> OwnRecipe {
     OwnRecipe {
@@ -116,7 +123,7 @@ pub const DATA: Data = Data {
         SIGN,
         STAIRS,
         SAWN_LOG,
-        LADDER,
+        ladder(2),
         slab(&[blocks::STONE as i16; 3], 0),
         slab(&[SANDSTONE; 3], 1),
         slab(&[PLANKS; 3], 2),

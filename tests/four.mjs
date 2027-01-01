@@ -1,9 +1,9 @@
 import { Server, check, run, sleep } from './harness.mjs';
 import { OldBot, at, hold, stack, stand } from './old_bot.mjs';
-import { PROTOCOLS, isEarly, isOne, isThree, isTwo } from './old_client.mjs';
+import { PROTOCOLS, isBeta, isEarly, isOne, isThree, isTwo } from './old_client.mjs';
 
 const version = process.argv[2] ?? '1.4.7';
-const VERSIONS = ['1.4.7', '1.4.5', '1.4.2', '1.3.2', '1.2.5', '1.2.3', '1.1', '1.0', 'b1.8.1', 'b1.7.3', 'b1.6.6', 'b1.5_01'];
+const VERSIONS = ['1.4.7', '1.4.5', '1.4.2', '1.3.2', '1.2.5', '1.2.3', '1.1', '1.0', 'b1.8.1', 'b1.7.3', 'b1.6.6', 'b1.5_01', 'b1.4_01'];
 const newest = version === '1.4.7';
 const three = isThree(version);
 const selfish = version === '1.4.2' || three;
@@ -136,13 +136,15 @@ const scenarios = [
         const dies = ({ message }) => /ground/.test(message);
         await sleep(2500);
         await stand(server, bob, 40.5, 4, 0.5);
-        const told = await alice.next('chat', async () => {
-            await stand(server, bob, 40.5, 34, 0.5);
-            for(let y = 33; y >= 4; y--) {
-                bob.move(40.5, y, 0.5, y === 4);
-            }
-        }, dies);
-        check(told.message === 'Bob hit the ground too hard', told.message);
+        await stand(server, bob, 40.5, 34, 0.5);
+        const from = alice.log.length;
+        for(let y = 33; y >= 4; y--) {
+            bob.move(40.5, y, 0.5, y === 4);
+        }
+
+        await sleep(600);
+        const told = alice.log.slice(from).filter(([name, data]) => name === 'chat' && dies(data)).map(([, { message }]) => message);
+        check(told.join() === (isBeta(version) ? '' : 'Bob hit the ground too hard'), told.join());
         const left = await alice.next('chat', () => bob.leave(), ({ message }) => message.includes('left'));
         check(left.message === '§eBob left the game.', left.message);
     }],

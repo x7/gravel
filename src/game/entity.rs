@@ -11,6 +11,7 @@ use crate::data::items;
 use crate::item::{ItemStack, Slot};
 use crate::nbt::Compound;
 use crate::net::packets::{Field, Meta, Metadata};
+use crate::version::rules;
 use crate::world::Dimension;
 use crate::world::aabb::Aabb;
 use crate::world::position::{BlockPos, Vec3};
@@ -379,19 +380,23 @@ impl EntityKind {
     }
 
     pub fn tracker(&self) -> Tracker {
+        let pace = &rules().pace;
         match self {
             EntityKind::Item { .. } | EntityKind::Orb { .. } => Tracker::new(64.0, 20),
-            EntityKind::Arrow(_) => Tracker::new(64.0, 20),
+            EntityKind::Arrow(_) => Tracker::new(64.0, pace.arrows),
             EntityKind::Hook { .. } => Tracker::new(64.0, 5),
             EntityKind::Mob(mob) if mob.is_boss() => Tracker::new(160.0, 1),
-            EntityKind::Mob(_) | EntityKind::Boat { .. } | EntityKind::Cart(_) => Tracker::new(80.0, 3),
+            EntityKind::Mob(_) => Tracker::new(pace.mob_range, 3),
+            EntityKind::Boat { .. } | EntityKind::Cart(_) => Tracker::new(pace.vehicles.0, pace.vehicles.1),
             EntityKind::Frame { .. } | EntityKind::Painting { .. } | EntityKind::Knot { .. } => {
                 Tracker::new(160.0, 1200)
             }
             EntityKind::Stand(_) => Tracker::new(160.0, 3),
             EntityKind::Crystal => Tracker::new(256.0, 1200),
             EntityKind::Eye { .. } => Tracker::new(64.0, 4),
-            _ => Tracker::new(80.0, 10),
+            EntityKind::Thrown { .. } => Tracker::new(64.0, pace.thrown),
+            EntityKind::Falling { .. } => Tracker::new(160.0, 20),
+            _ => Tracker::new(160.0, 10),
         }
     }
 }

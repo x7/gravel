@@ -500,7 +500,7 @@ impl Game {
         let (entity, world) = self.entity_and_world(id);
         let wet = in_water(world, &entity.body);
         let gravity = match &entity.kind {
-            EntityKind::Arrow(_) => 0.05,
+            EntityKind::Arrow(_) => rules().wild.archery.arrow_fall,
             EntityKind::Thrown {
                 kind: Thrown::SmallFireball | Thrown::Fireball | Thrown::WitherSkull,
                 ..

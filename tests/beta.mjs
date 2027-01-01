@@ -1,10 +1,12 @@
 import { Server, check, near, run, sleep, until } from './harness.mjs';
-import { isBeta, isEarly, isSixth } from './old_client.mjs';
+import { isBeta, isEarly, isFourth, isSixth } from './old_client.mjs';
 import { OldBot, at, hold, stack, stand } from './old_bot.mjs';
 
 const version = process.argv[2] ?? 'b1.8.1';
 const beta = isBeta(version);
-const server = new Server(`beta ${version}`, 25770 + ['1.0', 'b1.8.1', 'b1.7.3', 'b1.6.6', 'b1.5_01'].indexOf(version), {
+const early = isEarly(version);
+const extra = Number(early && !isFourth(version));
+const server = new Server(`beta ${version}`, 25770 + ['1.0', 'b1.8.1', 'b1.7.3', 'b1.6.6', 'b1.5_01', 'b1.4_01'].indexOf(version), {
     top: { version, gamemode: 'survival', difficulty: 'normal' }
 });
 server.speaks = version;
@@ -26,7 +28,7 @@ async function duel(z) {
 }
 
 async function mend() {
-    if(!isEarly(version)) {
+    if(!early) {
         await server.command('effect Bob 6 1 5');
         return sleep(1200);
     }
@@ -39,11 +41,11 @@ async function mend() {
 const wounds = action => bob.next('update_health', action, data => data.health < 20);
 
 const scenarios = [
-    ['swords hit harder and falling hits are nothing special in beta', async () => {
+    ['swords hit harder in beta, and falling hits stand out from 1.8 on', async () => {
         await duel(0.5);
         await hold(server, alice, 'diamond_sword', stack(276));
         const { health } = await wounds(() => alice.touch(bob.id, 1));
-        check(health === pick(10, 13), `health ${health}`);
+        check(health === pick(10 - extra, 13), `health ${health}`);
         await mend();
         const from = bob.log.length;
         await stand(server, alice, 0.5, 8, 0.5);
@@ -53,7 +55,7 @@ const scenarios = [
 
         await bob.next('entity_status', () => alice.touch(bob.id, 1), data => data.entityStatus === 2);
         await sleep(100);
-        check(heard(bob, from, 'animation', data => data.animation === 6).length === pick(0, 1), 'critical hit');
+        check(heard(bob, from, 'animation', data => data.animation === 6).length === Number(!early), 'critical hit');
         await mend();
     }],
     ['running hits push twice as far in beta', async () => {
@@ -73,7 +75,7 @@ const scenarios = [
         await duel(8.5);
         await hold(server, alice, 'diamond_sword', stack(276));
         const { item } = await bob.next('set_slot', () => alice.touch(bob.id, 1), ({ slot, item }) => slot === 6 && item.itemDamage > 0);
-        check(item.itemDamage === pick(10, 1), `worn ${item.itemDamage}`);
+        check(item.itemDamage === pick(10 + extra, 1), `worn ${item.itemDamage}`);
         await server.command('clear Bob');
     }],
     ['cows want no wheat in beta', async () => {
@@ -154,7 +156,7 @@ const scenarios = [
         };
         check(await falls('oak_stairs', pick(5, 53)), 'stairs');
         check(await falls('bookshelf', 340) !== beta, 'books');
-        check(isEarly(version) || await falls('glass_pane', 102) === beta, 'pane');
+        check(early || await falls('glass_pane', 102) === beta, 'pane');
     }],
     ['experience and creative items arrive', async () => {
         const told = await alice.next('experience', () => server.command('xp 5 Alice'));
@@ -177,7 +179,7 @@ const scenarios = [
 ];
 
 const NOT_IN_EARLY = /^(running hits|endermen|experience|nobody drinks)/;
-const known = scenarios.filter(([name]) => !isEarly(version) || !NOT_IN_EARLY.test(name));
+const known = scenarios.filter(([name]) => !early || !NOT_IN_EARLY.test(name));
 const failed = await run(`beta ${version}`, known);
 const broken = [...alice.log, ...bob.log].filter(([name]) => name === 'error' || name === 'kick_disconnect');
 check(broken.length === 0, JSON.stringify(broken));

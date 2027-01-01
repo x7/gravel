@@ -97,6 +97,10 @@ pub async fn handle(socket: TcpStream, address: SocketAddr, gate: Arc<Gate>) {
 impl Session {
     async fn greet(&mut self) -> io::Result<Option<(Profile, String)>> {
         self.reader.fill().await?;
+        while self.reader.byte(0) == Some(OLD_HANDSHAKE) && self.reader.byte(1).is_none() {
+            self.reader.fill().await?;
+        }
+
         let handshake = match (self.reader.byte(0), wire().greeting()) {
             (Some(OLD_PING), _) => {
                 self.old_status().await?;

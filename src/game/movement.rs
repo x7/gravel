@@ -20,7 +20,9 @@ const FLOATING_LIMIT: i32 = 80;
 const STEP: f64 = 0.6;
 
 pub fn on_ladder(world: &World, body: &Body) -> bool {
-    world.block(body.block()).is_climbable()
+    let (pos, skips) = (body.block(), rules().bare.ladders_skip_gaps);
+
+    world.block(pos).is_climbable() || skips && world.block(pos.up()).is_climbable()
 }
 
 pub fn in_water(world: &World, body: &Body) -> bool {
@@ -117,7 +119,8 @@ impl Game {
             return true;
         }
 
-        if step.length_squared() - player.body.motion.length_squared() > MAX_STEP_SQUARED && !player.can_fly() {
+        let hasty = step.length_squared() - player.body.motion.length_squared() > MAX_STEP_SQUARED;
+        if hasty && !player.can_fly() && !rules().bare.nobody_times_flight {
             log::warn(&format!("{} moved too quickly! {:.2} blocks", player.name(), step.length()));
             return false;
         }
@@ -216,6 +219,7 @@ impl Game {
         let world = self.world(player.body.dimension);
         let around = player.body.aabb().grown(0.0625, 0.0625, 0.0625).stretched(Vec3::new(0.0, -0.55, 0.0));
         let hovering = !self.config.allow_flight
+            && !rules().bare.nobody_times_flight
             && !player.can_fly()
             && rise >= -0.03125
             && around.blocks().all(|pos| world.block(pos).is_air());

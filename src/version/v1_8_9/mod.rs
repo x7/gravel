@@ -2,7 +2,8 @@ mod incoming;
 pub mod wire;
 
 use super::{
-    Basics, Copies, Data, Early, Gear, Ground, Handling, Missing, Olden, Place, Rare, Rooms, Rules, Vein, Version, Wild,
+    Aimed, Archery, Bare, Basics, Copies, Data, Early, Gear, Ground, Handling, Missing, Olden, Pace, Place, Rare,
+    Rooms, Rules, Vein, Version, Wild,
 };
 use crate::data::blocks::{self, BlockState};
 use crate::data::{effects, items};
@@ -84,6 +85,18 @@ pub const RULES: Rules = Rules {
     anvil: anvil::work_on,
     trades: Market::Careers,
     repriced: &[],
+    bare: Bare {
+        skies_stay_clear: false,
+        one_sapling: false,
+        leaves_wait_marked: false,
+        seeds_need_a_farmer: false,
+        pumpkins_look_away: false,
+        fluids_hold_anything: false,
+        ladders_skip_gaps: false,
+        nobody_times_flight: false,
+        snow_bears_nothing: false,
+        current_push: 0.014,
+    },
     early: Early {
         hasty_fires: false,
         leaves_hold_things: false,
@@ -153,6 +166,7 @@ pub const RULES: Rules = Rules {
         frames_hold_things: true,
         cauldrons_take_every_click: false,
         vehicles_drop_in_creative: false,
+        carts_start_high: false,
         leaves_keep_marks: false,
         silk_wakes_silverfish: false,
         shears_wear_on_wool: true,
@@ -212,8 +226,22 @@ pub const RULES: Rules = Rules {
         early_fences: false,
         brewing_ticks: 400,
         beds_bring_nightmares: false,
+        deaths_go_unsaid: false,
+        whispers_are_plain: false,
+    },
+    pace: Pace {
+        mob_range: 80.0,
+        vehicles: (80.0, 3),
+        arrows: 20,
+        thrown: 10,
     },
     wild: Wild {
+        simple_paths: false,
+        doors_stop_mobs: false,
+        lava_tempts_mobs: false,
+        slimes_like_peace: false,
+        lingering: &[],
+        burning_pigs_stay_raw: false,
         baby_zombies: true,
         chicken_jockeys: true,
         slimes_follow_moon: true,
@@ -287,6 +315,11 @@ pub const RULES: Rules = Rules {
         vanishing: &[MobKind::Wolf, MobKind::Ocelot],
         vanishing_after: 2400,
         steady_archers: false,
+        archery: Archery {
+            aims_at: Aimed::Chest,
+            shoots_from_ahead: true,
+            arrow_fall: 0.05,
+        },
         rare: &[
             Rare {
                 mob: MobKind::Zombie,

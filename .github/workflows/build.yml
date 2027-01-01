@@ -45,6 +45,7 @@ jobs:
           GRAVEL_VERSION=b1.7.3 cargo test --release --locked
           GRAVEL_VERSION=b1.6.6 cargo test --release --locked
           GRAVEL_VERSION=b1.5_01 cargo test --release --locked
+          GRAVEL_VERSION=b1.4_01 cargo test --release --locked
 
       - name: Build for Linux
         if: runner.os == 'Linux'

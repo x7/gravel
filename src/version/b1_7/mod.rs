@@ -1,11 +1,13 @@
 pub mod incoming;
 pub mod wire;
 
-use super::{Basics, Data, Ground, Missing, MobLoot, Rules, Version, Wild, b1_8, with};
+use super::{Aimed, Archery, Basics, Data, Ground, Missing, MobLoot, Rules, Version, Wild, b1_8, with};
 use crate::data::blocks::STONE_SLAB;
 use crate::data::items;
+use crate::game::fight::{Fight, Strike};
 use crate::game::herds::{Fauna, Herd, herd};
 use crate::game::mob::MobKind;
+use crate::random::Random;
 use crate::world::generator::biome::{self, shape};
 
 const FEW: [i32; 2] = [4, 4];
@@ -20,6 +22,12 @@ const SINGLE: usize = b1_8::DATA.never_stacked.len() + 9;
 
 const fn prowler(kind: MobKind) -> Herd {
     herd(kind, 10, FEW)
+}
+
+fn strike(strike: &Strike, random: &mut Random) -> (f32, f32) {
+    let (damage, extra) = b1_8::strike(strike, random);
+
+    (damage + 1.0, extra)
 }
 
 pub const RULES: Rules = Rules {
@@ -81,7 +89,17 @@ pub const RULES: Rules = Rules {
             MobKind::Wolf,
         ],
         steady_archers: true,
+        archery: Archery {
+            aims_at: Aimed::Eyes(0.2),
+            arrow_fall: 0.03,
+            ..b1_8::RULES.wild.archery
+        },
         ..b1_8::RULES.wild
+    },
+    fight: Fight {
+        criticals: false,
+        strike,
+        ..b1_8::RULES.fight
     },
     missing_mobs: &with::<_, MOBS>(
         b1_8::RULES.missing_mobs,

@@ -1,3 +1,4 @@
+mod b1_4;
 mod b1_5;
 mod b1_6;
 mod b1_7;
@@ -102,7 +103,8 @@ pub struct Version {
     pub rules: Rules,
 }
 
-pub static ALL: [&Version; 21] = [
+pub static ALL: [&Version; 22] = [
+    &b1_4::VERSION,
     &b1_5::VERSION,
     &b1_6::VERSION,
     &b1_7::VERSION,
@@ -277,6 +279,7 @@ pub struct Handling {
     pub frames_hold_things: bool,
     pub cauldrons_take_every_click: bool,
     pub vehicles_drop_in_creative: bool,
+    pub carts_start_high: bool,
     pub leaves_keep_marks: bool,
     pub silk_wakes_silverfish: bool,
     pub shears_wear_on_wool: bool,
@@ -337,6 +340,8 @@ pub struct Olden {
     pub early_fences: bool,
     pub brewing_ticks: i32,
     pub beds_bring_nightmares: bool,
+    pub deaths_go_unsaid: bool,
+    pub whispers_are_plain: bool,
 }
 
 pub struct Basics {
@@ -375,7 +380,26 @@ pub struct Early {
     pub one_world: bool,
 }
 
+pub struct Bare {
+    pub skies_stay_clear: bool,
+    pub one_sapling: bool,
+    pub leaves_wait_marked: bool,
+    pub seeds_need_a_farmer: bool,
+    pub pumpkins_look_away: bool,
+    pub fluids_hold_anything: bool,
+    pub ladders_skip_gaps: bool,
+    pub nobody_times_flight: bool,
+    pub snow_bears_nothing: bool,
+    pub current_push: f64,
+}
+
 pub struct Wild {
+    pub simple_paths: bool,
+    pub doors_stop_mobs: bool,
+    pub lava_tempts_mobs: bool,
+    pub slimes_like_peace: bool,
+    pub lingering: &'static [MobKind],
+    pub burning_pigs_stay_raw: bool,
     pub baby_zombies: bool,
     pub chicken_jockeys: bool,
     pub slimes_follow_moon: bool,
@@ -435,6 +459,26 @@ pub struct Wild {
     pub vanishing: &'static [MobKind],
     pub vanishing_after: i64,
     pub steady_archers: bool,
+    pub archery: Archery,
+}
+
+pub enum Aimed {
+    Feet,
+    Eyes(f64),
+    Chest,
+}
+
+pub struct Archery {
+    pub aims_at: Aimed,
+    pub shoots_from_ahead: bool,
+    pub arrow_fall: f64,
+}
+
+pub struct Pace {
+    pub mob_range: f64,
+    pub vehicles: (f64, i64),
+    pub arrows: i64,
+    pub thrown: i64,
 }
 
 pub struct Rare {
@@ -494,11 +538,13 @@ pub struct Rules {
     pub anvil: fn(&ItemStack, Option<&ItemStack>, Option<&str>, bool) -> Option<Work>,
     pub trades: Market,
     pub repriced: &'static [Deal],
+    pub bare: Bare,
     pub early: Early,
     pub basics: Basics,
     pub handling: Handling,
     pub olden: Olden,
     pub wild: Wild,
+    pub pace: Pace,
     pub fight: Fight,
     pub ground: Ground,
     pub rooms: Rooms,

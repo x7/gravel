@@ -1,7 +1,7 @@
 pub mod wire;
 
 use super::v1_7_10::CRACKED_BRICKS;
-use super::{Data, Gear, GearOdds, Ground, Handling, Missing, Rooms, Rules, Version, Wild, v1_5_2};
+use super::{Aimed, Archery, Data, Gear, GearOdds, Ground, Handling, Missing, Rooms, Rules, Version, Wild, v1_5_2};
 use crate::data::blocks;
 use crate::game::fight::Fight;
 use crate::game::mob::MobKind;
@@ -33,6 +33,10 @@ pub const RULES: Rules = Rules {
         ..v1_5_2::RULES.handling
     },
     wild: Wild {
+        archery: Archery {
+            aims_at: Aimed::Eyes(0.7),
+            ..v1_5_2::RULES.wild.archery
+        },
         slimes_follow_moon: false,
         wither_skeleton_height: 2.16,
         big_babies: true,

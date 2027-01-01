@@ -283,14 +283,23 @@ impl Game {
         }
     }
 
+    pub fn drop_if_loose(&mut self, dimension: Dimension, pos: BlockPos) -> bool {
+        let world = self.world(dimension);
+        let falls_off = !world.is_supported(pos, world.block(pos));
+        if falls_off {
+            self.break_naturally(dimension, pos);
+        }
+
+        falls_off
+    }
+
     fn neighbour_changed(&mut self, dimension: Dimension, pos: BlockPos) -> bool {
         let state = self.world(dimension).block(pos);
         if state.is_air() {
             return false;
         }
 
-        if !self.world(dimension).is_supported(pos, state) {
-            self.break_naturally(dimension, pos);
+        if self.drop_if_loose(dimension, pos) {
             return true;
         }
 
@@ -316,9 +325,10 @@ impl Game {
         let state = self.world(dimension).block(pos);
         let shears = ItemStack::new(crate::data::items::SHEARS, 1, 0);
         let tool = match state.id() {
-            blocks::VINE | blocks::TALL_GRASS | blocks::DOUBLE_PLANT | blocks::DEAD_BUSH => Tool { stack: None },
-            blocks::SNOW_LAYER => Tool { stack: None },
-            _ => Tool { stack: Some(&shears) },
+            blocks::VINE | blocks::TALL_GRASS | blocks::DOUBLE_PLANT | blocks::DEAD_BUSH | blocks::SNOW_LAYER => {
+                Tool::NONE
+            }
+            _ => Tool::held(Some(&shears)),
         };
         let loot = match state.info().needs_tool {
             true => vec![ItemStack::new(state.id() as i16, 1, 0)],

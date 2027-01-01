@@ -1,7 +1,7 @@
-mod incoming;
-mod wire;
+pub mod incoming;
+pub mod wire;
 
-use super::{Basics, Data, Early, Ground, OwnRecipe, Rules, Version, b1_6, with};
+use super::{Aimed, Archery, Basics, Data, Early, Ground, OwnRecipe, Pace, Rules, Version, Wild, b1_6, with};
 use crate::data::blocks;
 use crate::data::items::{self, ToolKind};
 
@@ -10,7 +10,7 @@ const RECIPES: usize = b1_6::DATA.own_recipes.len() + 2;
 const UNKNOWN_RECIPES: usize = b1_6::DATA.unknown_recipes.len() + 2;
 const UNBURNT: usize = b1_6::DATA.never_burns.len() + 2;
 
-const RULES: Rules = Rules {
+pub const RULES: Rules = Rules {
     early: Early {
         hasty_fires: true,
         leaves_hold_things: true,
@@ -32,6 +32,18 @@ const RULES: Rules = Rules {
     basics: Basics {
         woolly_webs: false,
         ..b1_6::RULES.basics
+    },
+    wild: Wild {
+        archery: Archery {
+            aims_at: Aimed::Feet,
+            ..b1_6::RULES.wild.archery
+        },
+        ..b1_6::RULES.wild
+    },
+    pace: Pace {
+        arrows: 5,
+        thrown: 5,
+        ..b1_6::RULES.pace
     },
     ground: Ground {
         rounds_to_zero: true,
@@ -56,7 +68,7 @@ const fn packed(parts: &'static [i16; 9], block: u16) -> OwnRecipe {
     }
 }
 
-const DATA: Data = Data {
+pub const DATA: Data = Data {
     unknown_ids: &[29..=29, 31..=34, 36..=36, 96..=199, 358..=1000, 2258..=2267],
     needs_pickaxe: &[blocks::WOODEN_PRESSURE_PLATE],
     never_burns: &with::<_, UNBURNT>(b1_6::DATA.never_burns, &[blocks::OAK_STAIRS, blocks::FENCE]),

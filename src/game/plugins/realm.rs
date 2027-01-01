@@ -515,7 +515,7 @@ fn piston(game: &mut Game, args: &Args) -> Value {
 
 fn loot(game: &mut Game, state: BlockState, args: &Args) -> Vec<ItemStack> {
     let stack = args.item(1);
-    let tool = Tool { stack: stack.as_ref() };
+    let tool = Tool::held(stack.as_ref());
 
     match args.get(1).is_none() || tool.can_harvest(state) {
         true => drops(state, &tool, &mut game.random),

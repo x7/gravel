@@ -179,7 +179,8 @@ impl Game {
         };
 
         let snow = world.block(hit.pos).id() == blocks::SNOW_LAYER;
-        let spot = hit.pos.corner() + Vec3::new(0.5, [1.0, 0.0][snow as usize], 0.5);
+        let drop = [0.0, 0.5][rules().early.boats_bob as usize];
+        let spot = hit.pos.corner() + Vec3::new(0.5, [1.0, 0.0][snow as usize] + drop, 0.5);
         if !world.is_free(&Aabb::standing(spot, 1.5, 0.6).grown(-0.1, -0.1, -0.1)) {
             return;
         }

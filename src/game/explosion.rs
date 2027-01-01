@@ -277,7 +277,7 @@ impl Game {
 
             let lucky = drops && self.random.float() < yields;
             let loot = match lucky && !state.info().needs_tool {
-                true => super::drops::drops(state, &super::drops::Tool { stack: None }, &mut self.random),
+                true => super::drops::drops(state, &super::drops::Tool::NONE, &mut self.random),
                 false if lucky => blast_loot(state, &mut self.random),
                 false => Vec::new(),
             };
@@ -298,5 +298,5 @@ impl Game {
 fn blast_loot(state: BlockState, random: &mut crate::random::Random) -> Vec<crate::item::ItemStack> {
     let pickaxe = crate::item::ItemStack::new(278, 1, 0);
 
-    super::drops::drops(state, &super::drops::Tool { stack: Some(&pickaxe) }, random)
+    super::drops::drops(state, &super::drops::Tool::held(Some(&pickaxe)), random)
 }

@@ -116,6 +116,16 @@ impl Game {
         None
     }
 
+    fn hail(&self, id: i32, line: &str) {
+        if self.has_plugins() {
+            return self.broadcast(line);
+        }
+
+        log::info(line);
+        let others = self.players.values().filter(|player| player.id() != id);
+        others.for_each(|player| player.tell(line));
+    }
+
     fn join(&mut self, joined: Joined) {
         let refusal = self.refusal(&joined);
         if let Some((reason, _)) = refusal.as_ref().filter(|_| !self.has_plugins()) {
@@ -159,7 +169,7 @@ impl Game {
         self.settle(id);
         let line = self.travel_line(id, "joined");
         if let Some(line) = self.line_for("join", id, line) {
-            self.broadcast(&line);
+            self.hail(id, &line);
         }
 
         self.update_status();
