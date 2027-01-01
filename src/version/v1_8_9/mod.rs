@@ -2,8 +2,8 @@ mod incoming;
 pub mod wire;
 
 use super::{
-    Aimed, Archery, Bare, Basics, Copies, Data, Dawn, Early, Gear, Ground, Handling, Missing, Olden, Pace, Place, Rare,
-    Raw, Rooms, Rules, Saves, Vein, Version, Wild,
+    Aimed, Archery, Bare, Basics, Copies, Crude, Data, Dawn, Early, Gear, Ground, Handling, Missing, Olden, Pace,
+    Place, Rare, Raw, Rooms, Rules, Saves, Vein, Version, Wild,
 };
 use crate::data::blocks::{self, BlockState};
 use crate::data::{effects, items};
@@ -85,6 +85,10 @@ pub const RULES: Rules = Rules {
     anvil: anvil::work_on,
     trades: Market::Careers,
     repriced: &[],
+    crude: Crude {
+        saddles_need_a_hit: false,
+        wool_is_white: false,
+    },
     raw: Raw {
         digs_tick_by_tick: false,
         punches_leave_fire: false,
@@ -176,7 +180,7 @@ pub const RULES: Rules = Rules {
         remembers_held_slot: true,
         hears_own_noises: false,
         hoppers_sound_wooden: false,
-        repair_bonus: 5,
+        repair_bonus: Some(5),
         breeding_and_fishing_teach: true,
         bobbers_stick: false,
         trapdoors_fit_slabs: true,
@@ -265,6 +269,7 @@ pub const RULES: Rules = Rules {
         slimes_follow_moon: true,
         squids_need_water: true,
         squids_stay: false,
+        saddles_drop: true,
         hits_shear_sheep: false,
         eggs_make_babies: true,
         skilled_archers: true,
@@ -359,6 +364,7 @@ pub const RULES: Rules = Rules {
         skewed_clay: false,
         rounds_to_zero: false,
         turned_shores: false,
+        woods_agree: false,
         sand_never_hardens: false,
         ceiling: 256,
         veins: VEINS,

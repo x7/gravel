@@ -335,6 +335,10 @@ impl Decorator<'_> {
             }
         }
 
+        if !blocks::exists(blocks::LAPIS_ORE) {
+            return;
+        }
+
         let dx = self.random.below(16);
         let y = self.random.below(16) + self.random.below(16);
         let start = self.canvas.corner.offset(dx, y, self.random.below(16));

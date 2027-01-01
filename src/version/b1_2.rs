@@ -15,7 +15,7 @@ const PLATES: [(i16, i16); 2] = [
 ];
 const UNKNOWN_RECIPES: usize = b1_3::DATA.unknown_recipes.len() + 2;
 
-const RULES: Rules = Rules {
+pub const RULES: Rules = Rules {
     saves: Saves::Files,
     raw: Raw {
         digs_tick_by_tick: true,
@@ -64,7 +64,7 @@ const fn plate(parts: &'static [i16; 3], result: i16) -> OwnRecipe {
     }
 }
 
-const DATA: Data = Data {
+pub const DATA: Data = Data {
     unknown_ids: &[26..=34, 36..=36, 93..=199, 355..=1000, 2258..=2267],
     own_speeds: dig_speed,
     own_drops: |state| match state.id() {

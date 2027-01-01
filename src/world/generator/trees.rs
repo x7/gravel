@@ -782,13 +782,27 @@ pub fn big_oak_size(random: &mut JavaRandom) -> i32 {
     5 + random.below(12)
 }
 
-fn big_oak(ground: &mut impl Ground, pos: BlockPos, wanted: i32, random: &mut JavaRandom) -> bool {
+fn big_oak_room(ground: &impl Ground, pos: BlockPos, wanted: i32) -> Option<i32> {
     let blocked = blocked_at(ground, pos, pos.offset(0, wanted - 1, 0));
     if !is_soil(ground, pos.down()) || blocked.is_some_and(|free| free < 6) {
-        return false;
+        return None;
     }
 
-    let limit = blocked.unwrap_or(wanted);
+    Some(blocked.unwrap_or(wanted))
+}
+
+pub fn big_oak_like_the_last(ground: &mut impl Ground, pos: BlockPos, size: &mut Option<i32>, random: &mut JavaRandom) {
+    let mut random = JavaRandom::new(random.long());
+    let wanted = size.unwrap_or_else(|| big_oak_size(&mut random));
+    let limit = big_oak_room(ground, pos, wanted).unwrap_or(wanted);
+    *size = Some(limit);
+    big_oak(ground, pos, limit, &mut random);
+}
+
+fn big_oak(ground: &mut impl Ground, pos: BlockPos, wanted: i32, random: &mut JavaRandom) -> bool {
+    let Some(limit) = big_oak_room(ground, pos, wanted) else {
+        return false;
+    };
 
     let height = ((limit as f64 * 0.618) as i32).min(limit - 1);
     let branches = plan_branches(ground, pos, limit, height, random);

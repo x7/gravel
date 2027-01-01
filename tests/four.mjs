@@ -1,9 +1,9 @@
 import { Server, check, run, sleep } from './harness.mjs';
 import { OldBot, at, hold, stack, stand } from './old_bot.mjs';
-import { PROTOCOLS, isBeta, isEarly, isOne, isSecond, isThree, isTwo } from './old_client.mjs';
+import { PROTOCOLS, isBeta, isEarly, isFirst, isOne, isSecond, isThree, isTwo } from './old_client.mjs';
 
 const version = process.argv[2] ?? '1.4.7';
-const VERSIONS = ['1.4.7', '1.4.5', '1.4.2', '1.3.2', '1.2.5', '1.2.3', '1.1', '1.0', 'b1.8.1', 'b1.7.3', 'b1.6.6', 'b1.5_01', 'b1.4_01', 'b1.3_01', 'b1.2_01'];
+const VERSIONS = ['1.4.7', '1.4.5', '1.4.2', '1.3.2', '1.2.5', '1.2.3', '1.1', '1.0', 'b1.8.1', 'b1.7.3', 'b1.6.6', 'b1.5_01', 'b1.4_01', 'b1.3_01', 'b1.2_01', 'b1.1_02'];
 const newest = version === '1.4.7';
 const three = isThree(version);
 const selfish = version === '1.4.2' || three;
@@ -38,6 +38,19 @@ const spawned = (packet, kind) => press => alice.next(packet, press, data => dat
 const dropped = id => press => newest
     ? alice.next('entity_metadata', press, ({ metadata }) => metadata.some(({ value }) => value?.blockId === id))
     : alice.next('spawn_item', press, ({ item }) => item.blockId === id);
+
+async function pig(x) {
+    const { entityId } = await alice.next('spawn_entity_living', () => server.command(`summon Pig ${x} 4 2.5`), data => data.type === 90);
+
+    return entityId;
+}
+
+async function saddle(id, mouse) {
+    await hold(server, alice, 'saddle', stack(329));
+    await alice.next('set_slot', () => alice.touch(id, mouse), ({ slot, item }) => slot === 36 && item.blockId !== 329);
+    await alice.next('attach_entity', () => alice.touch(id), data => data.vehicleId === id);
+    alice.touch(id);
+}
 
 const scenarios = [
     ['bone meal ripens crops at once', async () => {
@@ -96,14 +109,14 @@ const scenarios = [
     }],
     ['only new versions sneak past a chest', async () => {
         await hold(server, alice, 'stone', stack(1));
-        alice.client.write('entity_action', { entityId: alice.id, actionId: 1 });
+        alice.crouch(true);
         await sleep(150);
         const from = alice.log.length;
         alice.use(20, 4, 2, 2, stack(1));
         await sleep(400);
         const opened = alice.log.slice(from).some(([name]) => name === 'open_window');
         check(opened === !newest, `opened ${opened}`);
-        alice.client.write('entity_action', { entityId: alice.id, actionId: 2 });
+        alice.crouch(false);
         alice.close();
     }],
     ['only new versions drop a whole stack', async () => {
@@ -172,6 +185,24 @@ const scenarios = [
         const state = await server.command('testforblock 80 4 0 powered_repeater 2', /Found|Successfully|is there|not|block/i);
         check(/Found|Successfully|is there/i.test(state) === three, state);
     }],
+    ['hitting a pig saddles it', async () => {
+        await stand(server, alice, 120.5, 4, 0.5);
+        await saddle(await pig(120.5), 1);
+    }],
+    ['only since 1.4.2 a pig gives its saddle back', async () => {
+        await stand(server, alice, 130.5, 4, 0.5);
+        const id = await pig(130.5);
+        await saddle(id, Number(isFirst(version)));
+        await hold(server, alice, 'diamond_sword', stack(276));
+        const from = alice.log.length;
+        for(let idx = 0; idx < 5; idx++) {
+            alice.touch(id, 1);
+            await sleep(600);
+        }
+
+        const back = alice.log.slice(from).some(([name, data]) => JSON.stringify([name, data.item ?? data.metadata ?? 0]).includes('"blockId":329'));
+        check(back === !three, `saddle back ${back}`);
+    }],
     ['has nothing newer', async () => {
         const lines = ['give Alice hopper', 'give Alice redstone_block', 'give Alice quartz', 'summon EntityHorse 0 4 0', 'summon MinecartTNT 0 4 0'];
         const older = ['give Alice fireworks', 'give Alice enchanted_book'];
@@ -181,7 +212,10 @@ const scenarios = [
     }]
 ];
 
-const unknown = { 'steps are heard': isTwo(version), 'babies hatch as babies': PROTOCOLS[version] < 23, 'repeaters lock only when they can': isSecond(version) };
+const unknown = {
+    'steps are heard': isTwo(version), 'babies hatch as babies': PROTOCOLS[version] < 23, 'repeaters lock only when they can': isSecond(version),
+    'bone meal ripens crops at once': isFirst(version), 'dispensers know only the old tricks': isFirst(version)
+};
 const known = scenarios.filter(([name]) => !unknown[name]);
 const failed = await run(`four ${version}`, known);
 const broken = alice.log.filter(([name]) => name === 'error' || name === 'kick_disconnect');

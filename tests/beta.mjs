@@ -6,7 +6,7 @@ const version = process.argv[2] ?? 'b1.8.1';
 const beta = isBeta(version);
 const early = isEarly(version);
 const extra = Number(early && !isFourth(version));
-const server = new Server(`beta ${version}`, 25770 + ['1.0', 'b1.8.1', 'b1.7.3', 'b1.6.6', 'b1.5_01', 'b1.4_01', 'b1.3_01', 'b1.2_01'].indexOf(version), {
+const server = new Server(`beta ${version}`, 25770 + ['1.0', 'b1.8.1', 'b1.7.3', 'b1.6.6', 'b1.5_01', 'b1.4_01', 'b1.3_01', 'b1.2_01', 'b1.1_02'].indexOf(version), {
     top: { version, gamemode: 'survival', difficulty: 'normal' }
 });
 server.speaks = version;
@@ -176,6 +176,22 @@ const scenarios = [
         for(const line of beta ? [...items.map(item => `give Alice ${item}`), ...mobs.map(mob => `summon ${mob} 0 4 0`)] : []) {
             await server.command(line, /no item|There is no|unknown|not a mob/i);
         }
+    }],
+    ['two worn swords make one only since 1.0', async () => {
+        await stand(server, alice, 0.5, 4, 60.5);
+        await server.command('clear Alice');
+        await server.command('give Alice diamond_sword 1 100');
+        await server.command('give Alice diamond_sword 1 100');
+        await sleep(300);
+        const worn = stack(276, 1, 100);
+        for(const [from, to] of [[36, 1], [37, 2]]) {
+            check(await alice.click(from, worn), 'taking a sword');
+            check(await alice.click(to), 'putting it down');
+        }
+
+        await sleep(200);
+        check((alice.slots['0:0']?.blockId === 276) === !beta, JSON.stringify(alice.slots['0:0']));
+        alice.close();
     }]
 ];
 

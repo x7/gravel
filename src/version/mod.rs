@@ -1,3 +1,5 @@
+mod b1_1;
+mod b1_1_01;
 mod b1_2;
 mod b1_3;
 mod b1_4;
@@ -135,7 +137,9 @@ pub struct Version {
     pub rules: Rules,
 }
 
-pub static ALL: [&Version; 24] = [
+pub static ALL: [&Version; 26] = [
+    &b1_1_01::VERSION,
+    &b1_1::VERSION,
     &b1_2::VERSION,
     &b1_3::VERSION,
     &b1_4::VERSION,
@@ -181,6 +185,13 @@ pub fn current() -> &'static Version {
     CURRENT.get_or_init(fallback)
 }
 
+#[cfg(test)]
+pub fn before(name: &str) -> bool {
+    let place = |wanted: &str| ALL.iter().position(|version| version.name == wanted).unwrap();
+
+    place(current().name) < place(name)
+}
+
 pub fn wire() -> &'static dyn Wire {
     current().wire
 }
@@ -209,6 +220,7 @@ pub struct Ground {
     pub skewed_clay: bool,
     pub rounds_to_zero: bool,
     pub turned_shores: bool,
+    pub woods_agree: bool,
     pub sand_never_hardens: bool,
     pub ceiling: i32,
     pub veins: &'static [Vein],
@@ -317,7 +329,7 @@ pub struct Handling {
     pub remembers_held_slot: bool,
     pub hears_own_noises: bool,
     pub hoppers_sound_wooden: bool,
-    pub repair_bonus: i32,
+    pub repair_bonus: Option<i32>,
     pub breeding_and_fishing_teach: bool,
     pub bobbers_stick: bool,
     pub trapdoors_fit_slabs: bool,
@@ -455,6 +467,11 @@ pub struct Raw {
     pub squids_give_milk: bool,
 }
 
+pub struct Crude {
+    pub saddles_need_a_hit: bool,
+    pub wool_is_white: bool,
+}
+
 pub struct Wild {
     pub simple_paths: bool,
     pub doors_stop_mobs: bool,
@@ -467,6 +484,7 @@ pub struct Wild {
     pub slimes_follow_moon: bool,
     pub squids_need_water: bool,
     pub squids_stay: bool,
+    pub saddles_drop: bool,
     pub hits_shear_sheep: bool,
     pub eggs_make_babies: bool,
     pub skilled_archers: bool,
@@ -602,6 +620,7 @@ pub struct Rules {
     pub anvil: fn(&ItemStack, Option<&ItemStack>, Option<&str>, bool) -> Option<Work>,
     pub trades: Market,
     pub repriced: &'static [Deal],
+    pub crude: Crude,
     pub raw: Raw,
     pub dawn: Dawn,
     pub bare: Bare,

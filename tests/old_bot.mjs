@@ -5,7 +5,7 @@ import minecraftData from 'minecraft-data';
 import protocol from 'minecraft-protocol';
 import nbt from 'prismarine-nbt';
 import { sleep, until } from './harness.mjs';
-import { OldClient, PROTOCOLS, isFive, isSecond } from './old_client.mjs';
+import { OldClient, PROTOCOLS, isFirst, isFive, isSecond } from './old_client.mjs';
 
 const EMPTY = { blockId: -1 };
 
@@ -99,6 +99,14 @@ export class OldBot {
 
         const look = { yaw: 0, pitch: 0, onGround: false };
         this.client.write('position_look', { x: 0, stance: -999, y: -999, z: forward / 10, ...look });
+    }
+
+    crouch(down) {
+        if(isFirst(this.version)) {
+            return this.client.write('arm_animation', { entityId: this.id, animation: down ? 104 : 105 });
+        }
+
+        this.client.write('entity_action', { entityId: this.id, actionId: down ? 1 : 2 });
     }
 
     use(x, y, z, direction, item = EMPTY) {

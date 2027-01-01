@@ -1,4 +1,4 @@
-mod incoming;
+pub mod incoming;
 pub mod wire;
 
 use super::v1_1::ladder;

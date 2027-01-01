@@ -30,7 +30,7 @@ pub fn cut(packet: &Bytes, from: usize, len: usize) -> Bytes {
     [&packet[..from], &packet[from + len..]].concat().into()
 }
 
-fn cut_end(packet: &Bytes, len: usize) -> Bytes {
+pub fn cut_end(packet: &Bytes, len: usize) -> Bytes {
     packet.slice(..packet.len() - len)
 }
 

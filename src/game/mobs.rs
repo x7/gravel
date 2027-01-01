@@ -2,7 +2,7 @@ use super::Game;
 use super::combat::{Cause, Damage};
 use super::entity::{Arrow, EntityKind, Thrown};
 use super::explosion::Blast;
-use super::herds::{self, Herd};
+use super::herds::{self, Fauna, Herd};
 use super::mob::{Aim, KILLER_RABBIT, MOBS, Mob, MobKind, Moves, WITHER_SKELETON};
 use super::movement::{in_lava, in_water};
 use super::physics::{current, slide};
@@ -13,7 +13,7 @@ use crate::data::items;
 use crate::item::ItemStack;
 use crate::net::packets;
 use crate::random::is_slime_chunk;
-use crate::version::{Aimed, rules, wire};
+use crate::version::{Aimed, Saves, rules, wire};
 use crate::world::aabb::Aabb;
 use crate::world::position::{BlockPos, ChunkPos, Vec3};
 use crate::world::{Dimension, World};
@@ -28,10 +28,14 @@ const MONSTERS: usize = 0;
 const ANIMALS: usize = 1;
 const AMBIENT: usize = 3;
 const SWAMP: u8 = 6;
-const MONSTER_TRIES: usize = 4;
+const BATS_EVERY: i32 = 32;
+const ROUNDS: i32 = 3;
+const STEPS: i32 = 4;
+const CROWD_REACH: f64 = 144.0;
 const HUT_FLOOR: BlockState = BlockState::new(blocks::PLANKS, 1);
 const DESPAWN_FAR: f64 = 128.0;
 const DESPAWN_NEAR: f64 = 32.0;
+const PATIENCE: i32 = 600;
 
 fn turn_towards(from: f32, to: f32, limit: f32) -> f32 {
     let gap = (to - from + 540.0).rem_euclid(360.0) - 180.0;
@@ -912,7 +916,8 @@ impl Game {
 
         let wild = mob.kind == MobKind::Bat || mob.kind == MobKind::Squid && !rules().wild.squids_stay;
         let strays = rules().wild.vanishing.contains(&mob.kind) && entity.body.age > rules().wild.vanishing_after;
-        let hostile = mob.is_monster() || wild || strays;
+        let monster = mob.is_monster();
+        let hostile = monster || wild || strays;
         let kept = mob.persistent || mob.owner.is_some() || mob.leash.is_some() || entity.body.rider.is_some();
         let lingers = rules().wild.lingering.contains(&mob.kind);
         if kept || lingers || entity.body.name.is_some() || !hostile {
@@ -923,8 +928,17 @@ impl Game {
         let gaps = players.map(|player| player.body.pos.distance_squared(pos));
         let closest = gaps.reduce(f64::min).unwrap_or(0.0);
         let far = closest > DESPAWN_FAR * DESPAWN_FAR;
-        let bored = closest > DESPAWN_NEAR * DESPAWN_NEAR && self.random.below(800) == 0;
-        self.entities.get_mut(&id).unwrap().body.removed |= far || bored;
+        let leaves = self.random.below(800) == 0;
+        let light = self.world(dimension).light_at(BlockPos::containing(pos), self.sky_darkness());
+        let entity = self.entities.get_mut(&id).unwrap();
+        let mob = entity.mob_mut().unwrap();
+        mob.lonely = match closest > DESPAWN_NEAR * DESPAWN_NEAR {
+            true if monster && light >= 12 => mob.lonely + 3,
+            true => mob.lonely + 1,
+            false => 0,
+        };
+        let bored = mob.lonely > PATIENCE && leaves;
+        entity.body.removed |= far || bored;
     }
 
     pub fn split_slime(&mut self, id: i32, dimension: Dimension, pos: Vec3, kind: MobKind, size: i32) {
@@ -964,22 +978,39 @@ impl Game {
                 true => mob.is_monster(),
                 false => mob.is_animal(),
             });
-            counted && entity.body.dimension == dimension && entity.body.pos.distance_squared(middle) < 16384.0
+            let gap = entity.body.pos - middle;
+            counted && entity.body.dimension == dimension && gap.x.abs().max(gap.z.abs()) < CROWD_REACH
         });
         if near.count() >= self.limits[[ANIMALS, MONSTERS][hostile as usize]] as usize {
             return;
         }
 
+        let middle = BlockPos::containing(middle);
         if hostile || rules().wild.fauna.animals_everywhere {
-            return (0..MONSTER_TRIES).for_each(|_| self.spawn_pack(dimension, middle, hostile));
+            return self.spawn_around(dimension, middle, hostile);
         }
 
-        self.spawn_pack(dimension, middle, false);
+        let column = middle.offset(self.random.between(-64, 64), 0, self.random.between(-64, 64));
+        self.spawn_pack(dimension, column, false);
     }
 
-    fn spawn_pack(&mut self, dimension: Dimension, middle: Vec3, hostile: bool) {
-        let (x, z) = (self.random.between(-64, 64), self.random.between(-64, 64));
-        let column = BlockPos::containing(middle).offset(x, 0, z);
+    fn spawn_around(&mut self, dimension: Dimension, middle: BlockPos, hostile: bool) {
+        let Fauna {
+            reach, tries_per_herd, ..
+        } = rules().wild.fauna;
+        let span = -reach..=reach;
+        for (dx, dz) in span.clone().flat_map(|dx| span.clone().map(move |dz| (dx, dz))) {
+            if self.random.below(tries_per_herd) > 0 {
+                continue;
+            }
+
+            let corner = BlockPos::new(((middle.x >> 4) + dx) * 16, 0, ((middle.z >> 4) + dz) * 16);
+            let column = corner.offset(self.random.below(16), 0, self.random.below(16));
+            self.spawn_pack(dimension, column, hostile);
+        }
+    }
+
+    fn spawn_pack(&mut self, dimension: Dimension, column: BlockPos, hostile: bool) {
         let world = self.world(dimension);
         if !world.is_ready(ChunkPos::new(column.x >> 4, column.z >> 4)) {
             return;
@@ -987,7 +1018,8 @@ impl Game {
 
         let top = world.height(column.x, column.z);
         let y = match hostile {
-            true => self.random.below(top + 2),
+            true if rules().saves == Saves::Sections => self.random.below((top / 16 + 1) * 16),
+            true => self.random.below(128),
             false => top,
         };
         let pos = BlockPos::new(column.x, y, column.z);
@@ -999,10 +1031,24 @@ impl Game {
             return;
         };
 
-        for _ in 0..self.random.between(herd.pack[0], herd.pack[1]) {
-            let (dx, dz) = (self.random.between(-4, 4), self.random.between(-4, 4));
-            self.try_spawn(dimension, pos.offset(dx, 0, dz), herd.kind, hostile);
+        let mut left = self.random.between(herd.pack[0], herd.pack[1]);
+        let mut spot = pos;
+        for step in 0..ROUNDS * STEPS {
+            if step % STEPS == 0 {
+                spot = pos;
+            }
+
+            let (dx, dz) = (self.sway(), self.sway());
+            spot = spot.offset(dx, 0, dz);
+            left -= self.try_spawn(dimension, spot, herd.kind, hostile) as i32;
+            if left <= 0 {
+                return;
+            }
         }
+    }
+
+    fn sway(&mut self) -> i32 {
+        self.random.below(6) - self.random.below(6)
     }
 
     fn pick_herd(&mut self, dimension: Dimension, pos: BlockPos, hostile: bool) -> Option<Herd> {
@@ -1015,7 +1061,7 @@ impl Game {
         let biome = world.biome(pos.x, pos.z) & 127;
         let (inside, floor) = (world.block(pos), world.block(pos.down()));
         let bats = || self.entities.values().filter(|entity| entity.mob().is_some_and(|mob| mob.kind == MobKind::Bat));
-        if hostile && dimension == Dimension::Overworld && pos.y < 60 && self.tick % 32 == 0 {
+        if hostile && dimension == Dimension::Overworld && pos.y < 60 && self.random.below(BATS_EVERY) == 0 {
             let free = bats().count() < self.limits[AMBIENT] as usize;
 
             return herds::choose(&[BATS][..free as usize], &mut self.random);
@@ -1122,7 +1168,7 @@ impl Game {
         }
     }
 
-    fn try_spawn(&mut self, dimension: Dimension, pos: BlockPos, kind: MobKind, hostile: bool) {
+    fn try_spawn(&mut self, dimension: Dimension, pos: BlockPos, kind: MobKind, hostile: bool) -> bool {
         let mut mob = self.wild_mob(dimension, pos.middle(), kind);
         let swims = mob.moves() == Moves::Swims;
         let (width, height) = mob.size();
@@ -1143,7 +1189,7 @@ impl Game {
         let firm = ground.is_cube() || swims && (wet || ground.is_water()) || mob.moves() == Moves::Flies;
         let near = self.players.values().any(|player| player.body.pos.distance_squared(spot) < 576.0);
         if !lit || !free || !firm || ground.id() == blocks::BEDROCK || hostile && near {
-            return;
+            return false;
         }
 
         mob.persistent = !hostile && !swims && !rules().wild.vanishing.contains(&kind);
@@ -1155,6 +1201,8 @@ impl Game {
         if self.announce(id, "NATURAL") {
             self.add_jockey(id);
         }
+
+        true
     }
 
     fn push_door(&mut self, id: i32, pos: BlockPos) {

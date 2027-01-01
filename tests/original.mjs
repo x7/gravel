@@ -1,9 +1,9 @@
 import { connect } from 'node:net';
 import { Server, check, run, sleep, until } from './harness.mjs';
-import { isBeta, isEarly, isFifth, isFourth, isOldest, isOne, isSecond, isThree, isTwo } from './old_client.mjs';
+import { isBeta, isEarly, isFifth, isFirst, isFourth, isOldest, isOne, isSecond, isThree, isTwo } from './old_client.mjs';
 import { OldBot, hold, stack, stand } from './old_bot.mjs';
 
-const VERSIONS = ['1.6.4', '1.2.5', '1.0', 'b1.8.1', 'b1.7.3', 'b1.5_01', 'b1.4_01', 'b1.3_01', 'b1.2_01'];
+const VERSIONS = ['1.6.4', '1.2.5', '1.0', 'b1.8.1', 'b1.7.3', 'b1.5_01', 'b1.4_01', 'b1.3_01', 'b1.2_01', 'b1.1_02'];
 const version = process.argv[2] ?? 'b1.5_01';
 const [beta, early, fifth, fourth] = [isBeta, isEarly, isFifth, isFourth].map(matches => matches(version));
 const server = new Server(`original ${version}`, 25840 + VERSIONS.indexOf(version), {
@@ -171,7 +171,7 @@ const scenarios = [
         await slap(0);
         await sleep(2500);
         await punch(199, 4, 2);
-        check(await is(199, 4, 2, 'cake', 1), 'the cake');
+        check(isFirst(version) || await is(199, 4, 2, 'cake', 1), 'the cake');
     }],
     ['fire goes out when its block is punched', async () => {
         await stand(server, alice, 210.5, 4, 0.5);

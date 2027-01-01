@@ -144,6 +144,8 @@ pub struct Game {
 
 impl Game {
     pub fn new(setup: Setup) -> Self {
+        let [monsters, animals] = rules().wild.fauna.crowds;
+
         Game {
             difficulty: setup.config.difficulty_id(),
             access: Access::load(),
@@ -178,7 +180,7 @@ impl Game {
             last_map: -1,
             boxes: BTreeMap::new(),
             last_box: 0,
-            limits: [70, 12, 5, 12],
+            limits: [monsters, animals, 5, 12],
             skins: Skins::default(),
             plugins: None,
         }

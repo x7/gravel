@@ -23,6 +23,9 @@ pub struct Fauna {
     pub slimes_like_swamps: bool,
     pub snow_feeds_animals: bool,
     pub animals_everywhere: bool,
+    pub crowds: [i32; 2],
+    pub reach: i32,
+    pub tries_per_herd: i32,
 }
 
 const FEW: [i32; 2] = [4, 4];
@@ -68,6 +71,9 @@ pub const MODERN: Fauna = Fauna {
     slimes_like_swamps: true,
     snow_feeds_animals: false,
     animals_everywhere: false,
+    crowds: [70, 12],
+    reach: 7,
+    tries_per_herd: 1,
 };
 
 const ENDERMEN: &[Herd] = &[herd(MobKind::Enderman, 10, FEW)];
@@ -129,7 +135,7 @@ pub fn choose(herds: &[Herd], random: &mut Random) -> Option<Herd> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::version::current;
+    use crate::version::before;
     use crate::world::generator::biome::{DESERT, PLAINS};
 
     const TRIES: i32 = 40_000;
@@ -156,14 +162,14 @@ mod tests {
     fn witches_roam_and_snow_is_empty_since_1_7() {
         const ICE_PLAINS: u8 = 12;
 
-        let modern = ["1.7", "1.8"].iter().any(|start| current().name.starts_with(start));
+        let modern = !before("1.7.5");
         assert_eq!(share(MobKind::Witch) > 0.0, modern);
         assert_eq!(animals(ICE_PLAINS).is_empty(), modern);
     }
 
     #[test]
     fn early_beta_has_animals_in_deserts_and_wolves_in_forests() {
-        let early = ["b1.2_01", "b1.3_01", "b1.4_01", "b1.5_01", "b1.6.6", "b1.7.3"].contains(&current().name);
+        let early = before("b1.8.1");
         let wolves = |biome: u8| animals(biome).iter().any(|herd| herd.kind == MobKind::Wolf);
         assert_eq!(animals(DESERT).is_empty(), !early);
         assert!(wolves(FOREST) && wolves(TAIGA) && !wolves(PLAINS));

@@ -255,6 +255,7 @@ impl Game {
         }
 
         self.thorns(target, id);
+        self.saddle_up(id, target);
         let is_living = self.living(target).is_some();
         let player = self.players.get_mut(&id).unwrap();
         player.exhaust(0.3);

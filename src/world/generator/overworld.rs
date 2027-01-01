@@ -277,6 +277,17 @@ mod tests {
     }
 
     #[test]
+    fn trees_of_a_chunk_agree_in_beta_1_1() {
+        let expected = match current().name {
+            "b1.1_01" | "b1.1_02" => 1208543952,
+            "b1.2_01" => 2162215344,
+            _ => return,
+        };
+
+        assert_eq!(checksum(&Overworld::new(12, false).generate(ChunkPos::new(3, -7))), expected);
+    }
+
+    #[test]
     fn terrain_stays_as_compared_with_the_real_game() {
         let pos = ChunkPos::new(-8, 15);
         let sums = [
@@ -286,7 +297,7 @@ mod tests {
             checksum(&EndIsland::new(12, false).shape(ChunkPos::new(1, 2))),
         ];
         let expected = match current().name {
-            "b1.2_01" => [2053655104, 3581267792, 2251720192, 1267684256],
+            "b1.1_01" | "b1.1_02" | "b1.2_01" => [2053655104, 3581267792, 2251720192, 1267684256],
             "b1.3_01" | "b1.4_01" | "b1.5_01" => [4084527424, 334141104, 2562389504, 1267684256],
             "b1.6.6" | "b1.7.3" => [4084527424, 3592962608, 2562389504, 1267684256],
             "b1.8.1" => [1198821072, 4110976704, 3142882096, 1267684256],

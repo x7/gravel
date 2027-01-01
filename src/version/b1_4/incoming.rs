@@ -11,7 +11,7 @@ const SIGN: u8 = 0x82;
 const LEAVE: u8 = 0xff;
 const TEXT: Part = Part::Blob;
 
-fn parts(id: u8) -> Decoded<&'static [Part]> {
+pub fn parts(id: u8) -> Decoded<&'static [Part]> {
     match id {
         LOGIN => Ok(&[Part::Fixed(4), TEXT, TEXT, Part::Fixed(9)]),
         HANDSHAKE | CHAT | LEAVE => Ok(&[TEXT]),

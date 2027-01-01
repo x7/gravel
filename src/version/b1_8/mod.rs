@@ -2,7 +2,7 @@ pub mod incoming;
 pub mod wire;
 
 use super::v1_3_2::swords_cut_all;
-use super::{Data, Ground, Olden, OwnRecipe, Pace, Rooms, Rules, Version, Wild, v1_0, with};
+use super::{Data, Ground, Handling, Olden, OwnRecipe, Pace, Rooms, Rules, Version, Wild, v1_0, with};
 use crate::data::blocks::{self, BlockState};
 use crate::data::items::{self, ToolKind};
 use crate::game::fight::{Armor, Fight, Strike};
@@ -46,6 +46,10 @@ pub fn strike(strike: &Strike, random: &mut Random) -> (f32, f32) {
 }
 
 pub const RULES: Rules = Rules {
+    handling: Handling {
+        repair_bonus: None,
+        ..v1_0::RULES.handling
+    },
     level_cost: |level| 10 * (level + 1),
     ground: Ground {
         own_shapes: &[
@@ -103,6 +107,7 @@ pub const RULES: Rules = Rules {
             ],
             nether: &[herd(MobKind::Ghast, 10, FEW), herd(MobKind::PigZombie, 10, FEW)],
             slime_ceiling: 16,
+            reach: 8,
             ..v1_0::RULES.wild.fauna
         },
         never_breeds: true,

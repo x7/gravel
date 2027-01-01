@@ -4,7 +4,7 @@ The game code never asks which version is running. It asks for a rule, like `rul
 
 `src/version/v1_7_10` is a complete example, and `src/version/v1_7_5.rs` and `src/version/v1_6_1.rs` show how small a version can be when it is close to another one.
 
-Versions build on each other: beta 1.2 only lists what differs from beta 1.3, beta 1.3 only lists what differs from beta 1.4, beta 1.4 only lists what differs from beta 1.5, beta 1.5 only lists what differs from beta 1.6, beta 1.6 only lists what differs from beta 1.7, beta 1.7 only lists what differs from beta 1.8, beta 1.8 only lists what differs from 1.0, 1.0 only lists what differs from 1.1, 1.1 only lists what differs from 1.2, 1.2 only lists what differs from 1.3, 1.3 only lists what differs from 1.4, 1.4 only lists what differs from 1.5, 1.5 only what differs from 1.6, 1.6 only what differs from 1.7, and 1.7 only what differs from 1.8.
+Versions build on each other: each one only lists what differs from the next newer one, from beta 1.1 up to 1.8.
 
 ## The parts of a version
 
@@ -29,7 +29,7 @@ Versions build on each other: beta 1.2 only lists what differs from beta 1.3, be
    };
    ```
 
-   `Data`, `Ground`, `Rooms`, `Fight`, `Handling` (blocks, items and messages), `Wild` (mobs), `Basics` (hunger, experience, creative mode and bows) `Olden` (what only the oldest versions do) `Early` (what only beta 1.5 and older do) `Bare` (what only beta 1.4 and older do) `Dawn` (what only beta 1.3 and older do) and `Raw` (what only beta 1.2 does) work the same way.
+   `Data`, `Ground`, `Rooms`, `Fight`, `Handling` (blocks, items and messages), `Wild` (mobs), `Basics` (hunger, experience, creative mode and bows) `Olden` (what only the oldest versions do) `Early` (what only beta 1.5 and older do) `Bare` (what only beta 1.4 and older do) `Dawn` (what only beta 1.3 and older do) `Raw` (what only beta 1.2 and older do) and `Crude` (what only beta 1.1 does) work the same way.
 3. Implement `Wire` for the packets that differ. `based_on` names the version it builds on, and every function that is not written down goes there. Inside a packet call other packets with `wire()`, not `self`, or a version that builds on yours gets the wrong one.
 4. Add the JSON files that changed to `data/`, and point the rest at an existing version.
 5. If the game does something no rule covers yet, add a field to `Rules` and give every version its value. Do not compare version names in game code.
@@ -38,7 +38,7 @@ Versions build on each other: beta 1.2 only lists what differs from beta 1.3, be
 
 `own_recipes` holds recipes only that version has, `own_foods` foods that fill differently, `never_stacked` the items it does not stack, `own_stacks` those with another limit, `own_titles` windows with another name, and `own_boxes` the blocks with other collision boxes, one list per metadata value. `own_shapes` in `Ground` holds biomes with other heights.
 
-`own_hardness`, `own_speeds` and `own_drops` in `Data` change how long blocks take to dig, how much a tool helps, and what is left of them. `needs_pickaxe` adds blocks that only drop for a pickaxe, and `never_burns` holds blocks that fire leaves alone. `fauna` in `Wild` holds which mobs spawn and how often, and `own_health`, `bites` and `own_drops` what they are like. `armor` in `Fight` holds how much armor protects and how it wears.
+`own_hardness`, `own_speeds` and `own_drops` in `Data` change how long blocks take to dig, how much a tool helps, and what is left of them. `needs_pickaxe` adds blocks that only drop for a pickaxe, and `never_burns` holds blocks that fire leaves alone. `fauna` in `Wild` holds which mobs spawn, how often and how many, and `own_health`, `bites` and `own_drops` what they are like. `armor` in `Fight` holds how much armor protects and how it wears.
 
 Lists can not be spread like the rest. `with` adds entries to the list of another version, `without` leaves out recipes.
 
@@ -46,7 +46,7 @@ A version without JSON files of its own can leave things out of another version'
 
 Land comes from a `Land`: `Layered` since beta 1.8 and `Climatic` before, which `climatic` in `Ground` picks. `vanishing` in `Wild` holds the animals that disappear when nobody is near.
 
-Before 1.2 worlds are saved in the older `.mcr` files and are 128 blocks high, which `Saves::Columns` and `build_height` switch on. Beta 1.2 keeps every chunk in a file of its own, which is `Saves::Files`.
+Before 1.2 worlds are saved in the older `.mcr` files and are 128 blocks high, which `Saves::Columns` and `build_height` switch on. Beta 1.2 and older keep every chunk in a file of its own, which is `Saves::Files`.
 
 Items a version does not have are left out of its chests and of what mobs drop on their own.
 
@@ -54,8 +54,8 @@ Commands a version does not have are hidden from players and command blocks. The
 
 ## Checking it
 
-- `GRAVEL_VERSION=1.x cargo test` runs the unit tests as that version.
-- `tests/old.mjs` and `tests/old_play.mjs` play beta 1.2 to release 1.7 with a small client, `tests/old_client.mjs` speaks the packets of beta 1.2 to release 1.6 and `tests/four.mjs` checks what only beta 1.2 to release 1.4 do. `tests/first.mjs` checks where 1.0 and 1.1 differ, `tests/beta.mjs` where beta 1.8 and 1.0 do, `tests/early.mjs` where beta 1.7 and beta 1.8 do, `tests/sixth.mjs` where beta 1.6 and beta 1.7 do, `tests/fifth.mjs` where beta 1.5 and beta 1.6 do, `tests/fourth.mjs` where beta 1.4 and beta 1.5 do, `tests/third.mjs` where beta 1.3 and beta 1.4 do, and `tests/second.mjs` where beta 1.2 and beta 1.3 do. `tests/home.mjs` checks beds and where people come back in versions of every age. `tests/original.mjs` checks numbers and messages taken from the original servers. `tests/fires.mjs` checks how fire burns in versions of every age. Copy the parts you need for the new version.
+- `GRAVEL_VERSION=1.x cargo test` runs the unit tests as that version. In a test, `before("1.x")` tells whether the version is older than another.
+- `tests/old.mjs` and `tests/old_play.mjs` play beta 1.1 to release 1.7 with a small client, `tests/old_client.mjs` speaks the packets of beta 1.1 to release 1.6 and `tests/four.mjs` checks what only beta 1.1 to release 1.4 do. `tests/first.mjs` checks where 1.0 and 1.1 differ, `tests/beta.mjs` where beta 1.8 and 1.0 do, `tests/early.mjs` where beta 1.7 and beta 1.8 do, `tests/sixth.mjs` where beta 1.6 and beta 1.7 do, `tests/fifth.mjs` where beta 1.5 and beta 1.6 do, `tests/fourth.mjs` where beta 1.4 and beta 1.5 do, `tests/third.mjs` where beta 1.3 and beta 1.4 do, `tests/second.mjs` where beta 1.2 and beta 1.3 do, and `tests/crude.mjs` where beta 1.1 and beta 1.2 do. `tests/home.mjs` checks beds and where people come back in versions of every age. `tests/original.mjs` checks numbers and messages taken from the original servers. `tests/fires.mjs` checks how fire burns in versions of every age. Copy the parts you need for the new version.
 - `src/world/generator/reference.rs` compares generated worlds with worlds made by a real server. Put those in a folder and run:
 
   ```sh

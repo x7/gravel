@@ -136,6 +136,7 @@ pub struct Mob {
     pub panic: i32,
     pub love: i32,
     pub breeding_pause: i32,
+    pub lonely: i32,
     pub persistent: bool,
     pub size: i32,
     pub stuck: i32,
@@ -300,6 +301,7 @@ impl Mob {
     pub fn new(kind: MobKind, random: &mut Random) -> Self {
         let colorful = !rules().dawn.sheep_come_in_gray;
         let color = match random.below(100) {
+            _ if rules().crude.wool_is_white => 0,
             0..=4 => 15,
             5..=9 => 7,
             10..=14 => 8,
@@ -326,6 +328,7 @@ impl Mob {
             panic: 0,
             love: 0,
             breeding_pause: 0,
+            lonely: 0,
             persistent: false,
             size: 1 << random.below(3),
             stuck: 0,
@@ -588,7 +591,7 @@ impl Mob {
         match self.kind {
             MobKind::Sheep => ret.push((Field::Main, Meta::Byte((self.color | (self.sheared as u8) << 4) as i8))),
             MobKind::Creeper => {
-                ret.push((Field::Main, Meta::Byte([-1, 1][(self.fuse >= 0) as usize])));
+                ret.push((Field::Fuse, Meta::Byte([-1, 1][(self.fuse >= 0) as usize])));
                 ret.push((Field::Second, Meta::Byte(self.variant as i8)));
             }
             MobKind::Slime if rules().dawn.slimes_hide_their_size => {}
@@ -730,7 +733,8 @@ impl Mob {
         let mut ret = Vec::from_iter(self.treasure(random).filter(|_| lucky));
         let keeps = self.horse.iter().flat_map(|horse| &horse.slots).flatten().cloned();
         ret.extend(keeps);
-        ret.extend(self.saddled.then(|| ItemStack::new(items::SADDLE, 1, 0)));
+        let saddle = self.saddled && rules().wild.saddles_drop;
+        ret.extend(saddle.then(|| ItemStack::new(items::SADDLE, 1, 0)));
         if self.kind == MobKind::Guardian && self.variant == ELDER {
             ret.push(ItemStack::new(blocks::SPONGE as i16, 1, 1));
         }
@@ -785,9 +789,9 @@ mod tests {
         let mut random = Random::new(7);
         let flock: Vec<u8> = (0..50_000).map(|_| Mob::new(MobKind::Sheep, &mut random).color).collect();
         let count = |color| flock.iter().filter(|own| **own == color).count();
-        let colorful = !rules().dawn.sheep_come_in_gray;
+        let (colorful, white) = (!rules().dawn.sheep_come_in_gray, rules().crude.wool_is_white);
 
-        assert!((2_300..2_700).contains(&count(15)));
+        assert_eq!((2_300..2_700).contains(&count(15)), !white);
         assert_eq!((1_350..1_650).contains(&count(12)), colorful);
         assert_eq!((55..110).contains(&count(6)), colorful);
     }

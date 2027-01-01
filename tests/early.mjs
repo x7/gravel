@@ -1,11 +1,11 @@
 import { Server, check, near, run, sleep, until } from './harness.mjs';
-import { isEarly, isOldest, isSixth } from './old_client.mjs';
+import { isEarly, isFirst, isOldest, isSixth } from './old_client.mjs';
 import { OldBot, at, hold, stack, stand } from './old_bot.mjs';
 
 const version = process.argv[2] ?? 'b1.7.3';
 const early = isEarly(version);
 const part = Number(process.argv[3] ?? 1);
-const server = new Server(`early ${version} ${part}`, 25870 + ['b1.8.1', 'b1.7.3', 'b1.6.6', 'b1.5_01', 'b1.4_01', 'b1.3_01', 'b1.2_01'].indexOf(version) * 2 + part, {
+const server = new Server(`early ${version} ${part}`, 25870 + ['b1.8.1', 'b1.7.3', 'b1.6.6', 'b1.5_01', 'b1.4_01', 'b1.3_01', 'b1.2_01', 'b1.1_02'].indexOf(version) * 2 + part, {
     top: { version, gamemode: 'survival', difficulty: 'normal' }, world: { monsters: true }
 });
 server.speaks = version;
@@ -97,9 +97,12 @@ const food = [
     }],
     ['stew leaves its bowl and cake gives three', async () => {
         const { health } = await fight(4.5);
-        await server.command('setblock 0 4 8 cake');
-        const cake = Math.min(20, health + 3);
-        await bob.next('update_health', () => bob.use(0, 4, 8, 1), data => data.health === cake, 400);
+        if(!isFirst(version)) {
+            await server.command('setblock 0 4 8 cake');
+            const cake = Math.min(20, health + 3);
+            await bob.next('update_health', () => bob.use(0, 4, 8, 1), data => data.health === cake, 400);
+        }
+
         await hold(server, bob, 'mushroom_stew', stack(282));
         await bob.next('set_slot', () => use(bob, stack(282)), ({ slot, item }) => slot === 36 && item.blockId === 281, 400);
     }],

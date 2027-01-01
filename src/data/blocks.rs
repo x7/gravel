@@ -440,21 +440,14 @@ mod tests {
     use super::*;
     use crate::data::items;
 
-    const BEFORE_1_4: [&str; 12] = [
-        "1.3.2", "1.2.5", "1.2.3", "1.1", "1.0", "b1.8.1", "b1.7.3", "b1.6.6", "b1.5_01", "b1.4_01", "b1.3_01",
-        "b1.2_01",
-    ];
-
     fn speed(tool: i16, block: u16) -> f32 {
         BlockState::new(block, 0).info().speeds.get(&tool).copied().unwrap_or(1.0)
     }
 
     #[test]
     fn tools_dig_as_fast_as_in_the_real_game() {
-        let name = version::current().name;
-        let slabs =
-            [6.0, 1.0][(name.starts_with("b1.") || name.starts_with("1.7") || name.starts_with("1.8")) as usize];
-        let sword = [1.0, 1.5][BEFORE_1_4.contains(&name) as usize];
+        let slabs = [6.0, 1.0][(version::before("1.0") || !version::before("1.7.5")) as usize];
+        let sword = [1.0, 1.5][version::before("1.4.2") as usize];
         assert_eq!(speed(items::IRON_SWORD, STONE), sword);
         assert_eq!(speed(items::IRON_AXE, STONE_SLAB), slabs);
         assert_eq!(speed(items::SHEARS, LEAVES), 15.0);

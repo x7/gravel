@@ -168,7 +168,7 @@ impl Game {
 mod tests {
     use super::*;
     use crate::data::blocks::BlockState;
-    use crate::version::current;
+    use crate::version::before;
     use crate::world::Dimension;
     use crate::world::chunk::Chunk;
     use crate::world::generator::Generator;
@@ -205,7 +205,7 @@ mod tests {
     #[test]
     fn mobs_find_their_way_as_they_did() {
         let mut world = corridor("paths", (0..16).map(|x| BlockPos::new(x, FLOOR, 5)));
-        let (simple, oldest) = (rules().wild.simple_paths, ["b1.2_01", "b1.3_01", "b1.4_01"].contains(&current().name));
+        let (simple, oldest) = (rules().wild.simple_paths, before("b1.5_01"));
         let stone = (blocks::STONE, 0);
         assert!(passes(&mut world, [stone, (0, 0), (0, 0)]));
         assert_eq!(passes(&mut world, [stone, (blocks::FIRE, 0), (0, 0)]), simple);
@@ -220,7 +220,7 @@ mod tests {
 
     #[test]
     fn mobs_got_lost_in_the_west() {
-        let lost = current().name == "b1.2_01";
+        let lost = before("b1.3_01");
         for (x, known) in [(5, true), (-5, !lost)] {
             let world = corridor("west", (0..16).map(|z| BlockPos::new(x, FLOOR, z)));
             let goal = BlockPos::new(x, FLOOR + 1, 12);

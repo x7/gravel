@@ -6,7 +6,7 @@ import nbt from 'prismarine-nbt';
 import { check } from './harness.mjs';
 
 export const PROTOCOLS = {
-    'b1.2': 8, 'b1.2_01': 8, 'b1.2_02': 8, 'b1.3': 9, 'b1.3_01': 9, 'b1.4': 10, 'b1.4_01': 10, 'b1.5': 11, 'b1.5_01': 11, 'b1.6': 13, 'b1.6.6': 13, 'b1.7': 14, 'b1.7.2': 14, 'b1.7.3': 14, 'b1.8': 17, 'b1.8.1': 17, '1.0': 22, '1.0.1': 22, '1.1': 23, '1.2.1': 28, '1.2.2': 28, '1.2.3': 28, '1.2.4': 29, '1.2.5': 29,
+    'b1.1': 7, 'b1.1_01': 7, 'b1.1_02': 8, 'b1.2': 8, 'b1.2_01': 8, 'b1.2_02': 8, 'b1.3': 9, 'b1.3_01': 9, 'b1.4': 10, 'b1.4_01': 10, 'b1.5': 11, 'b1.5_01': 11, 'b1.6': 13, 'b1.6.6': 13, 'b1.7': 14, 'b1.7.2': 14, 'b1.7.3': 14, 'b1.8': 17, 'b1.8.1': 17, '1.0': 22, '1.0.1': 22, '1.1': 23, '1.2.1': 28, '1.2.2': 28, '1.2.3': 28, '1.2.4': 29, '1.2.5': 29,
     '1.3': 39, '1.3.1': 39, '1.3.2': 39,
     '1.4': 47, '1.4.1': 47, '1.4.2': 47, '1.4.3': 48, '1.4.4': 49, '1.4.5': 49, '1.4.6': 51, '1.4.7': 51,
     '1.5': 60, '1.5.1': 60, '1.5.2': 61, '1.6.1': 73, '1.6.2': 74, '1.6.4': 78
@@ -200,6 +200,15 @@ const FROM_1_4_BETA = {
 const FROM_1_2_BETA = { ...FROM_1_4_BETA };
 delete FROM_1_2_BETA[0x11];
 
+const FROM_1_1_BETA = {
+    ...FROM_1_2_BETA,
+    0x05: 'entity_equipment entityId:int slot:short item:lone',
+    0x15: 'spawn_item entityId:int item:lean x:int y:int z:int yaw:byte pitch:byte roll:byte',
+    0x18: 'spawn_entity_living entityId:int type:byte x:int y:int z:int yaw:byte pitch:byte',
+    0x67: 'set_slot windowId:byte slot:short item:smallSlot'
+};
+[0x19, 0x28, 0x36].forEach(id => delete FROM_1_1_BETA[id]);
+
 const TO_SERVER = {
     keep_alive: '0x00 keepAliveId:int',
     set_protocol: '0x02 protocolVersion:byte username:text serverHost:text serverPort:int',
@@ -279,10 +288,17 @@ const TO_1_4_BETA = {
     window_click: '0x66 windowId:byte slot:short mouseButton:byte action:short item:slot'
 };
 
+const TO_1_1_BETA = {
+    ...TO_1_4_BETA,
+    block_place: '0x0f location:block direction:byte heldItem:smallSlot',
+    window_click: '0x66 windowId:byte slot:short mouseButton:byte action:short item:smallSlot'
+};
+delete TO_1_1_BETA.entity_action;
+
 const DIALECTS = [[78, FROM_SERVER], [61, FROM_1_5], [51, FROM_1_4_7], [49, FROM_1_4_5], [48, FROM_1_4_2], [39, FROM_1_3],
     [29, FROM_1_2], [28, FROM_1_2_3], [23, FROM_1_1], [22, FROM_1_0],
-    [17, FROM_BETA], [14, FROM_1_7], [11, FROM_1_5_BETA], [10, FROM_1_4_BETA], [8, FROM_1_2_BETA]];
-const SPEECHES = [[78, TO_SERVER], [61, TO_1_5], [29, TO_1_2], [23, TO_1_1], [22, TO_1_0], [17, TO_BETA], [14, TO_1_7], [11, TO_1_5_BETA], [10, TO_1_4_BETA]];
+    [17, FROM_BETA], [14, FROM_1_7], [11, FROM_1_5_BETA], [10, FROM_1_4_BETA], [8, FROM_1_2_BETA], [7, FROM_1_1_BETA]];
+const SPEECHES = [[78, TO_SERVER], [61, TO_1_5], [29, TO_1_2], [23, TO_1_1], [22, TO_1_0], [17, TO_BETA], [14, TO_1_7], [11, TO_1_5_BETA], [10, TO_1_4_BETA], [7, TO_1_1_BETA]];
 
 export const isFive = version => PROTOCOLS[version] < 72;
 export const isFour = version => PROTOCOLS[version] < 60;
@@ -296,7 +312,9 @@ export const isFifth = version => PROTOCOLS[version] < 13;
 export const isFourth = version => PROTOCOLS[version] < 11;
 export const isOldest = version => PROTOCOLS[version] < 10;
 export const isSecond = version => PROTOCOLS[version] < 9;
-const pick = (list, version = '1.6.4') => list.findLast(([newest]) => PROTOCOLS[version] <= newest)[1];
+export const isFirst = version => PROTOCOLS[version] !== undefined && version.startsWith('b1.1');
+const speech = version => isFirst(version) ? 7 : PROTOCOLS[version];
+const pick = (list, version = '1.6.4') => list.findLast(([newest]) => speech(version) <= newest)[1];
 const fields = spec => spec.split(' ').slice(1).map(field => field.split(':'));
 const times = (count, read) => Array.from({ length: count }, read);
 
@@ -362,6 +380,15 @@ class Reader {
         const len = this.short();
 
         return len < 0 ? undefined : nbt.parseUncompressed(gunzipSync(this.take(len)));
+    }
+
+    lone = () => ({ blockId: this.short() });
+    lean = () => ({ blockId: this.short(), itemCount: this.byte() });
+
+    smallSlot() {
+        const blockId = this.short();
+
+        return blockId < 0 ? { blockId } : { blockId, itemCount: this.byte(), itemDamage: this.byte() };
     }
 
     bareItem = () => ({ blockId: this.short(), itemDamage: this.short() });
@@ -478,6 +505,7 @@ const WRITERS = {
     block: spot(byte),
     tall: spot(short),
     wideItem: item => Buffer.concat([item.blockId, item.itemCount ?? 0, item.itemDamage ?? 0].map(short)),
+    smallSlot: item => Buffer.concat([short(item.blockId), ...item.blockId < 0 ? [] : [byte(item.itemCount), byte(item.itemDamage & 255)]]),
     slot: item => item.blockId < 0 ? short(-1)
         : Buffer.concat([short(item.blockId), byte(item.itemCount), short(item.itemDamage), tag(item.nbtData)])
 };

@@ -46,13 +46,14 @@ pub const RULES: Rules = Rules {
         trapdoors_hang_high: false,
         logs_follow_eyes: true,
         repeaters_lock: false,
-        repair_bonus: 10,
+        repair_bonus: Some(10),
         leather_takes_dye: false,
         compass_draws_map: true,
         map_middle: |spot, _| spot.floor() as i32,
         ..v1_4_2::RULES.handling
     },
     wild: Wild {
+        saddles_drop: false,
         gear: Gear::Bare,
         own_footsteps: false,
         armed_mobs_swing: &[],

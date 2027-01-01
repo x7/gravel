@@ -88,7 +88,6 @@ impl Game {
 
         let entity = self.entities.get_mut(&target).unwrap();
         let (dimension, pos) = (entity.body.dimension, entity.body.pos);
-        let piglets = rules().olden.saddles_fit_piglets;
         let weak = entity.living.as_ref().is_some_and(|living| living.effect(effects::WEAKNESS).is_some());
         let mob = entity.mob_mut().unwrap();
         let item = held.as_ref().map_or(0, |stack| stack.id);
@@ -129,14 +128,30 @@ impl Game {
                 self.players.get_mut(&id).unwrap().use_up_held();
                 self.sound(dimension, pos, "mob.zombie.remedy", 1.0, 1.0);
             }
-            (MobKind::Pig, items::SADDLE) if !mob.saddled && (piglets || !mob.is_baby()) => {
-                mob.saddled = true;
-                self.players.get_mut(&id).unwrap().use_up_held();
-                self.sound(dimension, pos, "mob.horse.leather", 0.5, 1.0);
+            (MobKind::Pig, items::SADDLE) if !mob.saddled && !rules().crude.saddles_need_a_hit => {
+                self.saddle_up(id, target);
             }
             (MobKind::Pig, _) if mob.saddled => self.mount(id, target),
             _ => {}
         }
+    }
+
+    pub fn saddle_up(&mut self, id: i32, target: i32) {
+        let holds_saddle = self.players[&id].inventory.held_id() == items::SADDLE;
+        let Some(entity) = self.entities.get_mut(&target).filter(|_| holds_saddle) else {
+            return;
+        };
+
+        let (dimension, pos) = (entity.body.dimension, entity.body.pos);
+        let fits = |mob: &&mut Mob| !mob.is_baby() || rules().olden.saddles_fit_piglets;
+        let bare = |mob: &&mut Mob| mob.kind == MobKind::Pig && !mob.saddled;
+        let Some(pig) = entity.mob_mut().filter(bare).filter(fits) else {
+            return;
+        };
+
+        pig.saddled = true;
+        self.players.get_mut(&id).unwrap().use_up_held();
+        self.sound(dimension, pos, "mob.horse.leather", 0.5, 1.0);
     }
 
     pub fn take_fleece(&mut self, id: i32) {

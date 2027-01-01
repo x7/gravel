@@ -1,8 +1,9 @@
 use super::super::biome::*;
 use super::super::features;
-use super::super::trees::{Ground, TreeKind, grow};
+use super::super::trees::{Ground, TreeKind, big_oak_like_the_last, grow};
 use super::{DANDELION, Decorator, FERN_GRASS, POPPY, TALL_GRASS};
 use crate::data::blocks::{self, BlockState};
+use crate::version::rules;
 
 struct Garden {
     trees: Option<i32>,
@@ -77,14 +78,36 @@ impl Decorator<'_> {
         [TreeKind::Oak, TreeKind::BigOak][(self.random.below(rare) == 0) as usize]
     }
 
+    fn early_woods(&mut self, count: i32) {
+        for _ in 0..count {
+            let (x, z) = self.spot();
+            let kind = self.early_tree();
+            grow(self.canvas, self.canvas.on_ground(x, z), kind, self.random);
+        }
+    }
+
+    fn matching_woods(&mut self, count: i32) {
+        let rare = self.random.below(10) == 0;
+        let big = self.biome == RAINFOREST && self.random.below(3) == 0 || rare;
+        let mut size = None;
+        for _ in 0..count {
+            let (x, z) = self.spot();
+            let pos = self.canvas.on_ground(x, z);
+            match big {
+                true => big_oak_like_the_last(self.canvas, pos, &mut size, self.random),
+                false => _ = grow(self.canvas, pos, TreeKind::Oak, self.random),
+            }
+        }
+    }
+
     pub(super) fn early_plants(&mut self, woods: f64) {
         let garden = garden(self.biome);
         let dense = ((woods / 8.0 + self.random.double() * 4.0 + 4.0) / 3.0) as i32;
         let extra = (self.random.below(10) == 0) as i32;
-        for _ in 0..garden.trees.map_or(0, |trees| trees + dense) + extra {
-            let (x, z) = self.spot();
-            let kind = self.early_tree();
-            grow(self.canvas, self.canvas.on_ground(x, z), kind, self.random);
+        let trees = garden.trees.map_or(0, |trees| trees + dense) + extra;
+        match rules().ground.woods_agree {
+            true => self.matching_woods(trees),
+            false => self.early_woods(trees),
         }
 
         for _ in 0..garden.flowers {

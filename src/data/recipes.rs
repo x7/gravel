@@ -242,7 +242,7 @@ fn repair(stacks: &[&ItemStack]) -> Slot {
         return None;
     }
 
-    let bonus = version::rules().handling.repair_bonus as i16;
+    let bonus = version::rules().handling.repair_bonus? as i16;
     let left = (max - first.damage) + (max - second.damage) + max * bonus / 100;
 
     Some(ItemStack::new(first.id, 1, (max - left).max(0)))
@@ -297,7 +297,8 @@ mod tests {
         assert_eq!(crafted(&[plank, NONE, plank, NONE], 2), (280, 4));
         assert_eq!(crafted(&[plank; 4], 2), (58, 1));
         assert_eq!(crafted(&[cobble, cobble, cobble, NONE, stick, NONE, NONE, stick, NONE], 3), (274, 1));
-        assert_eq!(crafted(&[NONE, (276, 5), NONE, (276, 7)], 2), (276, 1));
+        let repaired = [(276, 1), (0, 0)][version::before("1.0") as usize];
+        assert_eq!(crafted(&[NONE, (276, 5), NONE, (276, 7)], 2), repaired);
     }
 
     #[test]
@@ -312,9 +313,9 @@ mod tests {
 
     #[test]
     fn dyed_wool_keeps_its_color() {
-        let red = craft(&grid(&[(35, 0), (351, 1), NONE, NONE]), 2).unwrap();
+        let red = craft(&grid(&[(35, 0), (351, 1), NONE, NONE]), 2).map(|stack| (stack.id, stack.damage));
 
-        assert_eq!((red.id, red.damage), (35, 14));
+        assert_eq!(red, items::exists(351).then_some((35, 14)));
     }
 
     #[test]
@@ -333,10 +334,8 @@ mod tests {
         let compass = [339, 339, 339, 339, 345, 339, 339, 339, 339].map(|id| (id, 0));
         let pressed = [(1, 0), (1, 0)];
         let slab = |id: i16| craft(&grid(&[(id, 0); 3]), 3).map(|stack| (stack.id, stack.count, stack.damage));
-        let name = version::current().name;
-        let early = ["b1.2_01", "b1.3_01", "b1.4_01", "b1.5_01"].contains(&name);
-        let flat = early || ["b1.6.6", "b1.7.3"].contains(&name);
-        let first = name == "b1.2_01";
+        let (early, flat) = (version::before("b1.6.6"), version::before("b1.8.1"));
+        let first = version::before("b1.3_01");
 
         assert_eq!(crafted(&bricks, 3).0, [44, 0][flat as usize]);
         assert_eq!(crafted(&compass, 3).0 > 0, !early);
