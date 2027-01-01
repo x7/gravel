@@ -97,6 +97,9 @@ impl Game {
                 self.sound(dimension, pos, "mob.cow.say", 1.0, 1.0);
                 self.swap_held(id, ItemStack::new(items::MILK_BUCKET, 1, 0));
             }
+            (MobKind::Squid, items::BUCKET) if rules().raw.squids_give_milk => {
+                self.swap_held(id, ItemStack::new(items::MILK_BUCKET, 1, 0));
+            }
             (MobKind::Mooshroom, items::BOWL) if !mob.is_baby() => {
                 self.swap_held(id, ItemStack::new(items::MUSHROOM_STEW, 1, 0));
             }

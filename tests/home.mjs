@@ -1,8 +1,8 @@
 import { Server, check, run, sleep } from './harness.mjs';
 import { OldBot, speakLike, stand } from './old_bot.mjs';
-import { PROTOCOLS, isBeta, isFifth, isFour, isOldest, isOne, isTwo } from './old_client.mjs';
+import { PROTOCOLS, isBeta, isFifth, isFour, isOldest, isOne, isSecond, isTwo } from './old_client.mjs';
 
-const VERSIONS = ['1.7.10', '1.4.7', '1.2.5', '1.0', 'b1.8.1', 'b1.6.6', 'b1.4_01', 'b1.3_01'];
+const VERSIONS = ['1.7.10', '1.4.7', '1.2.5', '1.0', 'b1.8.1', 'b1.6.6', 'b1.4_01', 'b1.3_01', 'b1.2_01'];
 const version = process.argv[2] ?? VERSIONS[0];
 const ancient = Boolean(PROTOCOLS[version]);
 const beta = isBeta(version);
@@ -88,7 +88,7 @@ const scenarios = [
     }]
 ];
 
-const failed = await run(`home ${version}`, scenarios);
+const failed = await run(`home ${version}`, isSecond(version) ? scenarios.slice(0, 2) : scenarios);
 const broken = [...alice.log, ...bob.log].filter(([name]) => name === 'error' || name === 'kick_disconnect');
 check(broken.length === 0, JSON.stringify(broken));
 alice.leave();

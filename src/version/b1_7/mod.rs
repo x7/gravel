@@ -1,7 +1,7 @@
 pub mod incoming;
 pub mod wire;
 
-use super::{Aimed, Archery, Basics, Data, Ground, Missing, MobLoot, Rules, Version, Wild, b1_8, with};
+use super::{Aimed, Archery, Basics, Data, Ground, Missing, MobLoot, Rules, Version, Wild, b1_8, with, without};
 use crate::data::blocks::STONE_SLAB;
 use crate::data::items;
 use crate::game::fight::{Fight, Strike};
@@ -17,7 +17,9 @@ const DROPS: usize = b1_8::RULES.wild.own_drops.len() + 3;
 const MOBS: usize = b1_8::RULES.missing_mobs.len() + 3;
 const BRICK: i16 = 4;
 const STONE_BRICK: i16 = 5;
-const UNKNOWN_RECIPES: usize = b1_8::DATA.unknown_recipes.len() + 2;
+const NEWER_SLABS: [(i16, i16); 2] = [(STONE_SLAB as i16, BRICK), (STONE_SLAB as i16, STONE_BRICK)];
+const UNKNOWN_RECIPES: usize = b1_8::DATA.unknown_recipes.len() + NEWER_SLABS.len();
+const OWN_RECIPES: usize = b1_8::DATA.own_recipes.len() - NEWER_SLABS.len();
 const SINGLE: usize = b1_8::DATA.never_stacked.len() + 9;
 
 pub const fn prowler(kind: MobKind) -> Herd {
@@ -137,10 +139,8 @@ pub const DATA: Data = Data {
         ],
     ),
     own_stacks: &[(items::COOKIE, 8)],
-    unknown_recipes: &with::<_, UNKNOWN_RECIPES>(
-        b1_8::DATA.unknown_recipes,
-        &[(STONE_SLAB as i16, BRICK), (STONE_SLAB as i16, STONE_BRICK)],
-    ),
+    unknown_recipes: &with::<_, UNKNOWN_RECIPES>(b1_8::DATA.unknown_recipes, &NEWER_SLABS),
+    own_recipes: &without::<OWN_RECIPES>(b1_8::DATA.own_recipes, &NEWER_SLABS),
     ..b1_8::DATA
 };
 

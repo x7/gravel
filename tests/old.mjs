@@ -4,12 +4,12 @@ import { gunzipSync, inflateSync } from 'node:zlib';
 import protocol from 'minecraft-protocol';
 import nbt from 'prismarine-nbt';
 import { Server, check, near, run, sleep, until } from './harness.mjs';
-import { PROTOCOLS, isBeta, isEarly, isFifth, isFive, isFourth, isOldest, isOne, isThree, isTwo, pingOld } from './old_client.mjs';
-import { OldBot, at, hold, speakLike, stack, stand } from './old_bot.mjs';
+import { PROTOCOLS, isBeta, isEarly, isFifth, isFive, isFourth, isOldest, isOne, isSecond, isThree, isTwo, pingOld } from './old_client.mjs';
+import { OldBot, at, hold, loneChunk, speakLike, stack, stand } from './old_bot.mjs';
 
 const REFUSED = /Unknown command|There is no|not a mob|cannot/i;
 
-const VERSIONS = ['1.7.10', '1.7.5', '1.6.4', '1.6.2', '1.6.1', '1.5.2', '1.5.1', '1.4.7', '1.4.5', '1.4.3', '1.4.2', '1.3.2', '1.2.5', '1.2.3', '1.1', '1.0', 'b1.8.1', 'b1.7.3', 'b1.6.6', 'b1.5_01', 'b1.4_01', 'b1.3_01'];
+const VERSIONS = ['1.7.10', '1.7.5', '1.6.4', '1.6.2', '1.6.1', '1.5.2', '1.5.1', '1.4.7', '1.4.5', '1.4.3', '1.4.2', '1.3.2', '1.2.5', '1.2.3', '1.1', '1.0', 'b1.8.1', 'b1.7.3', 'b1.6.6', 'b1.5_01', 'b1.4_01', 'b1.3_01', 'b1.2_01'];
 const version = process.argv[2] ?? '1.7.10';
 const byName = version !== '1.7.10';
 const ancient = Boolean(PROTOCOLS[version]);
@@ -29,6 +29,10 @@ const alice = await new OldBot(server, 'Alice').join();
 const bob = await new OldBot(server, 'Bob').join();
 
 function chunk(folder, x, z) {
+    if(isSecond(version)) {
+        return loneChunk(server, folder, x, z);
+    }
+
     const region = readFileSync(join(server.folder, folder, 'region', `r.${x >> 5}.${z >> 5}.${columns ? 'mcr' : 'mca'}`));
     const start = (region.readUInt32BE(4 * ((x & 31) + (z & 31) * 32)) >> 8) * 4096;
     const data = inflateSync(region.subarray(start + 5, start + 4 + region.readUInt32BE(start)));

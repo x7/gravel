@@ -1,9 +1,9 @@
 import { Server, check, run, sleep, until } from './harness.mjs';
 import { OldBot, at, hold, speakLike, stack, stand } from './old_bot.mjs';
-import { PROTOCOLS, isBeta, isEarly, isFifth, isFive, isFour, isFourth, isOldest, isOne, isSixth, isThree, isTwo } from './old_client.mjs';
+import { PROTOCOLS, isBeta, isEarly, isFifth, isFive, isFour, isFourth, isOldest, isOne, isSecond, isSixth, isThree, isTwo } from './old_client.mjs';
 
 const part = Number(process.argv[2] ?? 0);
-const version = ['1.7.10', '1.7.5', '1.6.4', '1.6.1', '1.5.2', '1.4.7', '1.4.2', '1.3.2', '1.2.5', '1.2.3', '1.1', '1.0', 'b1.8.1', 'b1.7.3', 'b1.6.6', 'b1.5_01', 'b1.4_01', 'b1.3_01'][Math.floor(part / 2)];
+const version = ['1.7.10', '1.7.5', '1.6.4', '1.6.1', '1.5.2', '1.4.7', '1.4.2', '1.3.2', '1.2.5', '1.2.3', '1.1', '1.0', 'b1.8.1', 'b1.7.3', 'b1.6.6', 'b1.5_01', 'b1.4_01', 'b1.3_01', 'b1.2_01'][Math.floor(part / 2)];
 const ancient = Boolean(PROTOCOLS[version]);
 const four = isFour(version);
 const WAKES = ancient ? 3 : 2;
@@ -115,7 +115,7 @@ const play = [
         await stand(server, alice, 1.5, 4, 29.5);
         await server.command('setblock 0 4 31 lever 5');
         await server.command('setblock 1 4 31 redstone_wire');
-        await server.command('setblock 2 4 31 unpowered_repeater 1');
+        await server.command(`setblock 2 4 31 ${isSecond(version) ? 'redstone_wire' : 'unpowered_repeater 1'}`);
         await server.command(`setblock 3 4 31 ${four ? 'redstone_wire' : 'unpowered_comparator 1'}`);
         await lamp(4, 4, 31);
         alice.use(0, 4, 31, 1);
@@ -266,6 +266,7 @@ const living = [
     ['tames a wolf and saddles a horse', async () => {
         await stand(server, alice, 26.5, 4, 0.5);
         await hold(server, alice, 'bone 64', stack(352));
+        place('setblock 25 4 2 fence', 'setblock 27 4 2 fence', 'setblock 26 4 1 fence', 'setblock 26 4 3 fence');
         const wolf = await mob(95, () => server.command('summon Wolf 26.5 4 2.5'));
         const tame = ({ entityId, metadata }) => {
             return entityId === wolf.entityId && metadata.some(({ key, value }) => key === 16 && (value & 4) !== 0);
@@ -341,8 +342,9 @@ const living = [
 const NOT_IN_BETA = ['brews a speed potion', 'breeds cows', 'meets the dragon in the end'];
 const NOT_IN_1_4 = ['rides a minecart on powered rails'];
 const NOT_IN_1_3 = ['tames a wolf and saddles a horse'];
+const NOT_IN_1_2 = ['sleeps through the night and wakes up at the bed'];
 const NOT_IN_1_6 = ['pushes and pulls with pistons', 'a piston moves twelve blocks, not thirteen'];
-const unknown = [...isThree(version) ? ['fights a wither'] : [], ...isTwo(version) ? ['a tripwire powers its hooks'] : [], ...isBeta(version) ? NOT_IN_BETA : [], ...isSixth(version) ? NOT_IN_1_6 : [], ...fourth ? NOT_IN_1_4 : [], ...isOldest(version) ? NOT_IN_1_3 : []];
+const unknown = [...isThree(version) ? ['fights a wither'] : [], ...isTwo(version) ? ['a tripwire powers its hooks'] : [], ...isBeta(version) ? NOT_IN_BETA : [], ...isSixth(version) ? NOT_IN_1_6 : [], ...fourth ? NOT_IN_1_4 : [], ...isOldest(version) ? NOT_IN_1_3 : [], ...isSecond(version) ? NOT_IN_1_2 : []];
 const scenarios = [play, living][part % 2].filter(([name]) => !unknown.includes(name));
 const failed = await run(`old play ${version}`, scenarios);
 const broken = alice.log.filter(([name]) => name === 'error' || name === 'kick_disconnect');

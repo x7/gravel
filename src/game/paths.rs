@@ -20,6 +20,16 @@ pub struct Path {
     made: i64,
 }
 
+fn number(pos: BlockPos) -> i32 {
+    pos.x | pos.y << 10 | pos.z << 20
+}
+
+fn gets_mixed_up(from: BlockPos, to: BlockPos) -> bool {
+    let strange = |x: i32| !(0..1024).contains(&x);
+
+    rules().raw.paths_get_mixed_up && (strange(from.x) || strange(to.x))
+}
+
 fn guess(from: BlockPos, to: BlockPos) -> i32 {
     (from.x - to.x).abs() + (from.y - to.y).abs() + (from.z - to.z).abs()
 }
@@ -69,6 +79,12 @@ impl World {
     }
 
     pub fn find_path(&self, from: BlockPos, to: BlockPos, cells: i32) -> Vec<BlockPos> {
+        let mixed = rules().raw.paths_get_mixed_up;
+        let mut numbered: QuickMap<i32, BlockPos> = QuickMap::from_iter([(number(from), from)]);
+        let to = match mixed {
+            true => *numbered.entry(number(to)).or_insert(to),
+            false => to,
+        };
         let mut came: QuickMap<BlockPos, (BlockPos, i32)> = QuickMap::default();
         let mut open = BinaryHeap::from([(Reverse(guess(from, to)), Reverse(0), from)]);
         let mut best = (guess(from, to), from);
@@ -79,6 +95,10 @@ impl World {
             }
 
             for next in SIDES.iter().filter_map(|side| self.step_to(pos, pos.side(*side), cells)) {
+                let next = match mixed {
+                    true => *numbered.entry(number(next)).or_insert(next),
+                    false => next,
+                };
                 let cost = cost + 1;
                 if came.get(&next).is_some_and(|(_, known)| *known <= cost) {
                     continue;
@@ -111,16 +131,20 @@ impl Game {
         let entity = &self.entities[&id];
         let (pos, height) = (entity.body.pos, entity.body.height);
         let world = self.world(entity.body.dimension);
-        let direct = (goal.y - pos.y).abs() < 1.5 && world.can_see(pos.raised(0.5), goal.raised(0.5));
+        let target = BlockPos::containing(goal);
+        let from = BlockPos::containing(pos.raised(0.2));
+        let mixed = gets_mixed_up(from, target);
+        let direct = !mixed && (goal.y - pos.y).abs() < 1.5 && world.can_see(pos.raised(0.5), goal.raised(0.5));
         if direct || !entity.body.on_ground {
             return goal;
         }
 
-        let target = BlockPos::containing(goal);
         let mob = entity.mob().unwrap();
-        let stale = tick - mob.path.made > FRESH_FOR || guess(mob.path.goal, target) > 2 || mob.path.steps.is_empty();
+        let lost = mixed && mob.path.at >= mob.path.steps.len();
+        let stale =
+            lost || tick - mob.path.made > FRESH_FOR || guess(mob.path.goal, target) > 2 || mob.path.steps.is_empty();
         if stale && self.searches < SEARCHES_PER_TICK {
-            let steps = world.find_path(BlockPos::containing(pos.raised(0.2)), target, (height.ceil() as i32).max(1));
+            let steps = world.find_path(from, target, (height.ceil() as i32).max(1));
             self.searches += 1;
             self.entities.get_mut(&id).unwrap().mob_mut().unwrap().path = Path {
                 steps,
@@ -136,7 +160,7 @@ impl Game {
             path.at += 1;
         }
 
-        path.steps.get(path.at).map_or(goal, middle)
+        path.steps.get(path.at).map_or([goal, pos][mixed as usize], middle)
     }
 }
 
@@ -149,19 +173,21 @@ mod tests {
     use crate::world::chunk::Chunk;
     use crate::world::generator::Generator;
     use crate::world::loader::ChunkLoader;
-    use crate::world::position::ChunkPos;
     use crate::world::storage::Storage;
 
     const FLOOR: i32 = 60;
 
-    fn corridor(name: &str) -> World {
+    fn corridor(name: &str, floor: impl Iterator<Item = BlockPos>) -> World {
         let folder = std::env::temp_dir().join(format!("gravel-{name}-{}", std::process::id()));
         let generator = Generator::new("flat", Dimension::Overworld, 0, false);
         let loader = ChunkLoader::start(Storage::new(folder), generator, true, 1);
         let mut world = World::new(Dimension::Overworld, loader, 0);
-        world.insert(Chunk::empty(ChunkPos::new(0, 0), true));
-        for x in 0..16 {
-            world.set_block(BlockPos::new(x, FLOOR, 5), BlockState::new(blocks::STONE, 0));
+        for pos in floor {
+            if !world.is_loaded(pos) {
+                world.insert(Chunk::empty(pos.chunk(), true));
+            }
+
+            world.set_block(pos, BlockState::new(blocks::STONE, 0));
         }
 
         world
@@ -178,8 +204,8 @@ mod tests {
 
     #[test]
     fn mobs_find_their_way_as_they_did() {
-        let mut world = corridor("paths");
-        let (simple, oldest) = (rules().wild.simple_paths, ["b1.3_01", "b1.4_01"].contains(&current().name));
+        let mut world = corridor("paths", (0..16).map(|x| BlockPos::new(x, FLOOR, 5)));
+        let (simple, oldest) = (rules().wild.simple_paths, ["b1.2_01", "b1.3_01", "b1.4_01"].contains(&current().name));
         let stone = (blocks::STONE, 0);
         assert!(passes(&mut world, [stone, (0, 0), (0, 0)]));
         assert_eq!(passes(&mut world, [stone, (blocks::FIRE, 0), (0, 0)]), simple);
@@ -190,5 +216,16 @@ mod tests {
         let through_iron = passes(&mut world, [stone, (blocks::IRON_DOOR, 4), (blocks::IRON_DOOR, 8)]);
         assert_eq!(through_iron, simple && !oldest);
         assert_eq!(passes(&mut world, [(blocks::LAVA, 0), (0, 0), (0, 0)]), oldest);
+    }
+
+    #[test]
+    fn mobs_got_lost_in_the_west() {
+        let lost = current().name == "b1.2_01";
+        for (x, known) in [(5, true), (-5, !lost)] {
+            let world = corridor("west", (0..16).map(|z| BlockPos::new(x, FLOOR, z)));
+            let goal = BlockPos::new(x, FLOOR + 1, 12);
+            let path = world.find_path(BlockPos::new(x, FLOOR + 1, 2), goal, 2);
+            assert_eq!(path.last() == Some(&goal), known, "x {x}");
+        }
     }
 }

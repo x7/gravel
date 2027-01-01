@@ -257,6 +257,7 @@ mod tests {
     fn spawn_is_where_the_real_game_puts_it() {
         let ground = &rules().ground;
         let known = match (ground.classic, ground.jungles) {
+            _ if ground.turned_shores => [(12, 87, -82), (1, 40, 0), (20261, 19, -160), (77, 64, -3)],
             _ if ground.climatic => [(12, 87, -82), (1, 40, 0), (20261, 19, -160), (77, 135, -64)],
             _ if !ground.has_cold_zones => [(12, 22, 244), (1, -104, 248), (20261, 53, 305), (77, 248, 256)],
             _ if !ground.hills_and_beaches => [(12, 46, 304), (1, -256, 252), (20261, -60, 252), (77, 248, 252)],
@@ -285,6 +286,7 @@ mod tests {
             checksum(&EndIsland::new(12, false).shape(ChunkPos::new(1, 2))),
         ];
         let expected = match current().name {
+            "b1.2_01" => [2053655104, 3581267792, 2251720192, 1267684256],
             "b1.3_01" | "b1.4_01" | "b1.5_01" => [4084527424, 334141104, 2562389504, 1267684256],
             "b1.6.6" | "b1.7.3" => [4084527424, 3592962608, 2562389504, 1267684256],
             "b1.8.1" => [1198821072, 4110976704, 3142882096, 1267684256],

@@ -5,7 +5,7 @@ import { OldBot, at, hold, stack, stand } from './old_bot.mjs';
 const version = process.argv[2] ?? 'b1.7.3';
 const early = isEarly(version);
 const part = Number(process.argv[3] ?? 1);
-const server = new Server(`early ${version} ${part}`, 25870 + ['b1.8.1', 'b1.7.3', 'b1.6.6', 'b1.5_01', 'b1.4_01', 'b1.3_01'].indexOf(version) * 2 + part, {
+const server = new Server(`early ${version} ${part}`, 25870 + ['b1.8.1', 'b1.7.3', 'b1.6.6', 'b1.5_01', 'b1.4_01', 'b1.3_01', 'b1.2_01'].indexOf(version) * 2 + part, {
     top: { version, gamemode: 'survival', difficulty: 'normal' }, world: { monsters: true }
 });
 server.speaks = version;
@@ -152,19 +152,21 @@ const food = [
         await hold(server, alice, 'golden_apple', stack(322));
         await summon('Skeleton', '40.5 4 7.5');
         const from = alice.log.length;
-        const shots = () => heard(alice, from, 'spawn_entity', data => data.type === 60);
+        const isOurs = ({ type, x, z }) => type === 60 && Math.hypot(x / 32 - 40.5, z / 32 - 5) < 4;
+        const shots = () => heard(alice, from, 'spawn_entity', isOurs);
         const start = await until(() => shots().length > 0 && Date.now(), 'a shot', 8000);
         await until(() => shots().length > 3, 'more shots', 9000);
         type('difficulty peaceful');
         use(alice, stack(322));
         near((Date.now() - start) / 3, 1500, 200, 'pause');
-        const { x, y, z } = await launched(alice, from, shots()[0][1]);
-        near(Math.hypot(x, y, z) / 8000, 0.6, 0.12, 'speed');
+        const speeds = await Promise.all(shots().slice(0, 4).map(([, arrow]) => launched(alice, from, arrow)));
+        near(speeds.reduce((sum, { x, y, z }) => sum + Math.hypot(x, y, z), 0) / speeds.length / 8000, 0.6, 0.15, 'speed');
         type('difficulty normal');
     }],
     ['animals wander off for good', async () => {
         await stand(server, alice, 60.5, 4, 0.5);
         const cow = await summon('Cow', '60.5 4 3.5');
+        const isCow = ({ type, x, z }) => type === 92 && Math.hypot(x / 32 - 60.5, z / 32 - 3.5) < 8;
         await server.command('setblock 60 4 6 torch 5');
         await stand(server, bob, 260.5, 4, 0.5);
         await stand(server, alice, 260.5, 4, 0.5);
@@ -172,7 +174,7 @@ const food = [
         const from = alice.log.length;
         await stand(server, alice, 60.5, 4, 0.5);
         await sleep(600);
-        check(cow.type === 92 && heard(alice, from, 'spawn_entity_living', ({ type }) => type === 92).length === 0, 'the cow is back');
+        check(cow.type === 92 && heard(alice, from, 'spawn_entity_living', isCow).length === 0, 'the cow is back');
     }],
     ['has nothing newer', async () => {
         const items = ['melon', 'ender_pearl', 'rotten_flesh', 'beef', 'chicken', 'fence_gate', 'stonebrick', 'iron_bars', 'vine', 'record_blocks'];

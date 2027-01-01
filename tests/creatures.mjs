@@ -212,10 +212,15 @@ const second = [
 ];
 
 const failed = await run('creatures', [scenarios, second][part]);
-if(alice.problems.length) {
+const broken = alice.problems.length;
+if(broken) {
     console.log(`FAIL  creatures: connection ${alice.problems}`);
 }
 
 alice.quit();
-await server.stop();
-process.exit(failed || alice.problems.length ? 1 : 0);
+const code = await server.stop();
+if(code) {
+    console.log(`FAIL  creatures: exit code ${code}`);
+}
+
+process.exit(failed || broken || code ? 1 : 0);

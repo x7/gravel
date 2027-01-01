@@ -6,7 +6,7 @@ use super::hanging::ARTS;
 use super::player::Player;
 use crate::item::Slot;
 use crate::net::packets::{Attribute, Metadata, Placed, angle, fixed};
-use crate::version::wire;
+use crate::version::{rules, wire};
 use crate::world::position::{ChunkPos, Vec3};
 
 const TELEPORT_EVERY: i32 = 400;
@@ -118,7 +118,8 @@ fn movement(body: &mut Body, lift: f64) -> Vec<Bytes> {
     let (id, on_ground, riding, tracker) = (body.id, body.on_ground, body.vehicle.is_some(), &mut body.tracker);
     let by: [i32; 3] = std::array::from_fn(|axis| spot[axis].wrapping_sub(tracker.spot[axis]));
     let turned = tracker.turn[0] != yaw || tracker.turn[1] != pitch;
-    let moved = by.iter().any(|step| step.abs() >= 4) || tracker.since_teleport % 60 == 0 && by != [0; 3];
+    let moved = by.iter().any(|step| step.abs() >= rules().pace.smallest_step)
+        || tracker.since_teleport % 60 == 0 && by != [0; 3];
     let small = by.iter().all(|step| (-128..128).contains(step)) && tracker.since_teleport < TELEPORT_EVERY;
     let moved = moved && !riding;
     let mut ret = Vec::new();

@@ -1,9 +1,9 @@
 import { connect } from 'node:net';
 import { Server, check, run, sleep, until } from './harness.mjs';
-import { isBeta, isEarly, isFifth, isFourth, isTwo } from './old_client.mjs';
+import { isBeta, isEarly, isFifth, isFourth, isOldest, isOne, isSecond, isThree, isTwo } from './old_client.mjs';
 import { OldBot, hold, stack, stand } from './old_bot.mjs';
 
-const VERSIONS = ['1.6.4', '1.2.5', '1.0', 'b1.8.1', 'b1.7.3', 'b1.5_01', 'b1.4_01', 'b1.3_01'];
+const VERSIONS = ['1.6.4', '1.2.5', '1.0', 'b1.8.1', 'b1.7.3', 'b1.5_01', 'b1.4_01', 'b1.3_01', 'b1.2_01'];
 const version = process.argv[2] ?? 'b1.5_01';
 const [beta, early, fifth, fourth] = [isBeta, isEarly, isFifth, isFourth].map(matches => matches(version));
 const server = new Server(`original ${version}`, 25840 + VERSIONS.indexOf(version), {
@@ -41,6 +41,19 @@ async function shots(action, wait) {
     await sleep(wait);
 
     return seen(alice, from, 'spawn_entity', ({ type }) => type === 60);
+}
+
+async function bites(kind, size, x, far) {
+    const edge = Array.from({ length: size * 2 + 1 }, (_, idx) => idx - size);
+    const ring = edge.flatMap(side => [[side, -size], [side, size], [-size, side], [size, side]]);
+    await stand(server, alice, x + 0.5, 4, 0.5 + far);
+    await put(...ring.map(([dx, dz]) => `${x + dx} 4 ${dz} fence`));
+    await server.command('heal Alice');
+    const from = alice.log.length;
+    await server.command(`summon ${kind} ${x + 0.5} 4 0.5 {Size:3}`);
+    await sleep(3000);
+
+    return seen(alice, from, 'update_health', ({ health }) => health < 20).length > 0;
 }
 
 const is = async (x, y, z, block, meta = -1) => {
@@ -139,6 +152,45 @@ const scenarios = [
         check(gone === Number(!beta), `gone ${gone}`);
         await server.command('kill @e[type=Slime]');
         await server.command('difficulty normal');
+    }],
+    ['punches use what they did', async () => {
+        await stand(server, alice, 200.5, 4, 0.5);
+        await put('200 4 2 lever 5', '201 3 3 stone', '201 4 3 wooden_door 0', '201 5 3 wooden_door 8', '199 4 2 cake');
+        const punch = async (...spot) => {
+            alice.dig(0, ...spot);
+            await sleep(100);
+            alice.dig(1, ...spot);
+            await sleep(200);
+        };
+        await punch(200, 4, 2);
+        await punch(201, 4, 3);
+        check(await is(200, 4, 2, 'lever', 13) === isThree(version), 'the lever');
+        check(await is(201, 4, 3, 'wooden_door', 4) === isThree(version), 'the door');
+        await server.command('effect Alice 17 3 250');
+        await stand(server, bob, 201.5, 4, 0.5);
+        await slap(0);
+        await sleep(2500);
+        await punch(199, 4, 2);
+        check(await is(199, 4, 2, 'cake', 1), 'the cake');
+    }],
+    ['fire goes out when its block is punched', async () => {
+        await stand(server, alice, 210.5, 4, 0.5);
+        await put('210 3 2 netherrack', '210 4 2 fire');
+        alice.dig(0, 210, 3, 2);
+        alice.dig(1, 210, 3, 2);
+        await sleep(300);
+        check(await is(210, 4, 2, 'fire') === isSecond(version), 'the fire');
+    }],
+    ['monsters reach as far as they did', async () => {
+        await server.command('time set 14000');
+        check(!await bites('Slime', 2, 220, 3.9), 'a slime from 3.9 blocks');
+        if(isOne(version)) {
+            const far = !isOldest(version) || isSecond(version);
+            check(await bites('Zombie', 1, 240, 1.85) === far, 'a zombie from 1.85 blocks');
+            check(await bites('Zombie', 1, 260, 2.6) === isSecond(version), 'a zombie from 2.6 blocks');
+        }
+
+        await server.command('time set 1000');
     }],
     ['deep pools fill up again', async () => {
         await stand(server, alice, 20.5, 4, 40.5);

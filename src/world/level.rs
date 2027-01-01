@@ -7,7 +7,7 @@ use super::position::{BlockPos, Vec3};
 use crate::config::World as WorldConfig;
 use crate::game::people;
 use crate::nbt::{self, Compound, Tag};
-use crate::version::rules;
+use crate::version::{Saves, rules};
 
 #[derive(Clone)]
 pub struct Level {
@@ -160,9 +160,9 @@ impl Level {
         let mut chosen = Compound::new();
         self.rules.iter().for_each(|(name, value)| chosen.set(name, value.as_str()));
         let (terrain, edition) = [("default", 1), ("flat", 0)][(world.generator == "flat") as usize];
-        let (terrain, version) = match rules().saves_columns {
-            true => (terrain.to_uppercase(), 19132),
-            false => (terrain.to_string(), 19133),
+        let (terrain, version) = match rules().saves {
+            Saves::Sections => (terrain.to_string(), 19133),
+            Saves::Columns | Saves::Files => (terrain.to_uppercase(), 19132),
         };
         let mut data = Compound::new()
             .with("version", version)
@@ -195,6 +195,10 @@ impl Level {
         if rules().one_clock {
             data.set("Time", self.day_time);
             data.remove("DayTime");
+        }
+
+        if rules().saves == Saves::Files {
+            data.remove("version");
         }
 
         write_safely(&folder.join("level.dat"), &nbt::write_gzip(&Compound::new().with("Data", data))?)

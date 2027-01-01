@@ -1,7 +1,11 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { gunzipSync } from 'node:zlib';
 import minecraftData from 'minecraft-data';
 import protocol from 'minecraft-protocol';
+import nbt from 'prismarine-nbt';
 import { sleep, until } from './harness.mjs';
-import { OldClient, PROTOCOLS, isFive } from './old_client.mjs';
+import { OldClient, PROTOCOLS, isFive, isSecond } from './old_client.mjs';
 
 const EMPTY = { blockId: -1 };
 
@@ -104,7 +108,16 @@ export class OldBot {
     }
 
     dig(status, x, y, z) {
-        this.client.write('block_dig', { status, location: { x, y, z }, face: 1 });
+        clearInterval(this.chipping);
+        const send = code => this.client.write('block_dig', { status: code, location: { x, y, z }, face: 1 });
+        if(!isSecond(this.version)) {
+            return send(status);
+        }
+
+        send([0, 2, 3, 3, 4, 5][status]);
+        if(status === 0) {
+            this.chipping = setInterval(() => send(1), 50);
+        }
     }
 
     say(message) {
@@ -128,6 +141,7 @@ export class OldBot {
 
     leave() {
         clearInterval(this.walking);
+        clearInterval(this.chipping);
         this.client.end();
     }
 }
@@ -150,4 +164,11 @@ export async function stand(server, bot, x, y, z) {
     await bot.next('position', () => server.command(`tp ${bot.username} ${x} ${y} ${z}`));
     bot.move(x, y, z);
     await sleep(150);
+}
+
+export function loneChunk(server, folder, x, z) {
+    const part = by => (by & 63).toString(36);
+    const file = join(server.folder, folder, part(x), part(z), `c.${x.toString(36)}.${z.toString(36)}.dat`);
+
+    return nbt.simplify(nbt.parseUncompressed(gunzipSync(readFileSync(file)))).Level;
 }

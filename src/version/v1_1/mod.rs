@@ -7,11 +7,11 @@ use super::v1_3_2::{BUTTON, MAP};
 use super::v1_4_2::{CHEST, WHOLE};
 use super::v1_4_5::NETHER_BRICK_SLAB;
 use super::v1_7_10::{CAKE, CRACKED_BRICKS};
-use super::{Archery, Data, Ground, Olden, OwnBoxes, OwnRecipe, Rules, Version, Wild, with};
+use super::{Archery, Data, Ground, Olden, OwnBoxes, OwnRecipe, Rules, Saves, Version, Wild, with};
 use crate::data::{blocks, items};
 use crate::game::mob::MobKind;
 
-const SLAB: i16 = blocks::STONE_SLAB as i16;
+pub const SLAB: i16 = blocks::STONE_SLAB as i16;
 
 pub const RULES: Rules = Rules {
     ground: Ground {
@@ -59,7 +59,7 @@ pub const RULES: Rules = Rules {
         wolves_never_mate: true,
         ..v1_2_3::RULES.wild
     },
-    saves_columns: true,
+    saves: Saves::Columns,
     build_height: 128,
     missing_mobs: &[
         MobKind::Rabbit,
@@ -93,7 +93,7 @@ pub const fn ladder(count: u8) -> OwnRecipe {
     }
 }
 
-const fn slab(source: &'static [i16; 3], damage: i16) -> OwnRecipe {
+pub const fn slab(source: &'static [i16; 3], damage: i16) -> OwnRecipe {
     OwnRecipe {
         width: 3,
         parts: source,

@@ -1,3 +1,4 @@
+mod b1_2;
 mod b1_3;
 mod b1_4;
 mod b1_5;
@@ -64,6 +65,36 @@ pub const fn with<T: Copy, const N: usize>(list: &[T], more: &[T]) -> [T; N] {
     ret
 }
 
+const fn makes_any(recipe: OwnRecipe, results: &[(i16, i16)]) -> bool {
+    let mut idx = 0;
+    while idx < results.len() {
+        if recipe.result.0 == results[idx].0 && recipe.result.2 == results[idx].1 {
+            return true;
+        }
+
+        idx += 1;
+    }
+
+    false
+}
+
+pub const fn without<const N: usize>(list: &[OwnRecipe], results: &[(i16, i16)]) -> [OwnRecipe; N] {
+    let mut ret = [list[0]; N];
+    let (mut idx, mut len) = (0, 0);
+    while idx < list.len() {
+        if !makes_any(list[idx], results) {
+            ret[len] = list[idx];
+            len += 1;
+        }
+
+        idx += 1;
+    }
+
+    assert!(len == N);
+
+    ret
+}
+
 pub type OwnBoxes = (u16, &'static [&'static [[f64; 6]]]);
 
 pub struct Data {
@@ -104,7 +135,8 @@ pub struct Version {
     pub rules: Rules,
 }
 
-pub static ALL: [&Version; 23] = [
+pub static ALL: [&Version; 24] = [
+    &b1_2::VERSION,
     &b1_3::VERSION,
     &b1_4::VERSION,
     &b1_5::VERSION,
@@ -176,6 +208,8 @@ pub struct Ground {
     pub climatic: bool,
     pub skewed_clay: bool,
     pub rounds_to_zero: bool,
+    pub turned_shores: bool,
+    pub sand_never_hardens: bool,
     pub ceiling: i32,
     pub veins: &'static [Vein],
     pub veins_reach_their_end: bool,
@@ -246,7 +280,15 @@ pub enum Copies {
     Numbered,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Saves {
+    Sections,
+    Columns,
+    Files,
+}
+
 pub struct Handling {
+    pub punches_flip_switches: bool,
     pub simple_dispensers: bool,
     pub spawn_reach: fn(i32) -> i32,
     pub repeaters_lock: bool,
@@ -406,6 +448,13 @@ pub struct Dawn {
     pub slimes_hide_their_size: bool,
 }
 
+pub struct Raw {
+    pub digs_tick_by_tick: bool,
+    pub punches_leave_fire: bool,
+    pub paths_get_mixed_up: bool,
+    pub squids_give_milk: bool,
+}
+
 pub struct Wild {
     pub simple_paths: bool,
     pub doors_stop_mobs: bool,
@@ -445,6 +494,7 @@ pub struct Wild {
     pub cats: Cats,
     pub lightning_makes_witches: bool,
     pub simple_minded: &'static [MobKind],
+    pub simple_reach: f64,
     pub pigmen_leave_portals: bool,
     pub mobs_ignore_villages: bool,
     pub wolves_never_mate: bool,
@@ -492,6 +542,7 @@ pub struct Pace {
     pub vehicles: (f64, i64),
     pub arrows: i64,
     pub thrown: i64,
+    pub smallest_step: i32,
 }
 
 pub struct Rare {
@@ -531,7 +582,7 @@ pub struct Rules {
     pub tnt_blast_height: f64,
     pub charged_creepers_behead: bool,
     pub numbered_saves: bool,
-    pub saves_columns: bool,
+    pub saves: Saves,
     pub build_height: i32,
     pub one_clock: bool,
     pub exact_numbers: bool,
@@ -551,6 +602,7 @@ pub struct Rules {
     pub anvil: fn(&ItemStack, Option<&ItemStack>, Option<&str>, bool) -> Option<Work>,
     pub trades: Market,
     pub repriced: &'static [Deal],
+    pub raw: Raw,
     pub dawn: Dawn,
     pub bare: Bare,
     pub early: Early,

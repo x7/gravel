@@ -2,7 +2,7 @@ use super::Game;
 use super::block_entity::{BlockEntity, ContainerKind};
 use super::combat::enchant;
 use super::drops::{self, Tool};
-use super::player::{Digging, GameMode};
+use super::player::{Chipping, Digging, GameMode};
 use super::plugins::hooks::Action;
 use super::plugins::wire::Spot;
 use crate::data::blocks::{self, BlockState};
@@ -31,8 +31,12 @@ fn wears(tool: i16, state: BlockState) -> bool {
 
 impl Game {
     pub fn dig(&mut self, id: i32, status: i8, pos: BlockPos, face: i8) {
+        let by_ticks = rules().raw.digs_tick_by_tick;
         match status {
             0 => self.start_digging(id, pos, face),
+            1 if by_ticks => self.chip(id, pos),
+            2 if by_ticks => self.rest_hands(id),
+            3 if by_ticks => self.show_block(id, pos),
             1 => self.stop_digging(id),
             2 => self.finish_digging(id, pos),
             3 if rules().handling.drops_whole_stacks => self.drop_held(id, true),
@@ -81,7 +85,7 @@ impl Game {
             return self.show_again(dimension, pos);
         }
 
-        if self.put_out_fire(id, pos, face) {
+        if !rules().raw.punches_leave_fire && self.put_out_fire(id, pos, face) {
             return;
         }
 
@@ -112,6 +116,10 @@ impl Game {
             return self.break_by_player(id, pos);
         }
 
+        if rules().raw.digs_tick_by_tick {
+            return;
+        }
+
         let started = self.tick;
         self.players.get_mut(&id).unwrap().digging = Some(Digging {
             pos,
@@ -119,6 +127,53 @@ impl Game {
             stage: -1,
             released: false,
         });
+    }
+
+    fn rest_hands(&mut self, id: i32) {
+        let chipping = &mut self.players.get_mut(&id).unwrap().chipping;
+        (chipping.done, chipping.pause) = (0.0, 0);
+    }
+
+    fn show_block(&mut self, id: i32, pos: BlockPos) {
+        let dimension = self.players[&id].body.dimension;
+        self.world_mut(dimension).resend(pos);
+    }
+
+    fn chip(&mut self, id: i32, pos: BlockPos) {
+        const REST: i32 = 5;
+
+        if !self.can_reach(id, pos) || !self.may_build(id, pos) {
+            return;
+        }
+
+        let player = &self.players[&id];
+        let state = self.world(player.body.dimension).block(pos);
+        let step = self.dig_progress(id, state);
+        let chipping = &mut self.players.get_mut(&id).unwrap().chipping;
+        if chipping.pause > 0 {
+            chipping.pause -= 1;
+            return;
+        }
+
+        if chipping.pos != pos {
+            *chipping = Chipping {
+                pos,
+                ..Chipping::default()
+            };
+            return;
+        }
+
+        if state.is_air() {
+            return;
+        }
+
+        chipping.done += step;
+        if chipping.done < 1.0 {
+            return;
+        }
+
+        (chipping.done, chipping.pause) = (0.0, REST);
+        self.break_by_player(id, pos);
     }
 
     fn put_out_fire(&mut self, id: i32, pos: BlockPos, face: i8) -> bool {
@@ -139,7 +194,12 @@ impl Game {
 
     fn touch_block(&mut self, id: i32, pos: BlockPos) {
         let dimension = self.players[&id].body.dimension;
-        match self.world(dimension).block(pos).id() {
+        let state = self.world(dimension).block(pos);
+        let switch = state.is_button() || state.is_door() || matches!(state.id(), blocks::LEVER | blocks::TRAPDOOR);
+        match state.id() {
+            _ if state.id() == blocks::CAKE || switch && rules().handling.punches_flip_switches => {
+                self.interact_block(id, pos);
+            }
             blocks::REDSTONE_ORE => self.light_ore(dimension, pos),
             blocks::NOTEBLOCK => self.play_note(dimension, pos),
             blocks::DRAGON_EGG => self.move_dragon_egg(dimension, pos),

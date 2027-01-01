@@ -3,7 +3,7 @@ pub mod wire;
 
 use super::{
     Aimed, Archery, Bare, Basics, Copies, Data, Dawn, Early, Gear, Ground, Handling, Missing, Olden, Pace, Place, Rare,
-    Rooms, Rules, Vein, Version, Wild,
+    Raw, Rooms, Rules, Saves, Vein, Version, Wild,
 };
 use crate::data::blocks::{self, BlockState};
 use crate::data::{effects, items};
@@ -65,7 +65,7 @@ pub const RULES: Rules = Rules {
     tnt_blast_height: 0.061_25,
     charged_creepers_behead: true,
     numbered_saves: false,
-    saves_columns: false,
+    saves: Saves::Sections,
     build_height: 256,
     one_clock: false,
     exact_numbers: false,
@@ -85,6 +85,12 @@ pub const RULES: Rules = Rules {
     anvil: anvil::work_on,
     trades: Market::Careers,
     repriced: &[],
+    raw: Raw {
+        digs_tick_by_tick: false,
+        punches_leave_fire: false,
+        paths_get_mixed_up: false,
+        squids_give_milk: false,
+    },
     dawn: Dawn {
         beds_forget: false,
         sheep_come_in_gray: false,
@@ -141,6 +147,7 @@ pub const RULES: Rules = Rules {
         people_land_on_leaves: false,
     },
     handling: Handling {
+        punches_flip_switches: false,
         spawn_reach: |protection| (protection - 6).max(5),
         simple_dispensers: false,
         repeaters_lock: true,
@@ -244,6 +251,7 @@ pub const RULES: Rules = Rules {
         vehicles: (80.0, 3),
         arrows: 20,
         thrown: 10,
+        smallest_step: 4,
     },
     wild: Wild {
         simple_paths: false,
@@ -283,6 +291,7 @@ pub const RULES: Rules = Rules {
         cats: Cats::Eager,
         lightning_makes_witches: true,
         simple_minded: &[],
+        simple_reach: 2.0,
         pigmen_leave_portals: true,
         mobs_ignore_villages: false,
         wolves_never_mate: false,
@@ -349,6 +358,8 @@ pub const RULES: Rules = Rules {
         climatic: false,
         skewed_clay: false,
         rounds_to_zero: false,
+        turned_shores: false,
+        sand_never_hardens: false,
         ceiling: 256,
         veins: VEINS,
         veins_reach_their_end: false,

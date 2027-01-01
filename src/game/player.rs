@@ -62,6 +62,13 @@ pub struct Digging {
     pub released: bool,
 }
 
+#[derive(Default)]
+pub struct Chipping {
+    pub pos: BlockPos,
+    pub done: f32,
+    pub pause: i32,
+}
+
 pub struct Player {
     pub body: Body,
     pub living: Living,
@@ -93,6 +100,7 @@ pub struct Player {
     pub flying: bool,
     pub using: Option<i32>,
     pub digging: Option<Digging>,
+    pub chipping: Chipping,
     pub sleeping: Option<BlockPos>,
     pub sleep_ticks: i32,
     pub bed: Option<BlockPos>,
@@ -169,6 +177,7 @@ impl Player {
             flying: false,
             using: None,
             digging: None,
+            chipping: Chipping::default(),
             sleeping: None,
             sleep_ticks: 0,
             bed: None,

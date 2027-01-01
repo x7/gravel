@@ -2,6 +2,7 @@ use super::noise::{Lattice, Perlin};
 use super::surface::SEA_LEVEL;
 use crate::data::blocks::{self, BlockState};
 use crate::random::JavaRandom;
+use crate::version::rules;
 use crate::world::chunk::Chunk;
 
 pub type Coat = [BlockState; 2];
@@ -44,22 +45,28 @@ impl Shores {
             size: [16, 16, 1],
             scale: [scale; 3],
         };
+        let ground = &rules().ground;
+        let (first, last) = match ground.turned_shores {
+            true => (back, left),
+            false => (left, back),
+        };
         let sand = self.patches.sample(sheet(0.03125));
         let gravel = self.patches.sample(Lattice {
-            start: [left, 109, back],
+            start: [first, 109, last],
             size: [16, 1, 16],
             scale: [0.03125, 1.0, 0.03125],
         });
         let thickness = self.thickness.sample(sheet(0.0625));
         for spot in 0..256 {
-            let (x, z) = (spot & 15, spot >> 4);
-            let idx = x * 16 + z;
+            let (inner, outer) = (spot & 15, spot >> 4);
+            let idx = inner * 16 + outer;
             let beach = Beach {
                 sandy: sand[idx] + random.double() * 0.2 > 0.0,
                 stony: gravel[idx] + random.double() * 0.2 > crust.gravel_above,
             };
             let depth = (thickness[idx] / 3.0 + 3.0 + random.double() * 0.25) as i32;
-            paint_column(chunk, (x, z), depth, crust, coats(spot, beach), random);
+            let column = [(inner, outer), (outer, inner)][ground.turned_shores as usize];
+            paint_column(chunk, column, depth, crust, coats(spot, beach), random);
         }
     }
 }
@@ -89,7 +96,7 @@ fn paint_column(
         if depth > 0 {
             depth -= 1;
             chunk.set_block(x, y, z, filler);
-            if depth == 0 && filler.id() == blocks::SAND {
+            if depth == 0 && filler.id() == blocks::SAND && !rules().ground.sand_never_hardens {
                 depth = random.below(4);
                 filler = BlockState::new(blocks::SANDSTONE, 0);
             }

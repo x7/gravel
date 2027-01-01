@@ -114,11 +114,14 @@ fn read_recipe(entry: &Value) -> Option<Recipe> {
 
 fn is_known(recipe: &Recipe) -> bool {
     let result = &recipe.result;
-    let mut ids = recipe.parts.iter().flatten().map(|part| part.id).chain([result.id]);
 
-    result.count > 0
-        && ids.all(items::exists)
-        && !version::current().data.unknown_recipes.contains(&(result.id, result.damage))
+    !version::current().data.unknown_recipes.contains(&(result.id, result.damage))
+}
+
+fn is_possible(recipe: &Recipe) -> bool {
+    let mut ids = recipe.parts.iter().flatten().map(|part| part.id).chain([recipe.result.id]);
+
+    recipe.result.count > 0 && ids.all(items::exists)
 }
 
 fn read_own(own: &OwnRecipe) -> Recipe {
@@ -138,7 +141,9 @@ fn load() -> Vec<Recipe> {
     let list = table(|data| data.recipes);
     let entries = list.as_object().unwrap().values().flat_map(|group| group.as_array().unwrap());
 
-    entries.filter_map(read_recipe).chain(smelting::recipes()).filter(is_known).chain(own).collect()
+    let usual = entries.filter_map(read_recipe).chain(smelting::recipes()).filter(is_known);
+
+    usual.chain(own).filter(is_possible).collect()
 }
 
 pub fn all() -> RwLockReadGuard<'static, Vec<Recipe>> {
@@ -320,5 +325,24 @@ mod tests {
 
         assert_eq!(crafted(&left, 3), (271, 1));
         assert_eq!(crafted(&right, 3), (271, 1));
+    }
+
+    #[test]
+    fn nothing_is_crafted_before_its_time() {
+        let bricks = [(45, 0); 3];
+        let compass = [339, 339, 339, 339, 345, 339, 339, 339, 339].map(|id| (id, 0));
+        let pressed = [(1, 0), (1, 0)];
+        let slab = |id: i16| craft(&grid(&[(id, 0); 3]), 3).map(|stack| (stack.id, stack.count, stack.damage));
+        let name = version::current().name;
+        let early = ["b1.2_01", "b1.3_01", "b1.4_01", "b1.5_01"].contains(&name);
+        let flat = early || ["b1.6.6", "b1.7.3"].contains(&name);
+        let first = name == "b1.2_01";
+
+        assert_eq!(crafted(&bricks, 3).0, [44, 0][flat as usize]);
+        assert_eq!(crafted(&compass, 3).0 > 0, !early);
+        assert_eq!(crafted(&pressed, 2).0, [70, 0][first as usize]);
+        assert_eq!(slab(1).unwrap().0, [44, 70][first as usize]);
+        assert_eq!(slab(4).unwrap().2, [3, 0][first as usize]);
+        assert!(all().iter().all(is_possible));
     }
 }

@@ -52,6 +52,7 @@ Set `version` in `gravel.toml`, or start with `gravel --version 1.7.10`. Players
 | `b1.5` to `b1.5_01` | Everyone from beta 1.5 to beta 1.5_01 |
 | `b1.4` to `b1.4_01` | Everyone from beta 1.4 to beta 1.4_01 |
 | `b1.3` to `b1.3_01` | Everyone from beta 1.3 to beta 1.3_01 |
+| `b1.2` to `b1.2_02` | Everyone from beta 1.2 to beta 1.2_02 |
 
 Gravel then plays like it: the blocks, items, recipes, trades, commands and the world it generates.
 
@@ -145,6 +146,7 @@ GRAVEL_VERSION=b1.8.1 cargo test
 GRAVEL_VERSION=b1.5_01 cargo test
 GRAVEL_VERSION=b1.4_01 cargo test
 GRAVEL_VERSION=b1.3_01 cargo test
+GRAVEL_VERSION=b1.2_01 cargo test
 cd tests && npm install && cd ..
 tests/all.sh
 ```

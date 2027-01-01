@@ -152,6 +152,18 @@ const scenarios = [
         await alice.consume();
         await until(() => alice.food === Math.min(20, before + 8), 'eight points');
     }],
+    ['a punched cake is eaten', async () => {
+        await server.command('tp Alice 8.5 4 8.5');
+        await server.command('effect Alice hunger 5 100');
+        await until(() => alice.food < 18, 'getting hungry', 8000);
+        await server.command('effect Alice clear');
+        await server.command('setblock 8 4 10 cake');
+        const location = { x: 8, y: 4, z: 10 };
+        alice._client.write('block_dig', { status: 0, location, face: 1 });
+        alice._client.write('block_dig', { status: 1, location, face: 1 });
+        await until(() => alice.blockAt(new Vec3(8, 4, 10)).metadata === 1, 'the first slice');
+        await server.command('setblock 8 4 10 air');
+    }],
     ['falling hurts by distance', async () => {
         await server.command('heal Alice');
         await server.command('tp Alice 10.5 14 10.5');

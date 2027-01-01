@@ -40,6 +40,7 @@ pub const RULES: Rules = Rules {
         Swaps(blocks::GRAVEL as i16, 10, items::FLINT, 2, 3),
     ],
     handling: Handling {
+        punches_flip_switches: true,
         spawn_reach: |_| 10,
         breeding_and_fishing_teach: false,
         trapdoors_hang_high: false,

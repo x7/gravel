@@ -1,22 +1,22 @@
 use std::collections::HashMap;
-use std::io;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
+use std::{fs, io};
 
 use super::chunk::{BIOMES, Chunk, LIGHT_BYTES, SECTION_BLOCKS, Section, UNKNOWN_BIOME};
 use super::columns::Columns;
+use super::level::write_safely;
 use super::light::light_chunk;
 use super::position::{BlockPos, ChunkPos};
 use super::region::RegionFile;
 use crate::data::blocks::BlockState;
 use crate::data::items;
 use crate::game::block_entity::BlockEntity;
-use crate::nbt::{Compound, Tag};
-use crate::version::rules;
+use crate::nbt::{self, Compound, Tag};
+use crate::version::{Saves, rules};
 
 const MAX_OPEN: usize = 64;
-const SECTIONS: &str = "mca";
-const COLUMNS: &str = "mcr";
+const NEWEST_FIRST: [Saves; 3] = [Saves::Sections, Saves::Columns, Saves::Files];
 
 type OpenRegions = HashMap<PathBuf, Arc<Mutex<RegionFile>>>;
 
@@ -31,12 +31,24 @@ pub struct SavedTick {
     pub delay: i64,
 }
 
-fn own_format() -> &'static str {
-    [SECTIONS, COLUMNS][rules().saves_columns as usize]
-}
-
 fn chunk_index(pos: ChunkPos) -> usize {
     ((pos.z & 31) << 5 | pos.x & 31) as usize
+}
+
+fn base_36(value: i32) -> String {
+    let digit = |rest: u32| char::from_digit(rest % 36, 36).unwrap();
+    let sign = ["", "-"][(value < 0) as usize];
+    let places = std::iter::successors(Some(value.unsigned_abs()), |rest| (*rest >= 36).then(|| rest / 36));
+    let digits: Vec<char> = places.map(digit).collect();
+
+    sign.chars().chain(digits.into_iter().rev()).collect()
+}
+
+fn add_ending(path: &Path, ending: &str) -> PathBuf {
+    let mut ret = path.as_os_str().to_owned();
+    ret.push(ending);
+
+    ret.into()
 }
 
 impl Storage {
@@ -47,26 +59,32 @@ impl Storage {
         }
     }
 
-    fn region_path(&self, pos: ChunkPos, format: &str) -> PathBuf {
-        self.folder.join(format!("r.{}.{}.{format}", pos.x >> 5, pos.z >> 5))
+    fn path(&self, pos: ChunkPos, format: Saves) -> PathBuf {
+        let region = |ending: &str| self.folder.join(format!("r.{}.{}.{ending}", pos.x >> 5, pos.z >> 5));
+        match format {
+            Saves::Sections => region("mca"),
+            Saves::Columns => region("mcr"),
+            Saves::Files => {
+                let name = format!("c.{}.{}.dat", base_36(pos.x), base_36(pos.z));
+                self.folder.with_file_name(base_36(pos.x & 63)).join(base_36(pos.z & 63)).join(name)
+            }
+        }
     }
 
     pub fn back_up(&self, pos: ChunkPos) {
-        let format = own_format();
-        let path = self.region_path(pos, format);
-        let copy = path.with_extension(format!("{format}.broken"));
+        let path = self.path(pos, rules().saves);
+        let copy = add_ending(&path, ".broken");
         if copy.exists() {
             return;
         }
 
-        match std::fs::copy(&path, &copy) {
-            Ok(_) => crate::log::warn(&format!("The old region is kept in {}", copy.display())),
+        match fs::copy(&path, &copy) {
+            Ok(_) => crate::log::warn(&format!("The old file is kept in {}", copy.display())),
             Err(error) => crate::log::error(&format!("Could not copy {}: {error}", path.display())),
         }
     }
 
-    fn region(&self, pos: ChunkPos, format: &str) -> io::Result<Arc<Mutex<RegionFile>>> {
-        let path = self.region_path(pos, format);
+    fn region(&self, path: PathBuf) -> io::Result<Arc<Mutex<RegionFile>>> {
         let mut regions = self.regions.lock().unwrap();
         if let Some(region) = regions.get(&path) {
             return Ok(region.clone());
@@ -82,20 +100,21 @@ impl Storage {
         Ok(region)
     }
 
-    fn read_root(&self, pos: ChunkPos, format: &str) -> io::Result<Option<Compound>> {
-        if !self.region_path(pos, format).exists() {
+    fn read_root(&self, pos: ChunkPos, format: Saves) -> io::Result<Option<Compound>> {
+        let path = self.path(pos, format);
+        if !path.exists() {
             return Ok(None);
         }
 
-        self.region(pos, format)?.lock().unwrap().read(chunk_index(pos))
+        match format {
+            Saves::Files => nbt::read_gzip(&fs::read(path)?).map(Some),
+            _ => self.region(path)?.lock().unwrap().read(chunk_index(pos)),
+        }
     }
 
     pub fn load(&self, pos: ChunkPos, has_sky: bool) -> io::Result<Option<(Chunk, Vec<SavedTick>)>> {
-        let own = self.read_root(pos, own_format())?;
-        let root = match own {
-            None => self.read_root(pos, COLUMNS)?,
-            _ => own,
-        };
+        let mut known = NEWEST_FIRST.into_iter().skip_while(|format| *format != rules().saves);
+        let root = known.find_map(|format| self.read_root(pos, format).transpose()).transpose()?;
         let level = root.as_ref().and_then(|root| root.compound("Level"));
         let generated = level.filter(|level| level.int_or("TerrainPopulated", 1) != 0);
 
@@ -104,7 +123,7 @@ impl Storage {
 
     #[cfg(test)]
     pub fn load_bare(&self, pos: ChunkPos) -> Option<Chunk> {
-        let root = self.read_root(pos, own_format()).ok()??;
+        let root = self.read_root(pos, rules().saves).ok()??;
         let level = root.compound("Level").filter(|level| level.int_or("TerrainPopulated", 1) == 0)?;
 
         Some(read_chunk(pos, level, true))
@@ -113,10 +132,12 @@ impl Storage {
     pub fn save(&self, chunk: &Chunk, ticks: &[(BlockPos, u16, i64)], age: i64) -> io::Result<()> {
         let level = write_chunk(chunk, ticks, age);
         let root = Compound::new().with("Level", level);
-        let region = self.region(chunk.pos, own_format())?;
-        let mut region = region.lock().unwrap();
+        let path = self.path(chunk.pos, rules().saves);
 
-        region.write(chunk_index(chunk.pos), &root)
+        match rules().saves {
+            Saves::Files => write_safely(&path, &nbt::write_gzip(&root)?),
+            _ => self.region(path)?.lock().unwrap().write(chunk_index(chunk.pos), &root),
+        }
     }
 }
 
@@ -263,8 +284,22 @@ fn write_chunk(chunk: &Chunk, ticks: &[(BlockPos, u16, i64)], age: i64) -> Compo
         .with("Entities", entities.collect::<Vec<_>>())
         .with("TileTicks", ticks.iter().map(write_tick).collect::<Vec<_>>());
 
-    match rules().saves_columns {
-        true => write_columns(chunk, level),
-        false => write_sections(chunk, level),
+    match rules().saves {
+        Saves::Sections => write_sections(chunk, level),
+        Saves::Columns | Saves::Files => write_columns(chunk, level),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn single_files_are_found_where_old_games_keep_them() {
+        let storage = Storage::new("world/region".into());
+        let place = |x, z| storage.path(ChunkPos::new(x, z), Saves::Files);
+        assert_eq!(place(0, 0), PathBuf::from("world/0/0/c.0.0.dat"));
+        assert_eq!(place(70, -1), PathBuf::from("world/6/1r/c.1y.-1.dat"));
+        assert_eq!(place(-13, 44), PathBuf::from("world/1f/18/c.-d.18.dat"));
     }
 }

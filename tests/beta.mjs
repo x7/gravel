@@ -6,7 +6,7 @@ const version = process.argv[2] ?? 'b1.8.1';
 const beta = isBeta(version);
 const early = isEarly(version);
 const extra = Number(early && !isFourth(version));
-const server = new Server(`beta ${version}`, 25770 + ['1.0', 'b1.8.1', 'b1.7.3', 'b1.6.6', 'b1.5_01', 'b1.4_01', 'b1.3_01'].indexOf(version), {
+const server = new Server(`beta ${version}`, 25770 + ['1.0', 'b1.8.1', 'b1.7.3', 'b1.6.6', 'b1.5_01', 'b1.4_01', 'b1.3_01', 'b1.2_01'].indexOf(version), {
     top: { version, gamemode: 'survival', difficulty: 'normal' }
 });
 server.speaks = version;
@@ -96,6 +96,7 @@ const scenarios = [
         await server.command('summon Arrow 48.5 5.5 5.5 {Motion:[0.0,0.0,1.5]}');
         await sleep(700);
         const hurt = heard(alice, from, 'entity_status', data => data.entityId === entityId && data.entityStatus === 2).length;
+        await server.command('kill @e[type=Enderman]');
         check(hurt === pick(1, 0), `hurt ${hurt}`);
     }],
     ['endermen burn by day only in beta', async () => {

@@ -4,7 +4,7 @@ use super::entity::{Body, EntityKind};
 use super::fight::Bite;
 use super::mob::MobKind;
 use super::movement::{in_lava, in_water};
-use super::player::{GameMode, Player};
+use super::player::{Chipping, GameMode, Player};
 use super::plugins::wire::{Place, items_tag, read_item};
 use crate::data::blocks;
 use crate::data::effects::{self, Effect};
@@ -674,6 +674,7 @@ impl Game {
         player.living.health = 0.0;
         player.using = None;
         player.digging = None;
+        player.chipping = Chipping::default();
         let (dimension, pos) = (player.body.dimension, player.body.pos);
         if !end.keeps_level {
             (player.level, player.progress, player.total_experience) = (end.level, 0.0, 0);

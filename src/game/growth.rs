@@ -812,7 +812,7 @@ mod tests {
         ];
         let odds = odds.map(|(encouraged, level, age, damp)| fire_odds(encouraged, level, age, damp));
         let expected = match current().name {
-            "b1.3_01" | "b1.4_01" | "b1.5_01" => [30, 30, 60, 60],
+            "b1.2_01" | "b1.3_01" | "b1.4_01" | "b1.5_01" => [30, 30, 60, 60],
             _ if rules().olden.fires_ignore_difficulty => [2, 2, 2, 1],
             _ => [3, 2, 3, 2],
         };
@@ -828,6 +828,6 @@ mod tests {
         assert_eq!(burns(blocks::DEAD_BUSH), new);
         assert_eq!(burns(blocks::RED_FLOWER), !classic);
         assert_eq!(burns(blocks::CARPET), !classic);
-        assert_eq!(burns(blocks::FENCE), !["b1.3_01", "b1.4_01", "b1.5_01"].contains(&current().name));
+        assert_eq!(burns(blocks::FENCE), !["b1.2_01", "b1.3_01", "b1.4_01", "b1.5_01"].contains(&current().name));
     }
 }

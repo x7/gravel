@@ -5,7 +5,8 @@ mod trades;
 pub mod wire;
 
 use super::{
-    Copies, Data, Gear, Ground, Handling, Missing, Olden, OwnBoxes, Place, Rooms, Rules, Vein, Version, Wild, v1_8_9,
+    Copies, Data, Gear, Ground, Handling, Missing, Olden, OwnBoxes, Place, Rooms, Rules, Saves, Vein, Version, Wild,
+    v1_8_9,
 };
 use crate::data::blocks::{self, BlockState};
 use crate::data::items;
@@ -80,7 +81,7 @@ pub const RULES: Rules = Rules {
     tnt_blast_height: 0.49,
     charged_creepers_behead: false,
     numbered_saves: true,
-    saves_columns: false,
+    saves: Saves::Sections,
     build_height: 256,
     one_clock: false,
     exact_numbers: false,
@@ -100,6 +101,7 @@ pub const RULES: Rules = Rules {
     anvil: anvil::work_on,
     trades: Market::Luck(&trades::JOBS),
     repriced: &[],
+    raw: v1_8_9::RULES.raw,
     dawn: v1_8_9::RULES.dawn,
     bare: v1_8_9::RULES.bare,
     early: v1_8_9::RULES.early,
@@ -167,6 +169,8 @@ pub const RULES: Rules = Rules {
         climatic: false,
         skewed_clay: false,
         rounds_to_zero: false,
+        turned_shores: false,
+        sand_never_hardens: false,
         ceiling: 256,
         veins: VEINS,
         veins_reach_their_end: true,

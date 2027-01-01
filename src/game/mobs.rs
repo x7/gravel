@@ -19,6 +19,7 @@ use crate::world::position::{BlockPos, ChunkPos, Vec3};
 use crate::world::{Dimension, World};
 use crate::{fire, refused};
 
+const SLIME_REACH: f64 = 0.6;
 const BLAZE_SHOTS: i32 = 3;
 
 const SIGHT: f64 = 16.0;
@@ -629,6 +630,7 @@ impl Game {
 
         let (pos, spot, eyes) = (entity.body.pos, target.pos, target.eyes());
         let (victim, distance) = (target.id, spot.distance_squared(pos));
+        let level = spot.y < pos.y + entity.body.height && spot.y + target.height > pos.y;
         let sees = self.world(entity.body.dimension).can_see(entity.body.eyes(), eyes);
         let gaze = self.players.get(&victim).map_or(eyes, |player| player.eyes());
         let (kind, width) = (mob.kind, entity.body.width);
@@ -644,6 +646,11 @@ impl Game {
             _ => mob.bite_damage(),
         };
         let damage = (base + armed) * [1.0, mob.size as f32 / 2.0][mob.is_slime() as usize];
+        let within = match kind {
+            _ if mob.is_slime() => sees && distance < (mob.size as f64 * SLIME_REACH).powi(2),
+            _ if rules().wild.simple_minded.contains(&kind) => sees && level && distance < simple_reach(kind).powi(2),
+            _ => distance < ((width * 2.0).powi(2) + 0.6).max(2.0),
+        };
         let yaw = yaw_to(pos, spot);
         let height = match kind {
             MobKind::Skeleton => match rules().wild.archery.aims_at {
@@ -678,8 +685,7 @@ impl Game {
             }
             _ if ranged => {}
             _ => {
-                let reach = (width * 2.0) * (width * 2.0) + 0.6;
-                if ready && distance < reach.max(2.0) && damage > 0.0 {
+                if ready && within && damage > 0.0 {
                     self.bite(id, victim, damage, pos);
                 }
             }
@@ -1228,6 +1234,14 @@ fn shooting_pause(kind: MobKind, distance: f64) -> i32 {
         MobKind::SnowMan => 20,
         MobKind::Skeleton if rules().wild.steady_archers => 30,
         _ => 60,
+    }
+}
+
+fn simple_reach(kind: MobKind) -> f64 {
+    match kind {
+        MobKind::Silverfish => 1.2,
+        MobKind::Wolf => 1.5,
+        _ => rules().wild.simple_reach,
     }
 }
 

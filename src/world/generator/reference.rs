@@ -9,7 +9,7 @@ use super::overworld::Overworld;
 use super::stages::Terrain;
 use super::structures::{Bounds, Labelled, NETHER, OVERWORLD, Site, Structures, labelled};
 use crate::data::blocks::{self, BlockState};
-use crate::version::rules;
+use crate::version::{Saves, rules};
 use crate::world::chunk::Chunk;
 use crate::world::level::Level;
 use crate::world::position::{BlockPos, ChunkPos};
@@ -37,7 +37,28 @@ fn references(part: &str) -> Vec<Reference> {
         .collect()
 }
 
+fn in_folder(folder: &Path) -> Vec<PathBuf> {
+    std::fs::read_dir(folder).into_iter().flatten().flatten().map(|entry| entry.path()).collect()
+}
+
+fn lone_chunks(world: &Path) -> Vec<ChunkPos> {
+    let files = in_folder(world).into_iter().flat_map(|part| in_folder(&part)).flat_map(|part| in_folder(&part));
+    let place = |path: PathBuf| {
+        let name = path.file_name()?.to_str()?;
+        let parts: Vec<&str> = name.strip_prefix("c.")?.strip_suffix(".dat")?.split('.').collect();
+        let number = |idx: usize| i32::from_str_radix(parts.get(idx)?, 36).ok();
+
+        Some(ChunkPos::new(number(0)?, number(1)?))
+    };
+
+    files.filter_map(place).collect()
+}
+
 fn positions(regions: &Path) -> Vec<ChunkPos> {
+    if rules().saves == Saves::Files {
+        return lone_chunks(regions.parent().unwrap());
+    }
+
     let names = std::fs::read_dir(regions).unwrap().flatten().map(|entry| entry.file_name());
     let corner = |name: String| {
         let mut parts = name.split('.').skip(1).map(|part| part.parse::<i32>().ok());
@@ -59,7 +80,7 @@ fn read_reference(server: &Path, part: &str) -> Reference {
     let places = positions(&regions);
     let loaded = places.iter().filter_map(|pos| storage.load(*pos, true).unwrap());
     let (mut chunks, ticks): (Vec<Chunk>, Vec<_>) = loaded.unzip();
-    if rules().saves_columns {
+    if rules().saves != Saves::Sections {
         let world = Overworld::new(seed, false);
         chunks.iter_mut().for_each(|chunk| chunk.biomes = world.biomes(chunk.pos));
     }
