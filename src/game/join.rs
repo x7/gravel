@@ -352,7 +352,11 @@ fn turn_away(name: &str, outgoing: &PacketSender, reason: &str) {
 }
 
 fn load(player: &mut Player, saved: &Compound) {
-    if let Some([x, y, z]) = saved.doubles("Pos") {
+    let number = |name: &str, fallback: f64| saved.number(name).unwrap_or(fallback);
+    let dimension = Dimension::from_id(number("Dimension", 0.0) as i32);
+    let stranded = rules().early.one_world && dimension != Dimension::Overworld;
+    player.body.dimension = [dimension, Dimension::Overworld][stranded as usize];
+    if let Some([x, y, z]) = saved.doubles("Pos").filter(|_| !stranded) {
         player.body.pos = Vec3::new(x, y, z);
     }
 
@@ -361,8 +365,6 @@ fn load(player: &mut Player, saved: &Compound) {
         player.body.pitch = pitch as f32;
     }
 
-    let number = |name: &str, fallback: f64| saved.number(name).unwrap_or(fallback);
-    player.body.dimension = Dimension::from_id(number("Dimension", 0.0) as i32);
     player.body.fire = number("Fire", 0.0).max(0.0) as i32;
     player.body.fall_distance = number("FallDistance", 0.0) as f32;
     player.living.max_health = attribute(saved, "generic.maxHealth").unwrap_or(20.0) as f32;

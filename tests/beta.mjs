@@ -4,7 +4,7 @@ import { OldBot, at, hold, stack, stand } from './old_bot.mjs';
 
 const version = process.argv[2] ?? 'b1.8.1';
 const beta = isBeta(version);
-const server = new Server(`beta ${version}`, 25770 + ['1.0', 'b1.8.1', 'b1.7.3', 'b1.6.6'].indexOf(version), {
+const server = new Server(`beta ${version}`, 25770 + ['1.0', 'b1.8.1', 'b1.7.3', 'b1.6.6', 'b1.5_01'].indexOf(version), {
     top: { version, gamemode: 'survival', difficulty: 'normal' }
 });
 server.speaks = version;
@@ -99,11 +99,16 @@ const scenarios = [
     ['endermen burn by day only in beta', async () => {
         await server.command('time set 6000');
         await stand(server, alice, 60.5, 4, 0.5);
-        const { entityId } = await alice.next('spawn_entity_living', () => server.command('summon Enderman 68.5 4 6.5'));
         const from = alice.log.length;
+        for(const x of [64, 66, 68, 70]) {
+            await server.command(`summon Enderman ${x}.5 4 6.5`);
+        }
+
+        const endermen = () => heard(alice, from, 'spawn_entity_living', ({ type }) => type === 58).map(([, { entityId }]) => entityId);
         const burning = ({ key, value }) => key === 0 && value & 1;
-        const flames = () => heard(alice, from, 'entity_metadata', data => data.entityId === entityId && data.metadata.some(burning));
+        const flames = () => heard(alice, from, 'entity_metadata', data => endermen().includes(data.entityId) && data.metadata.some(burning));
         const burns = await until(() => flames().length > 0, 'flames', pick(15000, 4500)).catch(() => false);
+        await server.command('kill @e[type=Enderman]');
         check(burns === beta, `burns ${burns}`);
     }],
     ['boats survive a crash only in beta', async () => {

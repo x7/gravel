@@ -137,7 +137,8 @@ impl BlockState {
 
     pub fn is_sturdy(self) -> bool {
         match self.id() {
-            GLOWSTONE | TNT => false,
+            GLOWSTONE => false,
+            TNT => rules().early.leaves_hold_things,
             END_PORTAL_FRAME => rules().handling.frames_hold_things,
             SOUL_SAND | MOB_SPAWNER | SLIME | BARRIER => true,
             _ => self.is_cube(),
@@ -329,7 +330,9 @@ fn is_cube(id: u16) -> bool {
         return rules().basics.woolly_webs;
     }
 
-    full && opacity(id) == 15 && !matches!(id, REDSTONE_BLOCK)
+    let leafy = id == LEAVES && rules().early.leaves_hold_things;
+
+    leafy || full && opacity(id) == 15 && !matches!(id, REDSTONE_BLOCK)
 }
 
 fn read_shapes(collisions: &Value, name: &str) -> Vec<Vec<[f64; 6]>> {
@@ -351,6 +354,12 @@ fn own_speeds(block: u16) -> impl Iterator<Item = (i16, f32)> {
     let tools = (items::IRON_SHOVEL..=items::GOLDEN_HOE).filter_map(|id| Some((id, items::tool(id)?)));
 
     tools.filter_map(move |(id, (kind, tier))| Some((id, own(kind, block, tier.speed())?)))
+}
+
+fn pickaxes() -> impl Iterator<Item = i16> {
+    let digs = |id: &i16| items::tool(*id).is_some_and(|(kind, _)| kind == items::ToolKind::Pickaxe);
+
+    (items::IRON_SHOVEL..=items::GOLDEN_HOE).filter(digs)
 }
 
 fn read_block(entry: &Value, speeds: &Value, collisions: &Value) -> BlockInfo {
@@ -399,6 +408,13 @@ fn load() -> Vec<Option<BlockInfo>> {
         }
     }
 
+    for id in version::current().data.needs_pickaxe {
+        if let Some(block) = &mut ret[*id as usize] {
+            block.needs_tool = true;
+            block.harvest_tools = pickaxes().collect();
+        }
+    }
+
     for (id, boxes) in version::current().data.own_boxes {
         if let Some(block) = &mut ret[*id as usize] {
             block.shapes = boxes.iter().map(|list| list.to_vec()).collect();
@@ -424,7 +440,9 @@ mod tests {
     use super::*;
     use crate::data::items;
 
-    const BEFORE_1_4: [&str; 8] = ["1.3.2", "1.2.5", "1.2.3", "1.1", "1.0", "b1.8.1", "b1.7.3", "b1.6.6"];
+    const BEFORE_1_4: [&str; 9] = [
+        "1.3.2", "1.2.5", "1.2.3", "1.1", "1.0", "b1.8.1", "b1.7.3", "b1.6.6", "b1.5_01",
+    ];
 
     fn speed(tool: i16, block: u16) -> f32 {
         BlockState::new(block, 0).info().speeds.get(&tool).copied().unwrap_or(1.0)

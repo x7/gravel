@@ -2,7 +2,7 @@ mod incoming;
 pub mod wire;
 
 use super::{
-    Basics, Copies, Data, Gear, Ground, Handling, Missing, Olden, Place, Rare, Rooms, Rules, Vein, Version, Wild,
+    Basics, Copies, Data, Early, Gear, Ground, Handling, Missing, Olden, Place, Rare, Rooms, Rules, Vein, Version, Wild,
 };
 use crate::data::blocks::{self, BlockState};
 use crate::data::{effects, items};
@@ -84,6 +84,24 @@ pub const RULES: Rules = Rules {
     anvil: anvil::work_on,
     trades: Market::Careers,
     repriced: &[],
+    early: Early {
+        hasty_fires: false,
+        leaves_hold_things: false,
+        jukeboxes_keep_no_data: false,
+        machines_swallow_contents: false,
+        arrows_know_their_archer: false,
+        only_chests_take_shift_clicks: false,
+        grass_needs_open_air: false,
+        mushrooms_stay_put: false,
+        solid_to_the_top: false,
+        hoes_find_seeds: false,
+        switches_land_anyhow: false,
+        creepers_hold_their_breath: false,
+        rail_push: 0.06,
+        boats_bob: false,
+        riders_land_softly: false,
+        one_world: false,
+    },
     basics: Basics {
         hunger: true,
         experience: true,
@@ -186,6 +204,8 @@ pub const RULES: Rules = Rules {
         stems_need_farmland: false,
         oaks_bear_no_apples: false,
         arrows_never_ignite: false,
+        fires_ignore_difficulty: false,
+        fires_ignore_climate: false,
         lucky_enchanting: false,
         hasty_blocks: &[],
         growth_radius: 7,
@@ -285,6 +305,7 @@ pub const RULES: Rules = Rules {
         classic: false,
         climatic: false,
         skewed_clay: false,
+        rounds_to_zero: false,
         ceiling: 256,
         veins: VEINS,
         veins_reach_their_end: false,
@@ -376,6 +397,8 @@ pub const DATA: Data = Data {
     shapes: include_str!("../../../data/1.8.9/blockCollisionShapes.json"),
     own_boxes: &[],
     own_hardness: &[],
+    needs_pickaxe: &[],
+    never_burns: &[],
     own_speeds: |_, _, _| None,
     own_drops: |_| None,
     never_smelted: &[],

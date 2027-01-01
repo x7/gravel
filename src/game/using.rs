@@ -319,16 +319,28 @@ impl Game {
         true
     }
 
+    pub fn record_in(&self, dimension: Dimension, pos: BlockPos) -> Slot {
+        let world = self.world(dimension);
+        if rules().early.jukeboxes_keep_no_data {
+            let meta = world.block(pos).meta() as i16;
+            return (meta > 0).then(|| ItemStack::new(items::RECORDS.start() - 1 + meta, 1, 0));
+        }
+
+        match world.block_entity(pos) {
+            Some(BlockEntity::Other { data, .. }) => data.compound("RecordItem").and_then(ItemStack::from_nbt),
+            _ => None,
+        }
+    }
+
     pub fn eject_record(&mut self, dimension: Dimension, pos: BlockPos) -> bool {
-        let Some(BlockEntity::Other { data, .. }) = self.world_mut(dimension).block_entity_mut(pos) else {
+        let Some(record) = self.record_in(dimension, pos) else {
             return false;
         };
 
-        let Some(record) = data.compound("RecordItem").and_then(ItemStack::from_nbt) else {
-            return false;
-        };
+        if let Some(BlockEntity::Other { data, .. }) = self.world_mut(dimension).block_entity_mut(pos) {
+            data.remove("RecordItem");
+        }
 
-        data.remove("RecordItem");
         self.world_event(dimension, pos, 1005, 0, None);
         self.set_quietly(dimension, pos, BlockState::new(blocks::JUKEBOX, 0));
         self.scatter_item(dimension, pos.up(), record);
@@ -341,7 +353,11 @@ impl Game {
             data.set("RecordItem", record.to_nbt());
         }
 
-        self.set_quietly(dimension, pos, BlockState::new(blocks::JUKEBOX, 1));
+        let meta = match rules().early.jukeboxes_keep_no_data {
+            true => (record.id - items::RECORDS.start() + 1) as u8,
+            false => 1,
+        };
+        self.set_quietly(dimension, pos, BlockState::new(blocks::JUKEBOX, meta));
         let sound = [0, record.id as i32][is_record(&record) as usize];
         self.world_event(dimension, pos, 1005, sound, None);
     }

@@ -9,7 +9,7 @@ const RESPAWN: u8 = 0x09;
 const CREATIVE: u8 = 0x6b;
 const PING: u8 = 0xfe;
 
-fn parts(id: u8) -> Decoded<&'static [Part]> {
+pub fn parts(id: u8) -> Decoded<&'static [Part]> {
     match id {
         KEEP_ALIVE => Ok(&[]),
         LOGIN => Ok(&[Part::Fixed(4), Part::Text, Part::Fixed(9)]),

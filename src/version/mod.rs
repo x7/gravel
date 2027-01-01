@@ -1,3 +1,4 @@
+mod b1_5;
 mod b1_6;
 mod b1_7;
 mod b1_8;
@@ -69,6 +70,8 @@ pub struct Data {
     pub foods: &'static str,
     pub own_foods: &'static [(i16, i32, f32)],
     pub own_hardness: &'static [(u16, f32)],
+    pub needs_pickaxe: &'static [u16],
+    pub never_burns: &'static [u16],
     pub own_speeds: fn(ToolKind, u16, f32) -> Option<f32>,
     pub own_drops: fn(BlockState) -> Option<(i16, u8, u8)>,
     pub materials: &'static str,
@@ -99,7 +102,8 @@ pub struct Version {
     pub rules: Rules,
 }
 
-pub static ALL: [&Version; 20] = [
+pub static ALL: [&Version; 21] = [
+    &b1_5::VERSION,
     &b1_6::VERSION,
     &b1_7::VERSION,
     &b1_8::VERSION,
@@ -167,6 +171,7 @@ pub struct Ground {
     pub classic: bool,
     pub climatic: bool,
     pub skewed_clay: bool,
+    pub rounds_to_zero: bool,
     pub ceiling: i32,
     pub veins: &'static [Vein],
     pub veins_reach_their_end: bool,
@@ -324,6 +329,8 @@ pub struct Olden {
     pub stems_need_farmland: bool,
     pub oaks_bear_no_apples: bool,
     pub arrows_never_ignite: bool,
+    pub fires_ignore_difficulty: bool,
+    pub fires_ignore_climate: bool,
     pub lucky_enchanting: bool,
     pub hasty_blocks: &'static [u16],
     pub growth_radius: i32,
@@ -347,6 +354,25 @@ pub struct Basics {
     pub dust_ignores_repeaters: bool,
     pub cake: i32,
     pub arrow_damage: Option<i32>,
+}
+
+pub struct Early {
+    pub hasty_fires: bool,
+    pub leaves_hold_things: bool,
+    pub jukeboxes_keep_no_data: bool,
+    pub machines_swallow_contents: bool,
+    pub arrows_know_their_archer: bool,
+    pub only_chests_take_shift_clicks: bool,
+    pub grass_needs_open_air: bool,
+    pub mushrooms_stay_put: bool,
+    pub solid_to_the_top: bool,
+    pub hoes_find_seeds: bool,
+    pub switches_land_anyhow: bool,
+    pub creepers_hold_their_breath: bool,
+    pub rail_push: f64,
+    pub boats_bob: bool,
+    pub riders_land_softly: bool,
+    pub one_world: bool,
 }
 
 pub struct Wild {
@@ -468,6 +494,7 @@ pub struct Rules {
     pub anvil: fn(&ItemStack, Option<&ItemStack>, Option<&str>, bool) -> Option<Work>,
     pub trades: Market,
     pub repriced: &'static [Deal],
+    pub early: Early,
     pub basics: Basics,
     pub handling: Handling,
     pub olden: Olden,

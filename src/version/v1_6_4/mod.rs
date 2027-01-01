@@ -78,6 +78,13 @@ pub fn axes_cut_slabs(kind: ToolKind, block: u16, speed: f32) -> Option<f32> {
 }
 
 pub const DATA: Data = Data {
+    never_burns: &[
+        blocks::DEAD_BUSH,
+        blocks::YELLOW_FLOWER,
+        blocks::RED_FLOWER,
+        blocks::FENCE_GATE,
+        blocks::CARPET,
+    ],
     blocks: include_str!("../../../data/1.6.4/blocks.json"),
     items: include_str!("../../../data/1.6.4/items.json"),
     foods: include_str!("../../../data/1.6.4/foods.json"),

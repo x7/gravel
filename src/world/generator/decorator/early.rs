@@ -92,13 +92,14 @@ impl Decorator<'_> {
             features::flowers(self.canvas, pos, DANDELION, self.random);
         }
 
-        for _ in 0..garden.grass {
+        let wild = [0, 1][blocks::exists(blocks::TALL_GRASS) as usize];
+        for _ in 0..garden.grass * wild {
             let fern = self.biome == RAINFOREST && self.random.below(3) != 0;
             let pos = self.anywhere();
             features::grass(self.canvas, pos, [TALL_GRASS, FERN_GRASS][fern as usize], self.random);
         }
 
-        for _ in 0..garden.dead_bushes {
+        for _ in 0..garden.dead_bushes * wild {
             let pos = self.anywhere();
             features::grass(self.canvas, pos, BlockState::new(blocks::DEAD_BUSH, 0), self.random);
         }

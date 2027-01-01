@@ -1,5 +1,5 @@
 use super::Game;
-use super::block_entity::BlockEntity;
+use super::block_entity::{BlockEntity, ContainerKind};
 use super::combat::enchant;
 use super::drops::{self, Tool};
 use super::player::{Digging, GameMode};
@@ -366,6 +366,10 @@ impl Game {
     }
 
     fn special_drops(&self, dimension: Dimension, pos: BlockPos, state: BlockState) -> Vec<ItemStack> {
+        if state.id() == blocks::JUKEBOX {
+            return self.record_in(dimension, pos).into_iter().collect();
+        }
+
         let Some(BlockEntity::Other { data, .. }) = self.world(dimension).block_entity(pos) else {
             return Vec::new();
         };
@@ -395,12 +399,20 @@ impl Game {
                 let id = data.get("Item").and_then(items::from_saved).filter(|id| *id > 0);
                 id.map(|id| ItemStack::new(id, 1, data.int_or("Data", 0) as i16)).into_iter().collect()
             }
-            blocks::JUKEBOX => data.compound("RecordItem").and_then(ItemStack::from_nbt).into_iter().collect(),
             _ => Vec::new(),
         }
     }
 
     pub fn spill(&mut self, dimension: Dimension, pos: BlockPos, entity: BlockEntity) {
+        let machine = match &entity {
+            BlockEntity::Furnace(_) => true,
+            BlockEntity::Container(container) => container.kind == ContainerKind::Dispenser,
+            _ => false,
+        };
+        if machine && rules().early.machines_swallow_contents {
+            return;
+        }
+
         let mut slots = entity.slots().cloned().unwrap_or_default();
         for slot in &mut slots {
             while slot.is_some() {

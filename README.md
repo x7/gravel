@@ -1,11 +1,11 @@
 # Gravel
 
-A Minecraft server written from scratch in Rust. You pick the version, any from beta 1.6 to 1.8.9. One file, and Java only if you want plugins.
+A Minecraft server written from scratch in Rust. You pick the version, any from beta 1.5 to 1.8.9. One file, and Java only if you want plugins.
 
 > [!WARNING]
 > **Gravel is experimental.** There will be bugs, and it is not ready for proper use. Do not run a real server on it yet, and keep a backup of any world you open with it.
 >
-> Only **Minecraft beta 1.6 to beta 1.6.6**, **beta 1.7 to beta 1.7.3**, **beta 1.8 to beta 1.8.1**, **1.0 to 1.0.1**, **1.1**, **1.2.1 to 1.2.5**, **1.3 to 1.3.2**, **1.4 to 1.4.7**, **1.5 to 1.5.2**, **1.6.1 to 1.6.4**, **1.7.2 to 1.7.10** and **1.8 to 1.8.9** are supported right now. Other versions are coming soon.
+> Only **Minecraft beta 1.5 to beta 1.5_01**, **beta 1.6 to beta 1.6.6**, **beta 1.7 to beta 1.7.3**, **beta 1.8 to beta 1.8.1**, **1.0 to 1.0.1**, **1.1**, **1.2.1 to 1.2.5**, **1.3 to 1.3.2**, **1.4 to 1.4.7**, **1.5 to 1.5.2**, **1.6.1 to 1.6.4**, **1.7.2 to 1.7.10** and **1.8 to 1.8.9** are supported right now. Other versions are coming soon.
 
 It starts in under a second and works with the normal client of the version you picked.
 
@@ -49,6 +49,7 @@ Set `version` in `gravel.toml`, or start with `gravel --version 1.7.10`. Players
 | `b1.8` to `b1.8.1` | Everyone from beta 1.8 to beta 1.8.1 |
 | `b1.7` to `b1.7.3` | Everyone from beta 1.7 to beta 1.7.3 |
 | `b1.6` to `b1.6.6` | Everyone from beta 1.6 to beta 1.6.6 |
+| `b1.5` to `b1.5_01` | Everyone from beta 1.5 to beta 1.5_01 |
 
 Gravel then plays like it: the blocks, items, recipes, trades, commands and the world it generates.
 
@@ -97,6 +98,8 @@ In beta 1.7 and older there is no hunger, sprinting, experience or creative mode
 
 Beta 1.6 has no pistons or shears: hit a sheep to get its wool. TNT lights when you break it, cobwebs come off at a touch, and nothing stands on top of a fence.
 
+Beta 1.5 has a single world, so portals lead nowhere. A broken dispenser or furnace takes what is inside with it, hoeing grass can turn up seeds, and fire burns out fast.
+
 ## Plugins
 
 Gravel runs Spigot plugins made for 1.8. Put them in the `plugins` folder and install Java 8, everything else stays the same. Without plugins Java is never started.
@@ -133,7 +136,7 @@ GRAVEL_VERSION=1.2.5 cargo test
 GRAVEL_VERSION=1.1 cargo test
 GRAVEL_VERSION=1.0 cargo test
 GRAVEL_VERSION=b1.8.1 cargo test
-GRAVEL_VERSION=b1.6.6 cargo test
+GRAVEL_VERSION=b1.5_01 cargo test
 cd tests && npm install && cd ..
 tests/all.sh
 ```

@@ -1,11 +1,11 @@
 import { Server, check, run, sleep, until } from './harness.mjs';
-import { isBeta, isEarly, isSixth } from './old_client.mjs';
+import { isBeta, isEarly, isFifth, isSixth } from './old_client.mjs';
 import { OldBot, at, hold, stack, stand } from './old_bot.mjs';
 
 const version = process.argv[2] ?? '1.0';
 const first = version !== '1.1';
 const beta = isBeta(version);
-const server = new Server(`first ${version}`, 25760 + ['1.1', '1.0', 'b1.8.1', 'b1.7.3', 'b1.6.6'].indexOf(version), {
+const server = new Server(`first ${version}`, 25800 + ['1.1', '1.0', 'b1.8.1', 'b1.7.3', 'b1.6.6', 'b1.5_01'].indexOf(version), {
     top: { version, gamemode: 'survival', difficulty: 'normal' }
 });
 server.speaks = version;
@@ -167,7 +167,7 @@ const scenarios = [
 ];
 
 const NOT_IN_EARLY = /^(magma cubes|golden apples|gates)/;
-const unsheared = scenarios.filter(([name]) => !isSixth(version) || !name.startsWith('sheep give'));
+const unsheared = scenarios.filter(([name]) => !isSixth(version) || !name.startsWith('sheep give')).filter(([name]) => !isFifth(version) || !name.startsWith('a portal takes'));
 const known = unsheared.filter(([name]) => !isEarly(version) || !NOT_IN_EARLY.test(name)).filter(([name]) => !beta || !name.startsWith('magma cubes'));
 const failed = await run(`first ${version}`, known);
 alice.leave();

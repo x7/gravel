@@ -626,6 +626,15 @@ impl Game {
         let kind = self.kind(id);
         let own = places.len() - STORAGE;
         let everything = own..places.len();
+        let picky = rules().early.only_chests_take_shift_clicks;
+        if picky && kind != WindowKind::Chest {
+            return Vec::new();
+        }
+
+        if index < own && picky {
+            return everything.collect();
+        }
+
         if index < own {
             let plain = match kind {
                 WindowKind::Player | WindowKind::Crafting | WindowKind::Anvil => places[index] != Place::Result,
@@ -695,7 +704,7 @@ impl Game {
         let place = places[index];
         let before = self.peek(id, place).clone()?;
         let targets = self.targets(id, places, index, &before);
-        if place == Place::Result {
+        if place == Place::Result && !targets.is_empty() {
             return self.quick_craft(id, places, &targets, before);
         }
 

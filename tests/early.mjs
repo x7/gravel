@@ -5,7 +5,7 @@ import { OldBot, at, hold, stack, stand } from './old_bot.mjs';
 const version = process.argv[2] ?? 'b1.7.3';
 const early = isEarly(version);
 const part = Number(process.argv[3] ?? 1);
-const server = new Server(`early ${version} ${part}`, 25780 + ['b1.8.1', 'b1.7.3', 'b1.6.6'].indexOf(version) * 2 + part, {
+const server = new Server(`early ${version} ${part}`, 25780 + ['b1.8.1', 'b1.7.3', 'b1.6.6', 'b1.5_01'].indexOf(version) * 2 + part, {
     top: { version, gamemode: 'survival', difficulty: 'normal' }, world: { monsters: true }
 });
 server.speaks = version;
@@ -83,6 +83,12 @@ async function sleepTimes(count, walls) {
     return haunted;
 }
 
+function launched(bot, from, { entityId, objectData }) {
+    const pushed = () => heard(bot, from, 'entity_velocity', data => data.entityId === entityId)[0]?.[1].velocity;
+
+    return objectData?.velocity ?? until(pushed, 'its speed');
+}
+
 const food = [
     ['food heals at once and wounds never close alone', async () => {
         const { health } = await fight(0.5);
@@ -125,10 +131,12 @@ const food = [
         await server.command('give Alice arrow 4');
         await sleep(200);
         const before = bob.last('update_health').health;
+        const from = bob.log.length;
         const arrow = await bob.next('spawn_entity', () => use(alice, stack(261)), data => data.type === 60, 400);
         const { health } = await until(() => bob.last('update_health').health < before && bob.last('update_health'), 'a hit', 2500);
         check(before - health === 4, `${before} to ${health}`);
-        near(arrow.objectData.velocity.z / 8000, 1.5, 0.05, 'speed');
+        const { z } = await launched(bob, from, arrow);
+        near(z / 8000, 1.5, 0.05, 'speed');
     }],
     ['chests, plates and leaves go down the old way', async () => {
         await stand(server, alice, 20.5, 4, 0.5);
@@ -157,7 +165,7 @@ const food = [
         type('difficulty peaceful');
         use(alice, stack(322));
         near((Date.now() - start) / 3, 1500, 200, 'pause');
-        const { x, y, z } = shots()[0][1].objectData.velocity;
+        const { x, y, z } = await launched(alice, from, shots()[0][1]);
         near(Math.hypot(x, y, z) / 8000, 0.6, 0.12, 'speed');
         type('difficulty normal');
     }],

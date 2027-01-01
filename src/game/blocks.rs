@@ -71,6 +71,9 @@ impl World {
                 let post = fence || flipped || rules().handling.torch_posts.contains(&below.id());
                 self.holds(pos, face) || face == Face::Down && post
             }
+            blocks::LEVER if state.meta() & 7 == 0 && rules().early.switches_land_anyhow => {
+                SIDES.iter().chain(&[Face::Down]).any(|side| self.holds(pos, *side))
+            }
             blocks::LEVER => self.holds(pos, lever_face(state)),
             blocks::STONE_BUTTON | blocks::WOODEN_BUTTON => self.holds(pos, button_face(state)),
             blocks::LADDER => self.holds(pos, wall_face(state)),
@@ -97,7 +100,7 @@ impl World {
                 matches!(below.id(), blocks::SAND | blocks::HARDENED_CLAY | blocks::STAINED_CLAY | blocks::DIRT)
             }
             blocks::BROWN_MUSHROOM | blocks::RED_MUSHROOM => {
-                let dark = self.light_at(pos, 0) < 13;
+                let dark = self.light_at(pos, 0) < [13, 14][rules().early.mushrooms_stay_put as usize];
                 matches!(below.id(), blocks::MYCELIUM)
                     || below == BlockState::new(blocks::DIRT, 2)
                     || dark && below.is_cube()
@@ -270,7 +273,7 @@ impl Game {
                 return;
             }
 
-            let delay = 30 + self.random.below(10) as i64;
+            let delay = self.fire_delay();
             self.world_mut(dimension).schedule(pos, blocks::FIRE, delay);
         }
 

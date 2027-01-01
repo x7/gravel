@@ -149,6 +149,7 @@ fn state_for(block: u16, damage: i16, aim: &Aim) -> Option<BlockState> {
                 false => matches!(aim.facing(), Face::East | Face::West),
             };
             match face {
+                Face::Up if rules().early.switches_land_anyhow => 6,
                 Face::Up => [5, 6][sideways as usize],
                 Face::Down => [7, 0][sideways as usize],
                 _ => Aim::wall_meta(face),
@@ -401,6 +402,10 @@ impl Game {
 
         self.change_block(dimension, pos, result);
         self.sound(dimension, pos.center(), "dig.gravel", 1.0, 0.8);
+        if state.id() == blocks::GRASS && rules().early.hoes_find_seeds && self.random.below(8) == 0 {
+            self.scatter_item(dimension, pos.up(), ItemStack::new(items::WHEAT_SEEDS, 1, 0));
+        }
+
         self.wear_held(id, 1);
 
         true
@@ -470,6 +475,11 @@ impl Game {
             return false;
         }
 
+        let topmost = target.y == rules().build_height - 1 && !rules().early.solid_to_the_top;
+        if topmost && wanted.is_solid() {
+            return false;
+        }
+
         let aim = Aim {
             face,
             height,
@@ -493,11 +503,13 @@ impl Game {
         let world = self.world(dimension);
         let clicked = aim.face;
         let sides = [clicked].into_iter().chain(SIDES).chain([Face::Up]);
-        let tries_all = matches!(block, blocks::TORCH | blocks::REDSTONE_TORCH);
+        let finds_wall = block == blocks::STONE_BUTTON && rules().early.switches_land_anyhow;
+        let tries_all = matches!(block, blocks::TORCH | blocks::REDSTONE_TORCH) || finds_wall;
         let damage = [stack.damage, 0][rules().olden.plain_blocks.contains(&block) as usize];
         let mut states = sides
             .take([1, 6][tries_all as usize])
-            .filter_map(|face| state_for(block, damage, &Aim { face, ..aim }));
+            .filter_map(|face| state_for(block, damage, &Aim { face, ..aim }))
+            .chain((block == blocks::LEVER && rules().early.switches_land_anyhow).then_some(BlockState::new(block, 0)));
         let mushroom = matches!(block, blocks::BROWN_MUSHROOM | blocks::RED_MUSHROOM);
         let sprouts = mushroom && rules().olden.mushrooms_sprout_in_light && world.block(pos.down()).is_cube();
         let holds = |state: &BlockState| sprouts || world.is_supported(pos, *state);

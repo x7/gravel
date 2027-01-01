@@ -100,6 +100,7 @@ pub const RULES: Rules = Rules {
     anvil: anvil::work_on,
     trades: Market::Luck(&trades::JOBS),
     repriced: &[],
+    early: v1_8_9::RULES.early,
     basics: v1_8_9::RULES.basics,
     handling: Handling {
         book_copies: Copies::Alike,
@@ -161,6 +162,7 @@ pub const RULES: Rules = Rules {
         classic: false,
         climatic: false,
         skewed_clay: false,
+        rounds_to_zero: false,
         ceiling: 256,
         veins: VEINS,
         veins_reach_their_end: true,
@@ -244,6 +246,7 @@ pub const CAKE: OwnBoxes = (blocks::CAKE, &[&[cake(0)], &[cake(1)], &[cake(2)], 
 
 pub const DATA: Data = Data {
     own_boxes: &[CAKE],
+    never_burns: &[blocks::DEAD_BUSH, blocks::FENCE_GATE],
     unknown_recipes: &[CRACKED_BRICKS],
     blocks: include_str!("../../../data/1.7.10/blocks.json"),
     items: include_str!("../../../data/1.7.10/items.json"),

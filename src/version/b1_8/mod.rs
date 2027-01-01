@@ -180,6 +180,7 @@ const fn stew(parts: &'static [i16; 3]) -> OwnRecipe {
 pub const DATA: Data = Data {
     unknown_ids: &[110..=199, 369..=1000, 2258..=2267],
     own_hardness: &[(blocks::OBSIDIAN, 10.0)],
+    needs_pickaxe: &[blocks::GLOWSTONE],
     own_speeds: dig_speed,
     own_drops,
     fully_stacked: &[items::ENDER_PEARL],

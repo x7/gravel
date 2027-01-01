@@ -4,7 +4,7 @@ pub mod wire;
 use super::v1_4_5::NETHER_BRICK_SLAB;
 use super::v1_6_4::axes_cut_slabs;
 use super::v1_7_10::CRACKED_BRICKS;
-use super::{Data, Gear, Ground, Handling, Missing, OwnRecipe, Rare, Rules, Version, Wild, v1_4_2};
+use super::{Data, Gear, Ground, Handling, Missing, Olden, OwnRecipe, Rare, Rules, Version, Wild, v1_4_2};
 use crate::data::items::{COMPASS, PAPER, ToolKind};
 use crate::data::{blocks, effects, items};
 use crate::game::herds::{Fauna, herd};
@@ -12,6 +12,10 @@ use crate::game::mob::MobKind;
 use crate::game::trading::Deal::*;
 
 pub const RULES: Rules = Rules {
+    olden: Olden {
+        fires_ignore_difficulty: true,
+        ..v1_4_2::RULES.olden
+    },
     missing_commands: Missing {
         names: &["clear", "difficulty", "gamerule", "spawnpoint", "weather"],
         newer: Some(&v1_4_2::RULES.missing_commands),

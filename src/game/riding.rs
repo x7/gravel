@@ -217,11 +217,12 @@ impl Game {
 
         wobble.settle();
         let body = &mut entity.body;
-        if share < 1.0 {
+        let bobs = rules().early.boats_bob;
+        if share < 1.0 || bobs {
             body.motion.y += 0.04 * (share * 2.0 - 1.0);
         }
 
-        if share >= 1.0 {
+        if share >= 1.0 && !bobs {
             body.motion.y = body.motion.y / [1.0, 2.0][(body.motion.y < 0.0) as usize] + 0.007;
         }
 
@@ -287,7 +288,8 @@ impl Game {
         let body = &self.entities[&id].body;
         let (dimension, area) = (body.dimension, body.aabb());
         let fragile = |state: BlockState| {
-            state.id() == blocks::SNOW_LAYER || state.id() == blocks::WATERLILY && !rules().olden.boats_break_apart
+            state.id() == blocks::SNOW_LAYER && !rules().early.boats_bob
+                || state.id() == blocks::WATERLILY && !rules().olden.boats_break_apart
         };
         let hit: Vec<BlockPos> = area.blocks().filter(|pos| fragile(self.world(dimension).block(*pos))).collect();
         for pos in hit {

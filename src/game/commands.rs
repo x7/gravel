@@ -829,6 +829,10 @@ fn world(game: &mut Game, call: &Call) -> Outcome {
         "end" => Dimension::End,
         _ => return Err(wrong_usage()),
     };
+    if rules().early.one_world && dimension != Dimension::Overworld {
+        return Err("This version has only one world".into());
+    }
+
     let id = call.player(game)?.id();
     let pos = match dimension {
         Dimension::Overworld => game.spawn_spot(),

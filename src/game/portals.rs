@@ -130,6 +130,10 @@ impl Game {
             return self.enter_end_portal(id);
         }
 
+        if rules().early.one_world {
+            return;
+        }
+
         let creative = self.players.get(&id).is_some_and(|player| !player.mode.is_vulnerable());
         let needed = match (self.players.contains_key(&id), creative) {
             (true, false) => 80,

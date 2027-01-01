@@ -8,7 +8,7 @@ use super::placing::horizontal;
 use super::plugins::wire::Spot;
 use crate::data::blocks::{self, BlockState};
 use crate::fire;
-use crate::item::{ItemStack, Slot};
+use crate::item::Slot;
 use crate::nbt::Tag;
 use crate::version::{rules, wire};
 use crate::world::aabb::Aabb;
@@ -138,6 +138,7 @@ impl World {
         let state = self.block(pos);
         let through = match state.id() {
             blocks::REDSTONE_TORCH => towards == Face::Up,
+            blocks::LEVER if rules().early.switches_land_anyhow && matches!(state.meta() & 7, 0 | 6) => false,
             blocks::LEVER | blocks::STONE_BUTTON | blocks::WOODEN_BUTTON => attached(state) == towards,
             blocks::DETECTOR_RAIL | blocks::TRAPPED_CHEST => towards == Face::Down,
             blocks::TRIPWIRE_HOOK => horizontal(state.meta() & 3).opposite() == towards,
@@ -521,10 +522,7 @@ impl Game {
             blocks::END_PORTAL_FRAME => Some((state.meta() & 4 != 0) as u8 * 15),
             blocks::COMMAND_BLOCK => Some(number("SuccessCount").clamp(0, 15) as u8),
             blocks::JUKEBOX => {
-                let record = match entity {
-                    Some(BlockEntity::Other { data, .. }) => data.compound("RecordItem").and_then(ItemStack::from_nbt),
-                    _ => None,
-                };
+                let record = self.record_in(dimension, pos);
                 Some(record.map_or(0, |record| (record.id - 2255).clamp(1, 15) as u8))
             }
             blocks::DETECTOR_RAIL => {

@@ -25,6 +25,7 @@ pub const RULES: Rules = Rules {
         ..v1_2_3::RULES.ground
     },
     olden: Olden {
+        fires_ignore_climate: true,
         mirrored_doors_stand_open: true,
         steps_never_flip: true,
         tall_grass_stays: true,

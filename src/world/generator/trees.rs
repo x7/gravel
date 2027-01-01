@@ -739,23 +739,34 @@ fn podzol_patch(ground: &mut impl Ground, middle: BlockPos) {
     }
 }
 
-fn line(from: BlockPos, to: BlockPos) -> impl Iterator<Item = BlockPos> {
+fn leaning(value: f64) -> i32 {
+    match rules().ground.rounds_to_zero {
+        true => value as i32,
+        false => value.floor() as i32,
+    }
+}
+
+fn line(from: BlockPos, to: BlockPos, whole: impl Fn(f64) -> i32) -> impl Iterator<Item = BlockPos> {
     let gaps = [to.x - from.x, to.y - from.y, to.z - from.z];
     let steps = gaps.iter().map(|gap| gap.abs()).max().unwrap_or(0);
-    let slopes = gaps.map(|gap| gap as f32 / steps.max(1) as f32);
+    let slopes = gaps.map(|gap| gap as f64 / steps.max(1) as f64);
 
     (0..=steps).map(move |step| {
-        let [dx, dy, dz] = slopes.map(|slope| (0.5 + step as f32 * slope).floor() as i32);
-        from.offset(dx, dy, dz)
+        let at = |start: i32, slope: f64| whole(start as f64 + step as f64 * slope);
+
+        BlockPos::new(at(from.x, slopes[0]), at(from.y, slopes[1]), at(from.z, slopes[2]))
     })
 }
 
 fn blocked_at(ground: &impl Ground, from: BlockPos, to: BlockPos) -> Option<i32> {
-    line(from, to).position(|pos| !lets_trees_in(ground.block(pos))).map(|idx| idx as i32)
+    let nudge = [0.5, 0.0][rules().ground.big_oaks_share_size as usize];
+    let mut way = line(from, to, |value| leaning(value + nudge));
+
+    way.position(|pos| !lets_trees_in(ground.block(pos))).map(|idx| idx as i32)
 }
 
 fn limb(ground: &mut impl Ground, from: BlockPos, to: BlockPos) {
-    for pos in line(from, to) {
+    for pos in line(from, to, |value| (value + 0.5).floor() as i32) {
         let (dx, dz) = ((pos.x - from.x).abs(), (pos.z - from.z).abs());
         let axis = match dx.max(dz) {
             0 => 0,
@@ -827,8 +838,9 @@ fn plan_branches(ground: &impl Ground, pos: BlockPos, limit: i32, height: i32, r
         for _ in 0..[count, 0][(reach < 0.0) as usize] {
             let far = reach as f64 * (random.float() as f64 + 0.328);
             let angle = (random.float() * 2.0) as f64 * PI;
-            let (dx, dz) = ((far * angle.sin() + 0.5).floor() as i32, (far * angle.cos() + 0.5).floor() as i32);
-            let tip = pos.offset(dx, up - 1, dz);
+            let side = |start: i32, turn: f64| leaning(start as f64 + far * turn + 0.5);
+            let tip = BlockPos::new(side(pos.x, angle.sin()), pos.y + up - 1, side(pos.z, angle.cos()));
+            let (dx, dz) = (tip.x - pos.x, tip.z - pos.z);
             let slope = ((dx * dx + dz * dz) as f64).sqrt() * 0.381;
             let joint = ((tip.y as f64 - slope) as i32).min(crown);
             let clear = |from: BlockPos, to: BlockPos| blocked_at(ground, from, to).is_none();

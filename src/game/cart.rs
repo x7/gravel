@@ -289,7 +289,7 @@ impl Game {
         let motion = entity.body.motion;
         let speed = motion.length();
         if speed > 0.01 {
-            entity.body.motion += motion * (0.06 / speed);
+            entity.body.motion += motion * (rules().early.rail_push / speed);
             return;
         }
 

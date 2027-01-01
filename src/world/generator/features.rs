@@ -76,8 +76,12 @@ pub fn vein(canvas: &mut Canvas, pos: BlockPos, block: BlockState, size: i32, ho
 }
 
 fn blob(canvas: &mut Canvas, middle: [f64; 3], radius: f64, block: BlockState, host: u16) {
-    let low = middle.map(|side| floor(side - radius));
-    let high = middle.map(|side| floor(side + radius));
+    let whole = match rules().ground.rounds_to_zero {
+        true => |value: f64| value as i32,
+        false => floor,
+    };
+    let low = middle.map(|side| whole(side - radius));
+    let high = middle.map(|side| whole(side + radius));
     let skewed = block.id() == blocks::CLAY && rules().ground.skewed_clay;
     let width = [2, 0][skewed as usize];
     let gap = |value: i32, axis: usize| ((value as f64 + 0.5 - middle[axis]) / radius).powi(2);

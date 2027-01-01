@@ -4,14 +4,15 @@ use crate::data::blocks::{self, BlockState};
 use crate::data::items;
 use crate::nbt::Tag;
 use crate::random::JavaRandom;
-use crate::version::rules;
+use crate::version::{current, rules};
 use crate::world::chunk::SECTION_BLOCKS;
-use crate::world::generator::{Ground, TreeKind, grow};
+use crate::world::generator::{Ground, TreeKind, climate, grow};
 use crate::world::position::{BlockPos, FACES, Face, SIDES};
 use crate::world::{Dimension, World};
 use crate::{fire, refused};
 
 const HASTE: [usize; 2] = [7, 3];
+const DAMP: f32 = 0.85;
 
 struct Sprout<'a> {
     world: &'a mut World,
@@ -68,18 +69,59 @@ fn grows(state: BlockState) -> bool {
 }
 
 fn flammability(state: BlockState) -> (i32, i32) {
+    if current().data.never_burns.contains(&state.id()) {
+        return (0, 0);
+    }
+
     match state.id() {
         blocks::PLANKS | blocks::FENCE | 188..=192 | blocks::FENCE_GATE | 183..=187 => (5, 20),
-        53 | 134..=136 | 163 | 164 | blocks::WOODEN_SLAB | blocks::DOUBLE_WOODEN_SLAB => (5, 20),
+        53 | 134..=136 | blocks::WOODEN_SLAB | blocks::DOUBLE_WOODEN_SLAB => (5, 20),
         blocks::LOG | blocks::LOG2 | 173 => (5, 5),
         blocks::LEAVES | blocks::LEAVES2 | blocks::WOOL => (30, 60),
         blocks::BOOKSHELF => (30, 20),
         blocks::TNT => (15, 100),
         blocks::TALL_GRASS | blocks::DEAD_BUSH | blocks::DOUBLE_PLANT => (60, 100),
-        blocks::YELLOW_FLOWER | blocks::RED_FLOWER | blocks::CARPET => (60, 20),
+        blocks::YELLOW_FLOWER | blocks::RED_FLOWER => (60, 100),
         blocks::VINE => (15, 100),
-        blocks::HAY_BLOCK => (60, 20),
+        blocks::HAY_BLOCK | blocks::CARPET => (60, 20),
         _ => (0, 0),
+    }
+}
+
+fn fire_odds(encouraged: i32, difficulty: i32, age: u8, damp: bool) -> i32 {
+    if rules().early.hasty_fires {
+        return encouraged;
+    }
+
+    let risk = [difficulty * 7, 0][rules().olden.fires_ignore_difficulty as usize];
+
+    (encouraged + 40 + risk) / (age as i32 + 30) / [1, 2][damp as usize]
+}
+
+fn smothers_grass(state: BlockState) -> bool {
+    let thin = matches!(
+        state.id(),
+        blocks::AIR
+            | blocks::SAPLING
+            | blocks::GOLDEN_RAIL
+            | blocks::DETECTOR_RAIL
+            | blocks::YELLOW_FLOWER..=blocks::RED_MUSHROOM
+            | blocks::TORCH
+            | blocks::FIRE
+            | blocks::REDSTONE_WIRE
+            | blocks::WHEAT
+            | blocks::LADDER
+            | blocks::RAIL
+            | blocks::LEVER
+            | blocks::UNLIT_REDSTONE_TORCH..=blocks::SNOW_LAYER
+            | blocks::REEDS
+            | blocks::UNPOWERED_REPEATER
+            | blocks::POWERED_REPEATER
+    );
+
+    match rules().early.grass_needs_open_air {
+        true => !thin,
+        false => state.opacity() > 2,
     }
 }
 
@@ -197,7 +239,7 @@ impl Game {
     fn spread_grass(&mut self, dimension: Dimension, pos: BlockPos, state: BlockState) {
         let world = self.world(dimension);
         let above = world.block(pos.up());
-        if world.light_at(pos.up(), 0) < 4 && above.opacity() > 2 {
+        if world.light_at(pos.up(), 0) < 4 && smothers_grass(above) {
             self.alter("fade", dimension, pos, BlockState::new(blocks::DIRT, 0));
             return;
         }
@@ -210,7 +252,7 @@ impl Game {
             let (dx, dy, dz) = (self.random.between(-1, 1), self.random.between(-3, 1), self.random.between(-1, 1));
             let target = pos.offset(dx, dy, dz);
             let world = self.world(dimension);
-            let open = world.block(target.up()).opacity() <= 2 && world.light_at(target.up(), 0) >= 4;
+            let open = !smothers_grass(world.block(target.up())) && world.light_at(target.up(), 0) >= 4;
             let bare = world.block(target) == BlockState::new(blocks::DIRT, 0) && open;
             if bare && self.may_spread(dimension, target, pos, state) {
                 self.change_block(dimension, target, state);
@@ -294,7 +336,7 @@ impl Game {
     }
 
     fn grow_mushroom(&mut self, dimension: Dimension, pos: BlockPos, state: BlockState) {
-        if self.random.below(25) != 0 {
+        if rules().early.mushrooms_stay_put || self.random.below(25) != 0 {
             return;
         }
 
@@ -557,33 +599,69 @@ impl Game {
         }
     }
 
+    fn is_damp(&self, dimension: Dimension, pos: BlockPos) -> bool {
+        let (_, wetness) = climate(self.world(dimension).biome(pos.x, pos.z));
+
+        wetness > DAMP && !rules().olden.fires_ignore_climate
+    }
+
+    fn fire_gets_wet(&self, dimension: Dimension, pos: BlockPos) -> bool {
+        self.rains_on(dimension, pos) || SIDES.iter().any(|side| self.rains_on(dimension, pos.side(*side)))
+    }
+
+    pub fn fire_delay(&mut self) -> i64 {
+        match (rules().early.hasty_fires, rules().olden.fires_ignore_climate) {
+            (true, _) => 10,
+            (_, true) => 40,
+            _ => 30 + self.random.below(10) as i64,
+        }
+    }
+
     pub fn tick_fire_block(&mut self, dimension: Dimension, pos: BlockPos, state: BlockState) {
         if !self.level.rule("doFireTick") {
             return;
         }
 
+        let hasty = rules().early.hasty_fires;
         let world = self.world(dimension);
-        let eternal = matches!(world.block(pos.down()).id(), blocks::NETHERRACK);
-        let rained_on = self.rains_on(dimension, pos);
-        let fuel = world.burnable_near(pos);
+        let below = world.block(pos.down());
+        let eternal = below.id() == blocks::NETHERRACK || dimension == Dimension::End && below.id() == blocks::BEDROCK;
+        let (fuel, fed) = (world.burnable_near(pos), flammability(below).0 > 0);
         let age = state.meta();
-        let dies = !eternal && (rained_on || !fuel && age > 3 || age == 15 && self.random.below(4) == 0);
-        if dies {
+        let spent = !fuel && age > 3 || fuel && !fed && age == 15 && self.random.below(4) == 0;
+        if !eternal && (spent || self.fire_gets_wet(dimension, pos)) {
             self.alter("fade", dimension, pos, BlockState::AIR);
             return;
         }
 
-        let older = (age + (self.random.below(3) / 2) as u8).min(15);
-        self.set_quietly(dimension, pos, state.with_meta(older));
-        let delay = 30 + self.random.below(10) as i64;
+        let older = age + [(self.random.below(3) / 2) as u8, 1][hasty as usize];
+        self.set_quietly(dimension, pos, state.with_meta(older.min(15)));
+        let delay = self.fire_delay();
         self.world_mut(dimension).schedule(pos, blocks::FIRE, delay);
+        let resting = hasty && age < 15 && (age < 4 || age % 2 == 1);
+        if resting || !fuel && !eternal {
+            return;
+        }
+
+        let calm = [0, 50][self.is_damp(dimension, pos) as usize];
         for face in FACES {
-            self.burn(dimension, pos.side(face), 300 - 50 * (face.is_horizontal() as i32 ^ 1), older);
+            let chance = 300 - 50 * (face.is_horizontal() as i32 ^ 1) - calm;
+            self.burn(dimension, pos.side(face), [chance, 1][(hasty && age == 15) as usize], age);
+        }
+
+        if hasty && age == 15 {
+            return;
         }
 
         for idx in 0..54 {
-            self.spread_fire(dimension, pos, pos.offset(idx % 3 - 1, idx / 9 - 1, idx / 3 % 3 - 1), older);
+            self.spread_fire(dimension, pos, pos.offset(idx % 3 - 1, idx / 9 - 1, idx / 3 % 3 - 1), age);
         }
+    }
+
+    fn young_fire(&mut self, age: u8) -> BlockState {
+        let older = (age + (self.random.below(5) / 4) as u8).min(15);
+
+        BlockState::new(blocks::FIRE, [older, 0][rules().early.hasty_fires as usize])
     }
 
     fn burn(&mut self, dimension: Dimension, pos: BlockPos, chance: i32, age: u8) {
@@ -592,17 +670,18 @@ impl Game {
             return;
         }
 
-        if state.id() == blocks::TNT {
-            self.change_block(dimension, pos, BlockState::AIR);
-            self.prime_tnt(dimension, pos, 80, None);
-            return;
-        }
-
-        let left = match self.random.below(age as i32 + 10) < 5 {
-            true => BlockState::new(blocks::FIRE, (age + 1).min(15)),
+        let catches = match rules().early.hasty_fires {
+            true => self.random.below(2) == 0,
+            false => self.random.below(age as i32 + 10) < 5,
+        };
+        let left = match catches && !self.rains_on(dimension, pos) {
+            true => self.young_fire(age),
             false => BlockState::AIR,
         };
         self.change_block(dimension, pos, left);
+        if state.id() == blocks::TNT {
+            self.prime_tnt(dimension, pos, 80, None);
+        }
     }
 
     fn spread_fire(&mut self, dimension: Dimension, from: BlockPos, pos: BlockPos, age: u8) {
@@ -612,15 +691,14 @@ impl Game {
         }
 
         let around = FACES.iter().map(|face| flammability(world.block(pos.side(*face))).0);
-        let spread = around.max().unwrap_or(0);
-        let odds = (spread + 40 + self.difficulty as i32 * 7) / (age as i32 + 30);
-        let rained_on = self.rains_on(dimension, pos);
+        let encouraged = around.max().unwrap_or(0);
+        let odds = fire_odds(encouraged, self.difficulty as i32, age, self.is_damp(dimension, from));
         let chance = 100 * (pos.y - from.y).max(1);
-        if spread == 0 || rained_on || self.random.below(chance) > odds {
+        if encouraged == 0 || odds == 0 || self.random.below(chance) > odds || self.fire_gets_wet(dimension, pos) {
             return;
         }
 
-        let fire = BlockState::new(blocks::FIRE, (age + (self.random.below(5) / 4) as u8).min(15));
+        let fire = self.young_fire(age);
         let lit = self.may_ignite(dimension, pos, "SPREAD", None, Some(from));
         if lit && self.may_spread(dimension, pos, from, fire) {
             self.change_block(dimension, pos, fire);
@@ -709,5 +787,39 @@ impl Game {
         };
 
         Some(BlockState::new(block, 0))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn fire_spreads_by_the_rules_of_its_time() {
+        let odds = [
+            (30, 3, 0, false),
+            (30, 0, 0, false),
+            (60, 3, 5, false),
+            (60, 3, 0, true),
+        ];
+        let odds = odds.map(|(encouraged, level, age, damp)| fire_odds(encouraged, level, age, damp));
+        let expected = match current().name {
+            "b1.5_01" => [30, 30, 60, 60],
+            _ if rules().olden.fires_ignore_difficulty => [2, 2, 2, 1],
+            _ => [3, 2, 3, 2],
+        };
+        assert_eq!(odds, expected);
+    }
+
+    #[test]
+    fn only_what_burned_back_then_burns() {
+        let burns = |id: u16| flammability(BlockState::new(id, 0)).0 > 0;
+        let (new, classic) = (current().name == "1.8.9", rules().ground.classic);
+        assert!(burns(blocks::PLANKS) && burns(blocks::WOOL) && !burns(163));
+        assert_eq!(burns(blocks::FENCE_GATE), new);
+        assert_eq!(burns(blocks::DEAD_BUSH), new);
+        assert_eq!(burns(blocks::RED_FLOWER), !classic);
+        assert_eq!(burns(blocks::CARPET), !classic);
+        assert_eq!(burns(blocks::FENCE), current().name != "b1.5_01");
     }
 }

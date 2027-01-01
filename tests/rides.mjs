@@ -111,6 +111,27 @@ const scenarios = [
         await server.command('gamemode creative Alice');
         await until(async () => (await server.command('testfor @e[type=MinecartTNT]', /Found|Nobody/)).includes('Nobody'), 'the explosion', 8000);
     }],
+    ['riders and horses feel a fall', async () => {
+        await fresh();
+        await server.command('gamemode survival Alice');
+        await server.command('setblock 0 15 2 stone');
+        await server.command('summon EntityHorse 0.5 16 2.5 {HealF:30f,Attributes:[{Name:"generic.maxHealth",Base:30d}]}');
+        await sleep(300);
+        await server.command('setblock 0 15 2 air');
+        await sleep(2000);
+        await server.command('testfor @e[type=EntityHorse] {HealF:27f}', /Found/);
+        await server.command('kill @e[type=EntityHorse]');
+        await server.command('setblock 0 15 2 stone');
+        await server.command('summon Pig 0.5 16 2.5 {Saddle:1b}');
+        await server.command('tp Alice 0.5 16 1.5');
+        const pig = await until(() => Object.values(alice.entities).find(({ name }) => /^pig$/i.test(name)), 'the pig');
+        use(pig.id);
+        await until(() => attached.find(packet => packet.vehicleId === pig.id), 'mounting');
+        await server.command('setblock 0 15 2 air');
+        await until(() => alice.health < 20, 'a hurt rider');
+        steer(0, 0, 2);
+        await server.command('kill @e[type=Pig]');
+    }],
     ['a detector rail powers its surroundings', async () => {
         await fresh();
         await server.command('setblock 0 4 3 detector_rail');

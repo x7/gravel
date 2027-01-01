@@ -339,7 +339,8 @@ impl Game {
             let far = mob.kind == MobKind::Blaze || mob.kind == MobKind::Skeleton && rules().wild.skilled_archers;
             let range = [10.0, 15.0][far as usize];
             let close_enough = shoots && distance < range * range && mob.watching >= AIMING;
-            let waits = mob.kind == MobKind::Creeper && mob.fuse >= 0;
+            let sees = mob.watching > 0 || !rules().early.creepers_hold_their_breath;
+            let waits = mob.kind == MobKind::Creeper && mob.fuse >= 0 && sees;
             let frozen = rules().wild.stares_freeze_endermen && self.is_stared_down(id);
             let (target, spot) = (target.id, target.pos);
 
@@ -584,10 +585,15 @@ impl Game {
         }
 
         if let Some(distance) = landed.filter(|distance| *distance > 3.0) {
+            let kind = self.entities[&id].mob().unwrap().kind;
+            let felt = distance * [1.0, 0.5][(kind == MobKind::Horse) as usize];
             self.landing_dust(id, distance);
-            self.fall_damage(id, distance);
-            let pig = self.entities[&id].mob().unwrap().kind == MobKind::Pig;
-            if let Some(rider) = rider.filter(|_| pig && distance > 5.0) {
+            self.fall_damage(id, felt);
+            if let Some(rider) = rider.filter(|_| !rules().early.riders_land_softly) {
+                self.fall_damage(rider, felt);
+            }
+
+            if let Some(rider) = rider.filter(|_| kind == MobKind::Pig && distance > 5.0) {
                 self.award(rider, "flyPig");
             }
         }
@@ -618,7 +624,7 @@ impl Game {
         let mob = entity.mob().unwrap();
         let Some(target) = mob.target.and_then(|target| self.body(target)) else {
             self.mob_of(id).watching = 0;
-            return self.defuse(id);
+            return self.defuse(id, false);
         };
 
         let (pos, spot, eyes) = (entity.body.pos, target.pos, target.eyes());
@@ -728,9 +734,10 @@ impl Game {
         }
     }
 
-    fn defuse(&mut self, id: i32) {
+    fn defuse(&mut self, id: i32, sees: bool) {
         let mob = self.entities.get_mut(&id).unwrap().mob_mut().unwrap();
-        if mob.kind == MobKind::Creeper && mob.timer == 0 {
+        let calms = sees || !rules().early.creepers_hold_their_breath;
+        if mob.kind == MobKind::Creeper && mob.timer == 0 && calms {
             mob.fuse = (mob.fuse - 1).max(-1);
         }
 
@@ -745,7 +752,7 @@ impl Game {
         let forced = mob.timer > 0;
         let power = [3.0, 6.0][(mob.variant > 0) as usize];
         if !forced && (!sees || distance > [9.0, 49.0][lit as usize]) {
-            return self.defuse(id);
+            return self.defuse(id, sees);
         }
 
         mob.fuse += 1;

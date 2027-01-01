@@ -4,7 +4,7 @@ use crate::version::b1_7::wire;
 
 const HARDNESS: usize = b1_7::DATA.own_hardness.len() + 1;
 
-const RULES: Rules = Rules {
+pub const RULES: Rules = Rules {
     basics: Basics {
         placed_leaves: |_| 0,
         bare_fences: true,
@@ -26,7 +26,7 @@ const RULES: Rules = Rules {
     ..b1_7::RULES
 };
 
-const DATA: Data = Data {
+pub const DATA: Data = Data {
     unknown_ids: &[29..=29, 33..=34, 36..=36, 97..=199, 359..=1000, 2258..=2267],
     own_hardness: &with::<_, HARDNESS>(b1_7::DATA.own_hardness, &[(blocks::WEB, 0.0)]),
     own_drops: |state| match state.id() {

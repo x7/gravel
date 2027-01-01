@@ -602,6 +602,10 @@ impl Game {
                 ("random.orb", 0.1)
             }
             EntityKind::Arrow(arrow) if arrow.stuck_in.is_some() && arrow.stuck_ticks >= 7 && arrow.can_pick_up => {
+                if rules().early.arrows_know_their_archer && entity.owner != Some(id) {
+                    return;
+                }
+
                 if player.inventory.add(ItemStack::new(items::ARROW, 1, 0)).is_some() {
                     return;
                 }

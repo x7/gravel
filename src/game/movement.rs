@@ -267,6 +267,10 @@ impl Game {
             return false;
         };
 
+        if rules().early.one_world && from.dimension != to.dimension {
+            return false;
+        }
+
         let is_player = self.players.contains_key(&id);
         let passage = match is_player && cause.ends_with("PORTAL") {
             true => fire!(self, "portal", id, from, to, cause),
