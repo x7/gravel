@@ -56,6 +56,10 @@ fn leaves_around(world: &World, pos: BlockPos, reach: i32) -> Vec<BlockPos> {
 
 impl Game {
     pub fn leaf_tick(&mut self, dimension: Dimension, pos: BlockPos, state: BlockState) {
+        if !rules().primal.leaves_rot {
+            return;
+        }
+
         let Some(mark) = rules().leaf_mark else {
             if state.meta() == 0 && !self.leans_on_log(dimension, pos) {
                 self.rot(dimension, pos);

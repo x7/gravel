@@ -49,6 +49,20 @@ const scenarios = [
         await sleep(300);
         check(!first || seen(from, 'animation', data => data.entityId === bob.id && data.animation === 105).length > 0, 'standing up');
     }],
+    ['others see riding', async () => {
+        await stand(server, alice, 15.5, 4, 0.5);
+        await stand(server, bob, 17.5, 4, 0.5);
+        const cart = await alice.next('spawn_entity', () => server.command('summon MinecartRideable 16.5 4 2.5'));
+        for(const signal of [100, 101]) {
+            const from = alice.log.length;
+            await alice.next('attach_entity', () => bob.touch(cart.entityId), data => data.entityId === bob.id);
+            await sleep(300);
+            const told = seen(from, 'animation', data => data.entityId === bob.id && data.animation === signal);
+            check(told.length > 0 === first, `${signal}: ${told.length}`);
+        }
+
+        await server.command('kill @e[type=MinecartRideable]');
+    }],
     ['others see flames', async () => {
         await stand(server, alice, 20.5, 4, 0.5);
         await server.command('setblock 22 4 2 lava');

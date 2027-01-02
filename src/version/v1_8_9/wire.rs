@@ -10,7 +10,7 @@ use crate::data::effects::Effect;
 use crate::game::maps::Icon;
 use crate::game::scores::{Objective, Team, render_type};
 use crate::game::trading::Trade;
-use crate::item::Slot;
+use crate::item::{ItemStack, Slot};
 use crate::nbt::{self, Compound};
 use crate::net::codec::{BadPacket, Decoded, PacketReader, PacketWriter, push_varint};
 use crate::net::connection::peek_varint;
@@ -434,6 +434,10 @@ impl Wire for Packets {
         let writer = PacketWriter::new(0x30).u8(window).i16(items.len() as i16);
 
         writer.each(items, PacketWriter::slot).finish()
+    }
+
+    fn hand_over(&self, _stack: &ItemStack) -> Bytes {
+        Bytes::new()
     }
 
     fn window_property(&self, window: u8, _kind: &str, property: i16, value: i16) -> Bytes {

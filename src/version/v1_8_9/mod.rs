@@ -1,9 +1,11 @@
 mod incoming;
 pub mod wire;
 
+use std::time::Duration;
+
 use super::{
     Aimed, Archery, Bare, Basics, Copies, Crude, Data, Dawn, Early, Gear, Ground, Handling, LeafMark, Missing, Olden,
-    Pace, Place, Rare, Raw, Rooms, Rules, Saves, Vein, Version, Wild,
+    Pace, Place, Primal, Rare, Raw, Rooms, Rules, Saves, Vein, Version, Wild, signal,
 };
 use crate::data::blocks::{self, BlockState};
 use crate::data::{effects, items};
@@ -89,6 +91,21 @@ pub const RULES: Rules = Rules {
     crude: Crude {
         saddles_need_a_hit: false,
         wool_is_white: false,
+        riders_are_marked: false,
+    },
+    primal: Primal {
+        players_keep_their_items: false,
+        nobody_gets_hurt: false,
+        armor_hides_death: false,
+        safe_ticks: 60,
+        silence_limit: Duration::from_secs(30),
+        leaves_rot: true,
+        eggs_fly: true,
+        missiles_fly: true,
+        hits_push_players: true,
+        thin_snow_gives_balls: true,
+        mobs_show_their_gear: true,
+        state_signals: &[signal(4, 100, 101), signal(1, 102, 103), signal(2, 104, 105)],
     },
     raw: Raw {
         digs_tick_by_tick: false,
@@ -405,6 +422,8 @@ pub const RULES: Rules = Rules {
         trees_push_through: true,
         boulders_sink_last: false,
         swamp_puddles: true,
+        lakes: true,
+        lava_bakes_shores: true,
         deserts_have_lakes: false,
         nether_hides_treasure: true,
         nether_caves_share_dice: false,

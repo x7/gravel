@@ -295,6 +295,11 @@ impl Game {
             return;
         };
 
+        if !rules().primal.hits_push_players {
+            player.body.motion = before;
+            return;
+        }
+
         let motion = player.body.motion;
         let reply = fire!(self, "velocity", target, motion);
         let player = self.players.get_mut(&target).unwrap();
@@ -330,6 +335,10 @@ impl Game {
             let mob = self.entities.get(&target).is_some_and(|entity| entity.body.invulnerable);
             return self.living(target).is_none() || mob && !damage.cause.is_absolute();
         };
+
+        if rules().primal.nobody_gets_hurt {
+            return true;
+        }
 
         if damage.cause.is_absolute() {
             return false;

@@ -194,12 +194,13 @@ impl Terrain for Overworld {
         let ceiling = rules().ground.ceiling;
         let biome = canvas.biome(corner.x + 16, corner.z + 16);
         let wet = rules().ground.deserts_have_lakes || !features::is_dry(biome);
-        if wet && !village && random.below(4) == 0 {
+        let lakes = rules().ground.lakes && !village;
+        if wet && lakes && random.below(4) == 0 {
             let (dx, dy, dz) = (random.below(16) + 8, random.below(ceiling), random.below(16) + 8);
             features::lake(canvas, corner.offset(dx, dy, dz), blocks::WATER, random);
         }
 
-        if !village && random.below(8) == 0 {
+        if lakes && random.below(8) == 0 {
             let dx = random.below(16) + 8;
             let limit = random.below(ceiling - 8) + 8;
             let (dy, dz) = (random.below(limit), random.below(16) + 8);
@@ -297,7 +298,10 @@ mod tests {
             checksum(&EndIsland::new(12, false).shape(ChunkPos::new(1, 2))),
         ];
         let expected = match current().name {
-            "b1.0.2" | "b1.1_01" | "b1.1_02" | "b1.2_01" => [2053655104, 3581267792, 2251720192, 1267684256],
+            "a1.2.1_01" | "a1.2.2" | "a1.2.3_04" | "a1.2.4_01" | "a1.2.5" => {
+                [2053655104, 2763528608, 2251720192, 1267684256]
+            }
+            "a1.2.6" | "b1.0.2" | "b1.1_01" | "b1.1_02" | "b1.2_01" => [2053655104, 3581267792, 2251720192, 1267684256],
             "b1.3_01" | "b1.4_01" | "b1.5_01" => [4084527424, 334141104, 2562389504, 1267684256],
             "b1.6.6" | "b1.7.3" => [4084527424, 3592962608, 2562389504, 1267684256],
             "b1.8.1" => [1198821072, 4110976704, 3142882096, 1267684256],

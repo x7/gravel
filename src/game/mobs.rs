@@ -683,7 +683,7 @@ impl Game {
             MobKind::Blaze if ready && distance < 4.0 => self.bite(id, victim, damage, pos),
             _ if ranged && sees && ready && distance < [100.0, 225.0][skilled as usize] => {
                 self.entities.get_mut(&id).unwrap().body.yaw = yaw;
-                if self.loads(id) {
+                if rules().primal.missiles_fly && self.loads(id) {
                     self.shoot_at(id, kind, aim);
                 }
             }

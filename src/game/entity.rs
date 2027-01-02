@@ -335,8 +335,9 @@ impl Living {
 pub fn shared_flags(body: &Body, living: Option<&Living>, extra: i8) -> (Field, Meta) {
     let burning = (body.fire > 0) as i8;
     let invisible = living.is_some_and(|living| living.effect(effects::INVISIBILITY).is_some()) as i8;
+    let riding = (rules().crude.riders_are_marked && body.vehicle.is_some()) as i8;
 
-    (Field::Flags, Meta::Byte(burning | invisible << 5 | extra))
+    (Field::Flags, Meta::Byte(burning | riding << 2 | invisible << 5 | extra))
 }
 
 impl EntityKind {

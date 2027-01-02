@@ -96,7 +96,15 @@ impl Game {
             Serverbound::Ride { push, look } => self.ride(id, push, look),
             Serverbound::Dig { status, pos, face } => self.dig(id, status, pos, face),
             Serverbound::Place(placement) => self.place(id, placement),
+            Serverbound::PlaceItem { item, placement } => {
+                self.hold_item(id, item);
+                self.place(id, placement);
+            }
             Serverbound::HeldSlot(slot) => self.hold_slot(id, slot),
+            Serverbound::HeldItem(item) => self.hold_item(id, item),
+            Serverbound::Pockets { part, items } => self.believe_pockets(id, part, items),
+            Serverbound::Throw { stack, spot, motion } => self.throw_stack(id, stack, spot, motion),
+            Serverbound::BlockData { pos, data } => self.believe_block(id, pos, &data),
             Serverbound::Swing => self.swing(id),
             Serverbound::EntityAction { action, strength } => self.entity_action(id, action, strength),
             Serverbound::Steer {
@@ -156,7 +164,7 @@ impl Game {
         }
     }
 
-    fn hold_slot(&mut self, id: i32, slot: i16) {
+    pub fn hold_slot(&mut self, id: i32, slot: i16) {
         if !(0..9).contains(&slot) {
             return;
         }

@@ -43,9 +43,10 @@ impl Game {
         };
 
         let creative = player.is_creative();
+        let missiles_fly = rules().primal.missiles_fly;
         let thrown = match stack.id {
-            items::SNOWBALL => Some(Thrown::Snowball),
-            items::EGG => Some(Thrown::Egg),
+            items::SNOWBALL if missiles_fly => Some(Thrown::Snowball),
+            items::EGG if rules().primal.eggs_fly => Some(Thrown::Egg),
             items::ENDER_PEARL if !creative => Some(Thrown::Pearl),
             items::EXPERIENCE_BOTTLE => Some(Thrown::ExperienceBottle),
             items::POTION if stack.damage & 0x4000 != 0 => Some(Thrown::Potion),
@@ -57,6 +58,7 @@ impl Game {
 
         let basics = &rules().basics;
         match stack.id {
+            items::BOW if !missiles_fly => {}
             items::BOW if !basics.bows_draw => self.snap_bow(id),
             _ if !basics.hunger && items::food(stack.id).is_some() => self.eat(id, stack),
             items::FISHING_ROD => self.use_rod(id),

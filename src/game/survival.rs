@@ -434,7 +434,10 @@ impl Game {
 
     fn finish_eating(&mut self, id: i32, stack: &ItemStack) {
         let player = self.players.get_mut(&id).unwrap();
-        player.send(wire().status(id, 9));
+        if rules().basics.hunger {
+            player.send(wire().status(id, 9));
+        }
+
         let (dimension, pos) = (player.body.dimension, player.body.pos);
         player.use_up_held();
         let is_creative = player.is_creative();
@@ -498,15 +501,14 @@ impl Game {
     }
 
     pub fn give(&mut self, id: i32, stack: ItemStack) {
-        let player = self.players.get_mut(&id).unwrap();
-        if let Some(left) = player.inventory.add(stack) {
+        if let Some(left) = self.players.get_mut(&id).unwrap().gain(stack) {
             self.toss(id, left, false);
         }
     }
 
     pub fn toss(&mut self, id: i32, stack: ItemStack, scatter: bool) {
         let player = &self.players[&id];
-        let (dimension, eyes, look) = (player.body.dimension, player.eyes(), player.look());
+        let (eyes, look) = (player.eyes(), player.look());
         let mut motion = look * 0.3;
         motion.y += 0.1;
         let (angle, spread) = (self.random.double() * std::f64::consts::TAU, self.random.double() * 0.02);
@@ -517,14 +519,26 @@ impl Game {
             motion = Vec3::new(-angle.sin() * speed, 0.2, angle.cos() * speed);
         }
 
-        let item = self.drop_item(dimension, eyes.raised(-0.3), motion, stack);
+        let item = self.let_go(id, eyes.raised(-0.3), motion, stack);
+        if !scatter {
+            self.ask_about_drop(id, item);
+        }
+    }
+
+    pub fn let_go(&mut self, id: i32, spot: Vec3, motion: Vec3, stack: ItemStack) -> i32 {
+        let dimension = self.players[&id].body.dimension;
+        let item = self.drop_item(dimension, spot, motion, stack);
         let entity = self.entities.get_mut(&item).unwrap();
         entity.owner = Some(id);
         if let EntityKind::Item { pickup_delay, .. } = &mut entity.kind {
             *pickup_delay = 40;
         }
 
-        if scatter || !refused!(self, "drop", id, item) {
+        item
+    }
+
+    pub fn ask_about_drop(&mut self, id: i32, item: i32) {
+        if !refused!(self, "drop", id, item) {
             return;
         }
 
@@ -533,7 +547,7 @@ impl Game {
         let stack = entity.stack().cloned();
         let player = self.players.get_mut(&id).unwrap();
         stack.into_iter().for_each(|stack| {
-            player.inventory.add(stack);
+            player.gain(stack);
         });
         self.resend_held(id);
     }
@@ -585,7 +599,7 @@ impl Game {
         let (sound, volume) = match &mut entity.kind {
             EntityKind::Item { stack, pickup_delay } if *pickup_delay <= 0 => {
                 let before = stack.count;
-                let left = player.inventory.add(stack.clone());
+                let left = player.gain(stack.clone());
                 let count = left.as_ref().map_or(0, |left| left.count);
                 if count == before {
                     return;
@@ -606,7 +620,7 @@ impl Game {
                     return;
                 }
 
-                if player.inventory.add(ItemStack::new(items::ARROW, 1, 0)).is_some() {
+                if player.gain(ItemStack::new(items::ARROW, 1, 0)).is_some() {
                     return;
                 }
 
@@ -634,7 +648,8 @@ impl Game {
         let player = self.players.get_mut(&id).unwrap();
         let health = (player.shown_health(), player.food, player.saturation);
         let was_empty = player.shown_health.2 == 0.0;
-        let differs = health.0 != player.shown_health.0 || health.1 != player.shown_health.1;
+        let unheard = rules().primal.armor_hides_death && health.0 <= 0.0;
+        let differs = health.0 != player.shown_health.0 || health.1 != player.shown_health.1 || unheard;
         if differs || was_empty != (health.2 == 0.0) {
             player.shown_health = health;
             player.send(wire().health(health.0, health.1, health.2));
@@ -855,7 +870,7 @@ impl Game {
         player.sprinting = false;
         player.sneaking = false;
         player.flying = false;
-        player.invulnerable = 60;
+        player.invulnerable = rules().primal.safe_ticks;
         player.shown_speed = (false, 0, 0);
         let dimension = place.dimension.id();
         if from == place.dimension && dimension != 0 {

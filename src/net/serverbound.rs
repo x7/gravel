@@ -1,5 +1,6 @@
 use super::codec::{BadPacket, Decoded, PacketReader};
-use crate::item::Slot;
+use crate::item::{ItemStack, Slot};
+use crate::nbt::Compound;
 use crate::world::position::{BlockPos, Vec3};
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -49,7 +50,25 @@ pub enum Serverbound {
         face: i8,
     },
     Place(Placement),
+    PlaceItem {
+        item: i16,
+        placement: Placement,
+    },
     HeldSlot(i16),
+    HeldItem(i16),
+    Pockets {
+        part: i32,
+        items: Vec<Slot>,
+    },
+    Throw {
+        stack: ItemStack,
+        spot: Vec3,
+        motion: Vec3,
+    },
+    BlockData {
+        pos: BlockPos,
+        data: Compound,
+    },
     Swing,
     EntityAction {
         action: i32,

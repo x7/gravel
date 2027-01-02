@@ -56,6 +56,7 @@ mod survival;
 mod tracking;
 pub mod trading;
 mod tripwire;
+mod trust;
 mod using;
 mod weather;
 mod window;

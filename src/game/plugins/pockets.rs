@@ -202,7 +202,11 @@ impl Game {
     pub fn box_slot_mut(&mut self, target: &[i32], slot: usize) -> Option<&mut Slot> {
         let id = *target.get(1)?;
         match target[0] {
-            PLAYER => self.players.get_mut(&id)?.inventory.slots.get_mut(slot),
+            PLAYER => {
+                let player = self.players.get_mut(&id)?;
+                player.show_pockets();
+                player.inventory.slots.get_mut(slot)
+            }
             ENDER => self.players.get_mut(&id)?.ender_chest.get_mut(slot),
             ENTITY => self.entities.get_mut(&id)?.slots_mut()?.get_mut(slot),
             CUSTOM => self.boxes.get_mut(&id)?.get_mut(slot),

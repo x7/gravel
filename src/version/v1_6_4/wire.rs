@@ -10,11 +10,10 @@ use crate::net::login::{Greeting, KeyExchange, server_id};
 use crate::net::packets::*;
 use crate::net::serverbound::Serverbound;
 use crate::text;
-use crate::version::v1_7_10::wire::{Packets as Newer, shortened, write_block, write_tall, write_wide};
+use crate::version::v1_7_10::wire::{EYES, Packets as Newer, shortened, write_block, write_tall, write_wide};
 use crate::world::position::{BlockPos, Vec3};
 
 const WORLD_HEIGHT: i16 = 256;
-const EYES: f64 = 1.62;
 
 const IDS: [u8; 0x41] = [
     0x00, 0x01, 0x03, 0x04, 0x05, 0x06, 0x08, 0x09, 0x0d, 0x10, 0x11, 0x12, 0x14, 0x16, 0x17, 0x18, 0x19, 0x1a, 0x1c,

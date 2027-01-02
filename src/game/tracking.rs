@@ -255,7 +255,8 @@ impl Game {
             return;
         }
 
-        let equipment = entity.gear().cloned().unwrap_or_default();
+        let gear = entity.gear().filter(|_| rules().primal.mobs_show_their_gear);
+        let equipment = gear.cloned().unwrap_or_default();
         let shown = Shown {
             metadata: entity.metadata(),
             equipment,

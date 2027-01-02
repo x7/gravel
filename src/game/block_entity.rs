@@ -243,6 +243,14 @@ impl BlockEntity {
         ret.with("x", pos.x).with("y", pos.y).with("z", pos.z)
     }
 
+    pub fn slots_kind(&self) -> Option<&'static str> {
+        match self {
+            BlockEntity::Container(container) => Some(container.kind.id()),
+            BlockEntity::Furnace(_) => Some("Furnace"),
+            _ => None,
+        }
+    }
+
     pub fn name(&self) -> Option<&str> {
         match self {
             BlockEntity::Container(container) => container.name.as_deref(),
@@ -270,6 +278,10 @@ impl BlockEntity {
     }
 
     pub fn packet(&self, pos: BlockPos) -> Option<Bytes> {
+        if rules().primal.players_keep_their_items {
+            return Some(wire().block_entity(pos, 0, &self.to_nbt(pos)));
+        }
+
         let BlockEntity::Other { id, .. } = self else {
             let BlockEntity::Sign(lines) = self else {
                 return None;

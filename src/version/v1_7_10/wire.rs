@@ -29,7 +29,7 @@ use crate::world::chunk::{BIOMES, Chunk};
 use crate::world::level::Border;
 use crate::world::position::{BlockPos, ChunkPos, Vec3};
 
-const EYES: f64 = 1.62;
+pub const EYES: f64 = 1.62f32 as f64;
 pub const CHUNK: i32 = 0x21;
 const CHUNK_HEADER: usize = 14;
 const SIGN_LINE: usize = 15;

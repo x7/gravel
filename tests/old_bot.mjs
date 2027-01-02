@@ -5,7 +5,7 @@ import minecraftData from 'minecraft-data';
 import protocol from 'minecraft-protocol';
 import nbt from 'prismarine-nbt';
 import { sleep, until } from './harness.mjs';
-import { OldClient, PROTOCOLS, isFirst, isFive, isSecond } from './old_client.mjs';
+import { OldClient, PROTOCOLS, isAlpha, isFirst, isFive, isSecond } from './old_client.mjs';
 
 const EMPTY = { blockId: -1 };
 
@@ -156,15 +156,21 @@ export class OldBot {
 
 export async function hold(server, bot, name, item, tries = 3) {
     await server.command(`clear ${bot.username}`);
-    const ready = ({ slot, item: got }) => slot === 36 && got.blockId === item.blockId;
+    const alpha = isAlpha(bot.version);
+    const ready = ({ slot, item: got }) => (alpha || slot === 36) && got.blockId === item.blockId;
     try {
-        await bot.next('set_slot', () => server.command(`give ${bot.username} ${name}`), ready, 2500);
+        await bot.next(alpha ? 'gain' : 'set_slot', () => server.command(`give ${bot.username} ${name}`), ready, 2500);
     } catch(error) {
         if(tries === 1) {
             throw error;
         }
 
-        await hold(server, bot, name, item, tries - 1);
+        return hold(server, bot, name, item, tries - 1);
+    }
+
+    if(alpha) {
+        bot.client.write('hand', { entityId: 0, item: item.blockId });
+        await sleep(100);
     }
 }
 

@@ -189,6 +189,7 @@ fn loot(state: BlockState, tool: &Tool, random: &mut Random) -> Vec<ItemStack> {
         BOOKSHELF => item(items::BOOK, 3, 0),
         CLAY => item(items::CLAY_BALL, 4, 0),
         SNOW => item(items::SNOWBALL, 4, 0),
+        SNOW_LAYER if !rules().primal.thin_snow_gives_balls => Vec::new(),
         SNOW_LAYER => item(items::SNOWBALL, (meta & 7) as i32 * rules().handling.snow_piles_up as i32 + 1, 0),
         ENDER_CHEST => item(OBSIDIAN as i16, 8, 0),
         SAPLING => itself(state, [meta & 7, 0][rules().bare.one_sapling as usize]),

@@ -336,6 +336,7 @@ fn wear(game: &mut Game, args: &Args) -> Value {
     if let Some(player) = game.players.get_mut(&id) {
         let index = [player.inventory.held, 39, 38, 37, 36][slot];
         player.inventory.slots[index] = stack;
+        player.show_pockets();
         return None;
     }
 

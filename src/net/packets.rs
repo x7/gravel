@@ -12,7 +12,7 @@ use crate::data::effects::Effect;
 use crate::game::maps::Icon;
 use crate::game::scores::{Objective, Team};
 use crate::game::trading::Trade;
-use crate::item::Slot;
+use crate::item::{ItemStack, Slot};
 use crate::nbt::Compound;
 use crate::version::wire;
 use crate::world::chunk::Chunk;
@@ -345,6 +345,7 @@ packets! {
     close_window(window: u8) -> Bytes;
     set_slot(window: i8, slot: i16, item: &Slot) -> Bytes;
     window_items(window: u8, items: &[Slot]) -> Bytes;
+    hand_over(stack: &ItemStack) -> Bytes;
     window_property(window: u8, kind: &str, property: i16, value: i16) -> Bytes;
     confirm_click(window: u8, action: i16, accepted: bool) -> Bytes;
     sign(pos: BlockPos, lines: &[String; 4]) -> Bytes;

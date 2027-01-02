@@ -4,7 +4,7 @@ import { OldBot, at, hold, loneChunk, stack, stand } from './old_bot.mjs';
 
 const version = process.argv[2] ?? 'b1.2_01';
 const second = isSecond(version);
-const server = new Server(`second ${version}`, 25900 + Number(second), {
+const server = new Server(`second ${version}`, 25940 + Number(second), {
     top: { version, gamemode: 'survival', difficulty: 'normal' }
 });
 server.speaks = version;

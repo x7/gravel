@@ -10,7 +10,7 @@ const CLICK: u8 = 0x66;
 const CROUCH: u8 = 104;
 const STAND_UP: u8 = 105;
 
-fn parts(id: u8) -> Decoded<&'static [Part]> {
+pub fn parts(id: u8) -> Decoded<&'static [Part]> {
     match id {
         PLACE => Ok(&[Part::Fixed(10), Part::PlainItem]),
         CLICK => Ok(&[Part::Fixed(6), Part::PlainItem]),

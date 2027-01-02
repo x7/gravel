@@ -8,9 +8,10 @@ pub enum Part {
     Item,
     PlainItem,
     Blob,
+    PlainItems,
 }
 
-use Part::{Blob, Fixed, Item, PlainItem, Text};
+use Part::{Blob, Fixed, Item, PlainItem, PlainItems, Text};
 
 const NAMES: [(u8, i32); 19] = [
     (0x00, 0x00),
@@ -91,6 +92,12 @@ fn plain_item_end(data: &[u8], pos: usize) -> Option<usize> {
     Some(pos + LEN[(field_at(data, pos)? < 0) as usize])
 }
 
+fn plain_items_end(data: &[u8], pos: usize) -> Option<usize> {
+    const LEN: [usize; 2] = [5, 2];
+
+    (0..field_at(data, pos)?).try_fold(pos + 2, |pos, _| Some(pos + LEN[(field_at(data, pos)? < 0) as usize]))
+}
+
 fn part_end(data: &[u8], pos: usize, part: &Part) -> Option<usize> {
     let len = |size: usize| Some(pos + 2 + field_at(data, pos)?.max(0) as usize * size);
 
@@ -100,6 +107,7 @@ fn part_end(data: &[u8], pos: usize, part: &Part) -> Option<usize> {
         Blob => len(1),
         Item => item_end(data, pos),
         PlainItem => plain_item_end(data, pos),
+        PlainItems => plain_items_end(data, pos),
     }
 }
 

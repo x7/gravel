@@ -1,4 +1,4 @@
-mod incoming;
+pub mod incoming;
 pub mod wire;
 
 use super::{Crude, Data, Ground, LeafMark, Rules, Version, Wild, b1_2, with};
@@ -15,6 +15,7 @@ pub const RULES: Rules = Rules {
     crude: Crude {
         saddles_need_a_hit: true,
         wool_is_white: true,
+        riders_are_marked: true,
     },
     wild: Wild {
         fauna: Fauna {

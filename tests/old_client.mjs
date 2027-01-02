@@ -6,6 +6,7 @@ import nbt from 'prismarine-nbt';
 import { check } from './harness.mjs';
 
 export const PROTOCOLS = {
+    'a1.2.0': 3, 'a1.2.0_02': 3, 'a1.2.1_01': 3, 'a1.2.2': 4, 'a1.2.3': 5, 'a1.2.3_04': 5, 'a1.2.4_01': 6, 'a1.2.5': 6, 'a1.2.6': 6,
     'b1.0': 7, 'b1.0_01': 7, 'b1.0.2': 7, 'b1.1': 7, 'b1.1_01': 7, 'b1.1_02': 8, 'b1.2': 8, 'b1.2_01': 8, 'b1.2_02': 8, 'b1.3': 9, 'b1.3_01': 9, 'b1.4': 10, 'b1.4_01': 10, 'b1.5': 11, 'b1.5_01': 11, 'b1.6': 13, 'b1.6.6': 13, 'b1.7': 14, 'b1.7.2': 14, 'b1.7.3': 14, 'b1.8': 17, 'b1.8.1': 17, '1.0': 22, '1.0.1': 22, '1.1': 23, '1.2.1': 28, '1.2.2': 28, '1.2.3': 28, '1.2.4': 29, '1.2.5': 29,
     '1.3': 39, '1.3.1': 39, '1.3.2': 39,
     '1.4': 47, '1.4.1': 47, '1.4.2': 47, '1.4.3': 48, '1.4.4': 49, '1.4.5': 49, '1.4.6': 51, '1.4.7': 51,
@@ -209,6 +210,25 @@ const FROM_1_1_BETA = {
 };
 [0x19, 0x28, 0x36].forEach(id => delete FROM_1_1_BETA[id]);
 
+const FROM_ALPHA = {
+    ...FROM_1_1_BETA,
+    0x05: 'pockets part:int items:slots',
+    0x08: 'update_health health:byte',
+    0x10: 'hand entityId:int item:short',
+    0x11: 'gain item:slot',
+    0x3b: 'tile_entity_data location:tall nbtData:nbt'
+};
+[0x64, 0x65, 0x67, 0x68, 0x69, 0x6a, 0x82].forEach(id => delete FROM_ALPHA[id]);
+
+const FROM_1_2_3_ALPHA = { ...FROM_ALPHA };
+delete FROM_1_2_3_ALPHA[0x3c];
+
+const FROM_1_2_2_ALPHA = { ...FROM_1_2_3_ALPHA };
+[0x08, 0x09, 0x26].forEach(id => delete FROM_1_2_2_ALPHA[id]);
+
+const FROM_1_2_1_ALPHA = { ...FROM_1_2_2_ALPHA };
+[0x1c, 0x27].forEach(id => delete FROM_1_2_1_ALPHA[id]);
+
 const TO_SERVER = {
     keep_alive: '0x00 keepAliveId:int',
     set_protocol: '0x02 protocolVersion:byte username:text serverHost:text serverPort:int',
@@ -295,10 +315,28 @@ const TO_1_1_BETA = {
 };
 delete TO_1_1_BETA.entity_action;
 
+const TO_ALPHA = {
+    ...TO_1_1_BETA,
+    block_place: '0x0f heldItem:lone location:block direction:byte',
+    hand: '0x10 entityId:int item:short',
+    pockets: '0x05 part:int items:slots',
+    throw_item: '0x15 entityId:int item:lean x:int y:int z:int yaw:byte pitch:byte roll:byte',
+    tile_entity_data: '0x3b location:tall nbtData:tag'
+};
+['held_item_slot', 'close_window', 'window_click', 'transaction', 'update_sign'].forEach(name => delete TO_ALPHA[name]);
+
+const TO_1_2_2_ALPHA = { ...TO_ALPHA, use_entity: '0x07 user:int target:int' };
+delete TO_1_2_2_ALPHA.client_command;
+
+const TO_1_2_1_ALPHA = { ...TO_1_2_2_ALPHA };
+delete TO_1_2_1_ALPHA.use_entity;
+
 const DIALECTS = [[78, FROM_SERVER], [61, FROM_1_5], [51, FROM_1_4_7], [49, FROM_1_4_5], [48, FROM_1_4_2], [39, FROM_1_3],
     [29, FROM_1_2], [28, FROM_1_2_3], [23, FROM_1_1], [22, FROM_1_0],
-    [17, FROM_BETA], [14, FROM_1_7], [11, FROM_1_5_BETA], [10, FROM_1_4_BETA], [8, FROM_1_2_BETA], [7, FROM_1_1_BETA]];
-const SPEECHES = [[78, TO_SERVER], [61, TO_1_5], [29, TO_1_2], [23, TO_1_1], [22, TO_1_0], [17, TO_BETA], [14, TO_1_7], [11, TO_1_5_BETA], [10, TO_1_4_BETA], [7, TO_1_1_BETA]];
+    [17, FROM_BETA], [14, FROM_1_7], [11, FROM_1_5_BETA], [10, FROM_1_4_BETA], [8, FROM_1_2_BETA], [7, FROM_1_1_BETA],
+    [6, FROM_ALPHA], [5, FROM_1_2_3_ALPHA], [4, FROM_1_2_2_ALPHA], [3, FROM_1_2_1_ALPHA]];
+const SPEECHES = [[78, TO_SERVER], [61, TO_1_5], [29, TO_1_2], [23, TO_1_1], [22, TO_1_0], [17, TO_BETA], [14, TO_1_7], [11, TO_1_5_BETA], [10, TO_1_4_BETA], [7, TO_1_1_BETA],
+    [6, TO_ALPHA], [4, TO_1_2_2_ALPHA], [3, TO_1_2_1_ALPHA]];
 
 export const isFive = version => PROTOCOLS[version] < 72;
 export const isFour = version => PROTOCOLS[version] < 60;
@@ -312,8 +350,9 @@ export const isFifth = version => PROTOCOLS[version] < 13;
 export const isFourth = version => PROTOCOLS[version] < 11;
 export const isOldest = version => PROTOCOLS[version] < 10;
 export const isSecond = version => PROTOCOLS[version] < 9;
-export const isFirst = version => PROTOCOLS[version] !== undefined && /^b1\.[01]/.test(version);
-const speech = version => isFirst(version) ? 7 : PROTOCOLS[version];
+export const isFirst = version => PROTOCOLS[version] !== undefined && /^(a|b1\.[01])/.test(version);
+export const isAlpha = version => PROTOCOLS[version] < 7;
+const speech = version => isFirst(version) ? Math.min(PROTOCOLS[version], 7) : PROTOCOLS[version];
 const pick = (list, version = '1.6.4') => list.findLast(([newest]) => speech(version) <= newest)[1];
 const fields = spec => spec.split(' ').slice(1).map(field => field.split(':'));
 const times = (count, read) => Array.from({ length: count }, read);
@@ -492,7 +531,7 @@ const int = number(4, 'writeInt32BE');
 const spot = y => value => Buffer.concat([int(value.x), y(value.y), int(value.z)]);
 
 const blob = value => Buffer.concat([short(value.length), value]);
-const tag = value => value ? blob(gzipSync(nbt.writeUncompressed(value))) : short(-1);
+const packed = value => value ? blob(gzipSync(nbt.writeUncompressed(value))) : short(-1);
 
 const WRITERS = {
     byte, short, int,
@@ -502,12 +541,16 @@ const WRITERS = {
     double: number(8, 'writeDoubleBE'),
     text: value => Buffer.concat([short(value.length), Buffer.from(value, 'utf16le').swap16()]),
     bytes: blob,
+    lone: item => short(item.blockId),
+    lean: item => Buffer.concat([short(item.blockId), byte(item.itemCount)]),
+    slots: items => Buffer.concat([short(items.length), ...items.map(item => plainSlot(item ?? { blockId: -1 }))]),
+    tag: packed,
     block: spot(byte),
     tall: spot(short),
     wideItem: item => Buffer.concat([item.blockId, item.itemCount ?? 0, item.itemDamage ?? 0].map(short)),
     smallSlot: item => Buffer.concat([short(item.blockId), ...item.blockId < 0 ? [] : [byte(item.itemCount), byte(item.itemDamage & 255)]]),
     slot: item => item.blockId < 0 ? short(-1)
-        : Buffer.concat([short(item.blockId), byte(item.itemCount), short(item.itemDamage), tag(item.nbtData)])
+        : Buffer.concat([short(item.blockId), byte(item.itemCount), short(item.itemDamage), packed(item.nbtData)])
 };
 const plainSlot = item => WRITERS.slot(item).subarray(0, 5);
 const bareSlot = item => item.blockId < 0 || isDurable(item.blockId) ? WRITERS.slot(item) : plainSlot(item);

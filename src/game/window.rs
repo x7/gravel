@@ -1032,6 +1032,10 @@ impl Game {
             return;
         }
 
+        if rules().primal.players_keep_their_items {
+            return;
+        }
+
         let changed: Vec<(usize, Slot)> = places
             .iter()
             .enumerate()
@@ -1099,6 +1103,10 @@ impl Game {
     }
 
     fn open(&mut self, id: i32, opening: Opening) -> bool {
+        if rules().primal.players_keep_their_items {
+            return false;
+        }
+
         self.close_window(id, false);
         let dimension = self.players[&id].body.dimension;
         let block = opening.blocks.first().map_or(0, |pos| self.world(dimension).block(*pos).id());

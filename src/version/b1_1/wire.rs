@@ -8,24 +8,27 @@ use crate::net::packets::*;
 use crate::net::serverbound::Serverbound;
 use crate::version::b1_4::wire::Packets as Newer;
 use crate::version::v1_2_5::wire::{cut, cut_end};
+use crate::version::{StateSignal, rules, wire};
 use crate::world::position::BlockPos;
 
 pub struct Packets;
-
-const STATES: [(i8, u8); 3] = [(4, 100), (1, 102), (2, 104)];
 
 impl Packets {
     fn signals(&self, entity: i32, metadata: &Metadata) -> Vec<(bool, Bytes)> {
         const FUSE: [i8; 2] = [5, 4];
 
         let signal = |(field, value): &(Field, Meta)| match (field, value) {
-            (Field::Flags, Meta::Byte(flags)) => Vec::from(STATES.map(|(bit, start)| {
-                let on = flags & bit != 0;
-                let writer = PacketWriter::new(0x0b).i32(entity);
+            (Field::Flags, Meta::Byte(flags)) => {
+                let state = |signal: &StateSignal| {
+                    let on = flags & signal.flag != 0;
+                    let number = [signal.off, signal.on][on as usize];
 
-                (on, writer.u8(start + !on as u8).finish())
-            })),
-            (Field::Fuse, Meta::Byte(fuse)) => vec![(*fuse > 0, self.status(entity, FUSE[(*fuse > 0) as usize]))],
+                    (on, PacketWriter::new(0x0b).i32(entity).u8(number).finish())
+                };
+
+                rules().primal.state_signals.iter().map(state).collect()
+            }
+            (Field::Fuse, Meta::Byte(fuse)) => vec![(*fuse > 0, wire().status(entity, FUSE[(*fuse > 0) as usize]))],
             _ => Vec::new(),
         };
 

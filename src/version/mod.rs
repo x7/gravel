@@ -1,3 +1,9 @@
+mod a1_2_1;
+mod a1_2_2;
+mod a1_2_3;
+mod a1_2_4;
+mod a1_2_5;
+pub mod a1_2_6;
 mod b1_0;
 mod b1_1;
 mod b1_1_01;
@@ -28,6 +34,7 @@ mod v1_8_9;
 
 use std::ops::RangeInclusive;
 use std::sync::OnceLock;
+use std::time::Duration;
 
 use crate::data::blocks::BlockState;
 use crate::data::items::ToolKind;
@@ -138,7 +145,13 @@ pub struct Version {
     pub rules: Rules,
 }
 
-pub static ALL: [&Version; 27] = [
+pub static ALL: [&Version; 33] = [
+    &a1_2_1::VERSION,
+    &a1_2_2::VERSION,
+    &a1_2_3::VERSION,
+    &a1_2_4::VERSION,
+    &a1_2_5::VERSION,
+    &a1_2_6::VERSION,
     &b1_0::VERSION,
     &b1_1_01::VERSION,
     &b1_1::VERSION,
@@ -237,6 +250,8 @@ pub struct Ground {
     pub trees_push_through: bool,
     pub boulders_sink_last: bool,
     pub swamp_puddles: bool,
+    pub lakes: bool,
+    pub lava_bakes_shores: bool,
     pub deserts_have_lakes: bool,
     pub nether_hides_treasure: bool,
     pub nether_caves_share_dice: bool,
@@ -491,6 +506,32 @@ impl LeafMark {
 pub struct Crude {
     pub saddles_need_a_hit: bool,
     pub wool_is_white: bool,
+    pub riders_are_marked: bool,
+}
+
+pub struct StateSignal {
+    pub flag: i8,
+    pub on: u8,
+    pub off: u8,
+}
+
+const fn signal(flag: i8, on: u8, off: u8) -> StateSignal {
+    StateSignal { flag, on, off }
+}
+
+pub struct Primal {
+    pub players_keep_their_items: bool,
+    pub nobody_gets_hurt: bool,
+    pub armor_hides_death: bool,
+    pub safe_ticks: i32,
+    pub silence_limit: Duration,
+    pub leaves_rot: bool,
+    pub eggs_fly: bool,
+    pub missiles_fly: bool,
+    pub hits_push_players: bool,
+    pub thin_snow_gives_balls: bool,
+    pub mobs_show_their_gear: bool,
+    pub state_signals: &'static [StateSignal],
 }
 
 pub struct Wild {
@@ -642,6 +683,7 @@ pub struct Rules {
     pub anvil: fn(&ItemStack, Option<&ItemStack>, Option<&str>, bool) -> Option<Work>,
     pub trades: Market,
     pub repriced: &'static [Deal],
+    pub primal: Primal,
     pub crude: Crude,
     pub raw: Raw,
     pub dawn: Dawn,

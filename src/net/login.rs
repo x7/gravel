@@ -18,10 +18,9 @@ use super::crypto::{ciphers, session_hash};
 use super::packets::OLD_ID;
 use super::{Gate, Joined, Profile, Property, Question, Status, parse_uuid};
 use crate::text;
-use crate::version::{self, wire};
+use crate::version::{self, rules, wire};
 
 const LOGIN_TIMEOUT: Duration = Duration::from_secs(30);
-const IDLE_TIMEOUT: Duration = Duration::from_secs(30);
 const PACKET_BACKLOG: usize = 1024;
 const OLD_HANDSHAKE: u8 = 0x02;
 const OLD_LOGIN: u8 = 0x01;
@@ -390,7 +389,8 @@ impl Session {
 
         let writer = tokio::spawn(queue.drain_into(self.writer));
         let mut reader = self.reader;
-        while let Ok(Ok(frame)) = timeout(IDLE_TIMEOUT, reader.next()).await {
+        let limit = rules().primal.silence_limit;
+        while let Ok(Ok(frame)) = timeout(limit, reader.next()).await {
             if incoming.send(frame).await.is_err() {
                 break;
             }

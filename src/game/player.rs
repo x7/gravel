@@ -199,7 +199,7 @@ impl Player {
             kicked: None,
             chat_heat: 0,
             enchant_seed: rand::random(),
-            invulnerable: 60,
+            invulnerable: rules().primal.safe_ticks,
             last_message: None,
             steer: (0.0, 0.0),
             stats: BTreeMap::new(),

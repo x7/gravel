@@ -4,12 +4,12 @@ import { gunzipSync, inflateSync } from 'node:zlib';
 import protocol from 'minecraft-protocol';
 import nbt from 'prismarine-nbt';
 import { Server, check, near, run, sleep, until } from './harness.mjs';
-import { PROTOCOLS, isBeta, isEarly, isFifth, isFive, isFourth, isOldest, isOne, isSecond, isThree, isTwo, pingOld } from './old_client.mjs';
+import { PROTOCOLS, isAlpha, isBeta, isEarly, isFifth, isFive, isFourth, isOldest, isOne, isSecond, isThree, isTwo, pingOld } from './old_client.mjs';
 import { OldBot, at, hold, loneChunk, speakLike, stack, stand } from './old_bot.mjs';
 
 const REFUSED = /Unknown command|There is no|not a mob|cannot/i;
 
-const VERSIONS = ['1.7.10', '1.7.5', '1.6.4', '1.6.2', '1.6.1', '1.5.2', '1.5.1', '1.4.7', '1.4.5', '1.4.3', '1.4.2', '1.3.2', '1.2.5', '1.2.3', '1.1', '1.0', 'b1.8.1', 'b1.7.3', 'b1.6.6', 'b1.5_01', 'b1.4_01', 'b1.3_01', 'b1.2_01', 'b1.1_02', 'b1.1_01', 'b1.0.2'];
+const VERSIONS = ['1.7.10', '1.7.5', '1.6.4', '1.6.2', '1.6.1', '1.5.2', '1.5.1', '1.4.7', '1.4.5', '1.4.3', '1.4.2', '1.3.2', '1.2.5', '1.2.3', '1.1', '1.0', 'b1.8.1', 'b1.7.3', 'b1.6.6', 'b1.5_01', 'b1.4_01', 'b1.3_01', 'b1.2_01', 'b1.1_02', 'b1.1_01', 'b1.0.2', 'a1.2.6'];
 const version = process.argv[2] ?? '1.7.10';
 const byName = version !== '1.7.10';
 const ancient = Boolean(PROTOCOLS[version]);
@@ -20,6 +20,7 @@ const UNKNOWN_IN_1_3 = ['turns item frames in quarters', 'places a head', 'fills
 const UNKNOWN_IN_1_2 = ['trades with villagers'];
 const UNKNOWN_IN_BETA = ['enchants without lapis'];
 const UNKNOWN_IN_EARLY = ['eats melons', 'hits in whole hearts'];
+const WITHOUT_WINDOWS = ['crafts in the inventory', 'keeps things in a chest', 'writes signs', 'saves worlds the old way', 'reads them back'];
 const options = { top: { version, gamemode: 'survival' } };
 const server = new Server(`old ${version}`, 25680 + VERSIONS.indexOf(version), options);
 server.speaks = ancient ? version : '1.7';
@@ -389,6 +390,6 @@ const scenarios = [
     }]
 ];
 
-const unknown = [...isFourth(version) ? ['counts what the client asks for'] : [], ...isFifth(version) ? ['goes to the nether and back'] : [], ...three ? UNKNOWN_IN_1_3 : [], ...isTwo(version) ? UNKNOWN_IN_1_2 : [], ...isBeta(version) ? UNKNOWN_IN_BETA : [], ...isEarly(version) ? UNKNOWN_IN_EARLY : [], ...isOldest(version) ? ['tames a wolf'] : []];
+const unknown = [...isFourth(version) ? ['counts what the client asks for'] : [], ...isFifth(version) ? ['goes to the nether and back'] : [], ...three ? UNKNOWN_IN_1_3 : [], ...isTwo(version) ? UNKNOWN_IN_1_2 : [], ...isBeta(version) ? UNKNOWN_IN_BETA : [], ...isEarly(version) ? UNKNOWN_IN_EARLY : [], ...isOldest(version) ? ['tames a wolf'] : [], ...isAlpha(version) ? WITHOUT_WINDOWS : []];
 const known = scenarios.filter(([name]) => !unknown.includes(name));
 process.exit(await run(`old ${version}`, known));

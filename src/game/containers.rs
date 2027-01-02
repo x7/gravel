@@ -315,11 +315,18 @@ impl Game {
         let brews = !self.wants("brew") || self.may_brew(dimension, pos);
         match self.world_mut(dimension).block_entity_mut(pos) {
             Some(BlockEntity::Furnace(furnace)) => {
-                if tick_furnace(furnace, plan) {
-                    let lit = furnace.burning > 0;
+                let before = rules().primal.players_keep_their_items.then(|| furnace.slots.clone());
+                let switched = tick_furnace(furnace, plan);
+                let lit = furnace.burning > 0;
+                let restocked = before.is_some_and(|slots| slots != furnace.slots);
+                if switched {
                     let block = [blocks::FURNACE, blocks::LIT_FURNACE][lit as usize];
                     let meta = self.world(dimension).block(pos).meta();
                     self.set_quietly(dimension, pos, BlockState::new(block, meta));
+                }
+
+                if restocked {
+                    self.world_mut(dimension).resend(pos);
                 }
             }
             Some(BlockEntity::Brewing(brewing)) => {

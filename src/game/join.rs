@@ -1,4 +1,4 @@
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use tokio::sync::oneshot;
 
@@ -21,7 +21,6 @@ use crate::world::level::{double_list, read_player, write_player};
 use crate::world::position::{BlockPos, Vec3};
 
 const KEEP_ALIVE_EVERY: i64 = 40;
-const KEEP_ALIVE_LIMIT: Duration = Duration::from_secs(30);
 
 pub struct Check(oneshot::Sender<Option<String>>);
 
@@ -355,7 +354,7 @@ impl Game {
                 player.kicked = Some("connection is too slow".into());
             }
 
-            let silent = player.keep_alive.is_some_and(|(_, sent)| now - sent > KEEP_ALIVE_LIMIT);
+            let silent = player.keep_alive.is_some_and(|(_, sent)| now - sent > rules().primal.silence_limit);
             if silent {
                 player.kicked = Some("timed out".into());
             }

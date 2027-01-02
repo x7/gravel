@@ -493,7 +493,7 @@ pub fn lake(canvas: &mut Canvas, pos: BlockPos, liquid: u16, random: &mut JavaRa
         }
     }
 
-    if liquid != blocks::LAVA {
+    if liquid != blocks::LAVA || !rules().ground.lava_bakes_shores {
         return true;
     }
 

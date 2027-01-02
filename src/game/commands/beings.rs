@@ -189,6 +189,8 @@ pub fn clear(game: &mut Game, call: &Call) -> Outcome {
                 crate::item::take_from(slot, taken as u8);
             }
         }
+
+        player.show_pockets();
     }
 
     game.affected = removed;
@@ -246,6 +248,7 @@ fn place_of(name: &str) -> Option<(&str, usize)> {
 }
 
 fn player_slot<'g>(player: &'g mut Player, (group, idx): (&str, usize)) -> Option<&'g mut Slot> {
+    player.show_pockets();
     let index = match group {
         "weapon" => player.inventory.held,
         "armor" => ARMOR + 3 - idx,
